@@ -1,0 +1,41 @@
+"""Repeat depth-limited DFS, pruning cycles on the current path."""
+
+EXPANSION_LIMIT = 12000
+
+
+def depth_limited(city, goal, run, path, on_path, limit):
+    node = path[-1]
+    depth = len(path) - 1
+    run.expand(node, path, depth_limit=limit, depth=depth, parent=path[-2] if depth else None)
+    if node == goal:
+        return "found"
+    if run.expanded >= EXPANSION_LIMIT:
+        return "budget"
+    neighbors = [point for point in city.neighbors(node) if point not in on_path]
+    if depth == limit and neighbors:
+        run.trace.emit("cutoff", current_node=node, depth=depth, depth_limit=limit)
+        return "cutoff"
+    cutoff = False
+    for neighbor in neighbors:
+        path.append(neighbor)
+        on_path.add(neighbor)
+        status = depth_limited(city, goal, run, path, on_path, limit)
+        if status in ("found", "budget"):
+            return status
+        cutoff |= status == "cutoff"
+        path.pop()
+        on_path.remove(neighbor)
+        run.trace.emit("backtrack", current_node=node, depth=depth, depth_limit=limit)
+    return "cutoff" if cutoff else "unreachable"
+
+
+def ids(city, start, goal, run, max_depth=16):
+    for limit in range(max_depth + 1):
+        run.trace.emit("iteration", depth_limit=limit, current_node=start)
+        path = [start]
+        status = depth_limited(city, goal, run, path, {start}, limit)
+        if status == "found":
+            return run.finish(path)
+        if status != "cutoff":
+            return run.finish(status=status)
+    return run.finish(status="depth_limit")
