@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+root="$PWD"
+run_dir="$root/.run"
+mkdir -p "$run_dir"
+python="$root/.venv/bin/python"
+
+verify() {
+  command -v node >/dev/null
+  command -v npm >/dev/null
+  swipl --version
+  "$python" -c 'import fastapi, uvicorn; print("FastAPI", fastapi.__version__)'
+  test -x frontend/node_modules/.bin/vite
+}
+
+owned() {
+  local name="$1" pid marker
+  test -f "$run_dir/$name.pid" || return 1
+  read -r pid < "$run_dir/$name.pid"
+  [[ "$pid" =~ ^[0-9]+$ ]] || return 1
+  case "$name" in
+    server) marker=" -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000"
+      lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | grep -Fxq -- "n$root" || return 1 ;;
+    web) marker="$root/frontend/node_modules/vite/bin/vite.js" ;;
+  esac
+  ps -p "$pid" -o command= | grep -Fq -- "$marker"
+}
+
+stop_service() {
+  local name="$1" pid attempt
+  if owned "$name"; then
+    read -r pid < "$run_dir/$name.pid"
+    kill "$pid"
+    for ((attempt=0; attempt<40; attempt++)); do
+      if ! owned "$name"; then break; fi
+      sleep 0.1
+    done
+    if owned "$name"; then
+      echo "$name did not exit after SIGTERM. PID was retained." >&2
+      return 1
+    fi
+  fi
+  rm -f "$run_dir/$name.pid"
+}
+
+case "${1:-status}" in
+  setup)
+    command -v swipl >/dev/null || { echo "Install SWI-Prolog with brew install swi-prolog"; exit 1; }
+    if [[ ! -x "$python" ]]; then python3.12 -m venv .venv; fi
+    "$python" -m pip install -r requirements.txt
+    (cd frontend && npm ci)
+    ;;
+  verify) verify ;;
+  start)
+    verify
+    if owned server && owned web; then echo "RescueRoute is already running."; exit 0; fi
+    if owned server || owned web; then
+      echo "A RescueRoute service is already running. Use stop before restarting."; exit 1
+    fi
+    "$python" - <<'PY'
+import socket
+for port in (5173, 8000):
+    with socket.socket() as listener:
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            listener.bind(("127.0.0.1", port))
+        except OSError as exc:
+            raise SystemExit(f"Port {port} is unavailable: {exc}") from exc
+PY
+    nohup "$python" -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 > "$run_dir/server.log" 2>&1 &
+    echo "$!" > "$run_dir/server.pid"
+    (cd frontend && exec nohup node "$root/frontend/node_modules/vite/bin/vite.js" --host 127.0.0.1 --strictPort) > "$run_dir/web.log" 2>&1 &
+    echo "$!" > "$run_dir/web.pid"
+    for ((attempt=0; attempt<60; attempt++)); do
+      if curl -fsS http://127.0.0.1:8000/api/health >/dev/null 2>&1 &&
+         curl -fsS http://127.0.0.1:5173/ >/dev/null 2>&1; then
+        printf '%s\n' 'Frontend  http://127.0.0.1:5173' 'Backend   http://127.0.0.1:8000' 'API docs  http://127.0.0.1:8000/docs'
+        exit 0
+      fi
+      sleep 0.25
+    done
+    tail -30 "$run_dir/server.log" "$run_dir/web.log"
+    stop_service web
+    stop_service server
+    exit 1
+    ;;
+  stop) stop_service web; stop_service server ;;
+  status)
+    for service in server web; do
+      if owned "$service"; then echo "$service running"; else echo "$service stopped"; fi
+    done
+    ;;
+  test)
+    "$python" -m pytest
+    .venv/bin/ruff check backend
+    (cd frontend && npm run lint && npm run format && npm run test && npm run build && npm run e2e)
+    ;;
+  *) echo "Usage: $0 setup|verify|start|status|test|stop"; exit 2 ;;
+esac

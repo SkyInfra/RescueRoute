@@ -1,0 +1,123 @@
+{
+  "search_parameters": {
+    "scenario": "Weighted Terrain",
+    "start": [
+      1,
+      5
+    ],
+    "goal": [
+      7,
+      5
+    ],
+    "tracing": false,
+    "max_depth": 16,
+    "repeats": 31
+  },
+  "search": [
+    {
+      "algorithm": "bfs",
+      "status": "found",
+      "path_length": 6,
+      "path_cost": 41,
+      "expanded": 46,
+      "unique": 46,
+      "max_frontier": 16,
+      "median_compute_ms": 0.056916032917797565
+    },
+    {
+      "algorithm": "dfs",
+      "status": "found",
+      "path_length": 6,
+      "path_cost": 41,
+      "expanded": 7,
+      "unique": 7,
+      "max_frontier": 7,
+      "median_compute_ms": 0.0069160014390945435
+    },
+    {
+      "algorithm": "ids",
+      "status": "found",
+      "path_length": 6,
+      "path_cost": 41,
+      "expanded": 493,
+      "unique": 46,
+      "max_frontier": 7,
+      "median_compute_ms": 0.8501659613102674
+    },
+    {
+      "algorithm": "ucs",
+      "status": "found",
+      "path_length": 8,
+      "path_cost": 8,
+      "expanded": 69,
+      "unique": 69,
+      "max_frontier": 19,
+      "median_compute_ms": 0.15458301641047
+    },
+    {
+      "algorithm": "astar",
+      "status": "found",
+      "path_length": 8,
+      "path_cost": 8,
+      "expanded": 9,
+      "unique": 9,
+      "max_frontier": 17,
+      "median_compute_ms": 0.030791969038546085
+    }
+  ],
+  "optimization_parameters": {
+    "scenario": "Genetic Algorithm Optimization",
+    "repeats": 7,
+    "seed": 42,
+    "population": 24,
+    "generations": 24,
+    "mutation": 0.2,
+    "crossover": 0.8
+  },
+  "optimization": [
+    {
+      "algorithm": "hill_climbing",
+      "initial_cost": 120,
+      "best_cost": 49,
+      "improvement": 59.166666666666664,
+      "best": [
+        "victim_08",
+        "victim_02",
+        "victim_04",
+        "victim_06",
+        "victim_05",
+        "victim_03",
+        "victim_07",
+        "victim_01"
+      ],
+      "median_compute_ms": 3.763040993362665
+    },
+    {
+      "algorithm": "genetic_algorithm",
+      "initial_cost": 120,
+      "best_cost": 49,
+      "improvement": 59.166666666666664,
+      "best": [
+        "victim_08",
+        "victim_02",
+        "victim_04",
+        "victim_06",
+        "victim_05",
+        "victim_03",
+        "victim_07",
+        "victim_01"
+      ],
+      "median_compute_ms": 11.19691610801965
+    }
+  ],
+  "complete_mission": {
+    "ticks": 31,
+    "victims": 4,
+    "rescued": 4,
+    "unreachable": 0,
+    "incidents": 5,
+    "available": 3,
+    "dispatched": 0,
+    "replans": 3
+  }
+}
