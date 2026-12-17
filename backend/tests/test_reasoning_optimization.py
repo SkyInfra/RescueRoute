@@ -11,7 +11,7 @@ from backend.app.algorithms.hill_climbing import hill_climbing
 from backend.app.expert_system.backward_chaining import backward_chaining
 from backend.app.expert_system.forward_chaining import forward_chaining
 from backend.app.knowledge_base.prolog_bridge import execute, scenario_facts
-from backend.app.models import City, Scenario, Vehicle, Victim
+from backend.app.models import City
 from backend.app.scenarios import PRESETS
 
 PARAMS = {"population": 18, "generations": 18, "mutation": 0.2, "crossover": 0.8, "seed": 42}
@@ -73,20 +73,7 @@ def test_csp_filters_equipment(key, status):
 
 
 def test_csp_uses_forward_checking_and_backtracking():
-    scene = Scenario(
-        name="CSP backtracking",
-        grid=[["road"] * 5 for _ in range(3)],
-        vehicles=[
-            Vehicle(id="first", position=(0, 0), equipment=["medical", "fire"]),
-            Vehicle(id="second", position=(4, 0), equipment=["medical"]),
-            Vehicle(id="third", position=(4, 2), equipment=["fire"]),
-        ],
-        victims=[
-            Victim(id="a", position=(0, 1), hospital=False),
-            Victim(id="b", position=(1, 1), requires="fire", hospital=False),
-            Victim(id="c", position=(2, 1), requires="fire", hospital=False),
-        ],
-    )
+    scene = PRESETS["backtrack"]
     result = solve_csp(City(scene), scene.vehicles, scene.victims, 0)
     assert result["assignments"]["a"] == "second"
     assert result["backtracks"] > 0

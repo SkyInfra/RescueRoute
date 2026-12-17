@@ -27,6 +27,23 @@ owned() {
   ps -p "$pid" -o command= | grep -Fq -- "$marker"
 }
 
+launch_service() {
+  local name="$1" directory="$2"
+  shift 2
+  "$python" - "$run_dir/$name.log" "$directory" "$@" > "$run_dir/$name.pid" <<'PYTHON'
+import subprocess
+import sys
+
+logfile, directory, *command = sys.argv[1:]
+with open(logfile, "wb") as output:
+    service = subprocess.Popen(
+        command, cwd=directory, stdin=subprocess.DEVNULL, stdout=output,
+        stderr=subprocess.STDOUT, start_new_session=True,
+    )
+print(service.pid)
+PYTHON
+}
+
 stop_service() {
   local name="$1" pid attempt
   if owned "$name"; then
@@ -68,10 +85,8 @@ for port in (5173, 8000):
         except OSError as exc:
             raise SystemExit(f"Port {port} is unavailable: {exc}") from exc
 PY
-    nohup "$python" -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 > "$run_dir/server.log" 2>&1 &
-    echo "$!" > "$run_dir/server.pid"
-    (cd frontend && exec nohup node "$root/frontend/node_modules/vite/bin/vite.js" --host 127.0.0.1 --strictPort) > "$run_dir/web.log" 2>&1 &
-    echo "$!" > "$run_dir/web.pid"
+    launch_service server "$root" "$python" -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
+    launch_service web "$root/frontend" node "$root/frontend/node_modules/vite/bin/vite.js" --host 127.0.0.1 --strictPort
     for ((attempt=0; attempt<60; attempt++)); do
       if curl -fsS http://127.0.0.1:8000/api/health >/dev/null 2>&1 &&
          curl -fsS http://127.0.0.1:5173/ >/dev/null 2>&1; then

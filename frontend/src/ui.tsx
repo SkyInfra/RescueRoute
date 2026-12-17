@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   Activity,
@@ -69,7 +69,7 @@ export function ScenarioSelect({
     </label>
   );
 }
-export function Legend() {
+export function Legend({ search = false }: { search?: boolean }) {
   return (
     <div className="map-legend">
       <span>
@@ -92,6 +92,19 @@ export function Legend() {
         <i className="legend-facility" />
         Facility
       </span>
+      {search && (
+        <>
+          <span>
+            <i className="legend-expanded" /> Expanded
+          </span>
+          <span>
+            <i className="legend-frontier" /> Frontier
+          </span>
+          <span>
+            <i className="legend-current" /> Current cell
+          </span>
+        </>
+      )}
     </div>
   );
 }
@@ -142,12 +155,13 @@ export function usePlayback(length: number) {
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
+  const safe = Math.min(index, Math.max(0, length - 1));
+  const canAdvance = safe < length - 1;
   useEffect(() => {
-    if (!playing || length < 2) return;
+    if (!playing || !canAdvance) return;
     const id = window.setInterval(() => setIndex((i) => Math.min(length - 1, i + 1)), 450 / speed);
     return () => clearInterval(id);
-  }, [playing, length, speed]);
-  const safe = Math.min(index, Math.max(0, length - 1));
+  }, [playing, canAdvance, length, speed]);
   return {
     index: safe,
     setIndex,
@@ -158,8 +172,18 @@ export function usePlayback(length: number) {
     length,
   };
 }
-export function Playback({ playback }: { playback: ReturnType<typeof usePlayback> }) {
+export function Playback({
+  playback,
+  events,
+}: {
+  playback: ReturnType<typeof usePlayback>;
+  events?: Trace[];
+}) {
   const { index, setIndex, playing, setPlaying, speed, setSpeed, length } = playback;
+  const firstEvents = new Map<string, number>();
+  events?.forEach(({ event }, i) => {
+    if (!firstEvents.has(event)) firstEvents.set(event, i);
+  });
   return (
     <div className="playback">
       <Button
@@ -207,6 +231,7 @@ export function Playback({ playback }: { playback: ReturnType<typeof usePlayback
         <ChevronRight size={16} />
       </Button>
       <input
+        disabled={length < 2}
         aria-label="Trace timeline"
         type="range"
         min={0}
@@ -226,8 +251,41 @@ export function Playback({ playback }: { playback: ReturnType<typeof usePlayback
         <option value={2}>2×</option>
         <option value={4}>4×</option>
       </select>
+      {firstEvents.size > 1 && (
+        <select
+          aria-label="Jump to trace event"
+          value=""
+          onChange={(e) => {
+            setPlaying(false);
+            setIndex(+e.target.value);
+          }}
+        >
+          <option value="" disabled>
+            Jump to event
+          </option>
+          {[...firstEvents].map(([event, i]) => (
+            <option key={event} value={i}>
+              {event.replaceAll('_', ' ')}
+            </option>
+          ))}
+        </select>
+      )}
     </div>
   );
+}
+const frontierLabels: Record<string, string> = {
+  bfs: 'FIFO queue',
+  dfs: 'DFS stack',
+  ids: 'Depth-limited stack',
+  ucs: 'Priority queue by g',
+  astar: 'Priority queue by f',
+};
+function formatFrontier(entry: unknown, algorithm: string) {
+  if (!Array.isArray(entry)) return String(entry);
+  if (algorithm === 'astar')
+    return `(${entry[4]?.join(', ')}) · f=${entry[0]}, h=${entry[1]}, g=${entry[3]}`;
+  if (algorithm === 'ucs') return `(${entry[2]?.join(', ')}) · g=${entry[0]}`;
+  return `(${entry.join(', ')})`;
 }
 export function TraceDetails({ trace }: { trace?: Trace }) {
   return trace ? (
@@ -237,6 +295,29 @@ export function TraceDetails({ trace }: { trace?: Trace }) {
         <strong>{trace.event.replaceAll('_', ' ')}</strong>
         <span>Step {trace.step}</span>
       </div>
+      {(typeof trace.depth_limit === 'number' ||
+        (trace.algorithm === 'ucs' && typeof trace.g === 'number')) && (
+        <div className="metric-row">
+          {typeof trace.depth_limit === 'number' && (
+            <div>
+              <small>Depth limit</small>
+              <strong>{trace.depth_limit}</strong>
+            </div>
+          )}
+          {typeof trace.depth === 'number' && (
+            <div>
+              <small>Current depth</small>
+              <strong>{trace.depth}</strong>
+            </div>
+          )}
+          {trace.algorithm === 'ucs' && (
+            <div>
+              <small>g · travelled cost</small>
+              <strong>{trace.g}</strong>
+            </div>
+          )}
+        </div>
+      )}
       {typeof trace.g === 'number' && typeof trace.h === 'number' && typeof trace.f === 'number' && (
         <div className="metric-row">
           <div>
@@ -255,17 +336,37 @@ export function TraceDetails({ trace }: { trace?: Trace }) {
           </div>
         </div>
       )}
-      <pre>
-        {JSON.stringify(
-          Object.fromEntries(
-            Object.entries(trace).filter(
-              ([key]) => !['run_id', 'line', 'step', 'event', 'algorithm'].includes(key),
+      {trace.frontier && frontierLabels[trace.algorithm] && (
+        <section className="frontier-view" aria-label={frontierLabels[trace.algorithm]}>
+          <h3>
+            {frontierLabels[trace.algorithm]}{' '}
+            <small>· {Number(trace.frontier_size ?? trace.frontier.length)} entries</small>
+          </h3>
+          {trace.frontier.length ? (
+            <ol>
+              {trace.frontier.map((entry, i) => (
+                <li key={i}>{formatFrontier(entry, trace.algorithm)}</li>
+              ))}
+            </ol>
+          ) : (
+            <p>Empty</p>
+          )}
+        </section>
+      )}
+      <details className="disclosure trace-raw" open={!trace.frontier}>
+        <summary>Event data</summary>
+        <pre>
+          {JSON.stringify(
+            Object.fromEntries(
+              Object.entries(trace).filter(
+                ([key]) => !['run_id', 'line', 'step', 'event', 'algorithm', 'frontier'].includes(key),
+              ),
             ),
-          ),
-          null,
-          2,
-        )}
-      </pre>
+            null,
+            2,
+          )}
+        </pre>
+      </details>
     </div>
   ) : (
     <Empty>Run an algorithm to inspect its execution.</Empty>
@@ -306,6 +407,13 @@ export function CodeInspector({ algorithm, trace }: { algorithm: string; trace?:
       active = false;
     };
   }, [algorithm]);
+  const codePane = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const pane = codePane.current;
+    const activeLine = pane?.querySelector<HTMLElement>('.active-line');
+    if (pane && activeLine)
+      pane.scrollTop = activeLine.offsetTop - pane.clientHeight / 2 + activeLine.clientHeight / 2;
+  }, [data, trace?.line]);
   const lines = data?.source.split('\n') ?? [];
   return (
     <Panel
@@ -317,7 +425,7 @@ export function CodeInspector({ algorithm, trace }: { algorithm: string; trace?:
       {error ? (
         <Empty>{error}</Empty>
       ) : data ? (
-        <div className="code-scroll" aria-label="Python source">
+        <div ref={codePane} className="code-scroll" aria-label="Python source" tabIndex={0}>
           {lines.map((line, i) => {
             const highlight = hljs.highlight(line, { language: 'python' }).value;
             return (

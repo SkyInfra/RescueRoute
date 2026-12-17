@@ -71,12 +71,14 @@ class SearchRun:
         self.trace = Trace(algorithm, record)
         self.started = perf_counter()
         self.visited = set()
+        self.iteration_visited = set()
         self.expanded = 0
         self.peak = 0
 
     def expand(self, node, frontier, **details):
         checkpoint()
         self.visited.add(node)
+        self.iteration_visited.add(node)
         self.expanded += 1
         self.measure_frontier(frontier)
         if self.trace.enabled and len(self.trace.events) < self.trace.limit:
@@ -85,8 +87,12 @@ class SearchRun:
                 source_line=currentframe().f_back.f_lineno,
                 current_node=node,
                 frontier_size=len(frontier),
-                frontier=list(frontier)[:40],
-                visited=sorted(self.visited)[:360],
+                frontier=(
+                    list(frontier)[-40:]
+                    if self.trace.algorithm in ("dfs", "ids")
+                    else list(frontier)[:40]
+                ),
+                visited=sorted(self.iteration_visited)[:360],
                 visited_count=len(self.visited),
                 **details,
             )

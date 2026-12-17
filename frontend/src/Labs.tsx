@@ -39,6 +39,7 @@ export function useScenario(initial: string) {
   useEffect(() => {
     let current = true;
     setError('');
+    setScenario(null);
     api<Scenario>(`scenarios/${id}`)
       .then((data) => {
         if (current) setScenario(data);
@@ -273,14 +274,29 @@ export function OptimizationLab({ presets }: { presets: Preset[] }) {
       )}
       <div className="two-col">
         <Panel title="Optimization trace">
-          <Playback playback={playback} />
+          <Playback playback={playback} events={result?.trace} />
           <TraceDetails trace={event} />
           {Array.isArray(population) && population.length > 0 && (
             <details className="disclosure">
-              <summary>Population and fitness</summary>
-              <DataTable
-                rows={population.map((item) => (Array.isArray(item) ? { genes: item } : item))}
-              />
+              <summary>
+                {event?.event === 'survivors' ? 'Surviving chromosomes' : 'Population and fitness'}
+              </summary>
+              {event?.event === 'generation' && (
+                <p className="inspector-note">Fitness = 1 / (1 + route cost)</p>
+              )}
+              <div className="population-table">
+                <DataTable
+                  rows={population.map((item) =>
+                    Array.isArray(item)
+                      ? { genes: item.join(' → ') }
+                      : {
+                          cost: item.cost,
+                          fitness: Number(item.fitness).toFixed(6),
+                          genes: item.genes.join(' → '),
+                        },
+                  )}
+                />
+              </div>
             </details>
           )}
         </Panel>
@@ -398,7 +414,7 @@ export function AllocationLab({ presets }: { presets: Preset[] }) {
           </p>
         </Panel>
         <Panel title="Constraint trace">
-          <Playback playback={playback} />
+          <Playback playback={playback} events={result?.trace} />
           <TraceDetails trace={result?.trace[playback.index]} />
         </Panel>
       </div>
@@ -707,7 +723,7 @@ export function ExpertLab({ presets }: { presets: Preset[] }) {
             </p>
           ) : (
             <>
-              <Playback playback={playback} />
+              <Playback playback={playback} events={data?.trace} />
               <TraceDetails trace={data?.trace?.[playback.index]} />
             </>
           )}

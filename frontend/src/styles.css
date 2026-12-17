@@ -1182,3 +1182,54 @@ tr:last-child td {
     animation-duration: 0s !important;
   }
 }
+
+/* Keep trace state legible without expanding the whole results grid. */
+.search-settings {
+  padding: 0;
+  min-width: 0;
+}
+
+.legend-expanded {
+  background: #469cf8;
+}
+.legend-frontier {
+  background: #60d994;
+}
+.legend-current {
+  background: #ffd194;
+}
+
+.code-scroll {
+  position: relative;
+}
+.frontier-view {
+  padding: 8px 10px;
+  margin: 8px 0;
+  border: 1px solid #2a384e;
+  border-radius: 6px;
+}
+.frontier-view h3 {
+  margin: 0 0 4px;
+  font-size: 13px;
+}
+.frontier-view ol {
+  margin: 0;
+  padding-left: 24px;
+  max-height: 125px;
+  overflow: auto;
+}
+.frontier-view li,
+.frontier-view p {
+  font: 12px/1.55 var(--mono);
+}
+.frontier-view small {
+  color: var(--muted);
+}
+.trace-raw {
+  padding-inline: 0;
+}
+
+.population-table td:last-child {
+  white-space: normal;
+  min-width: 180px;
+}

@@ -47,6 +47,7 @@ export function Live({
   const [trace, setTrace] = useState<Search | null>(null);
   const playback = usePlayback(trace?.trace?.length ?? 0);
   const frame = trace?.trace?.[playback.index];
+  const visited = trace?.trace?.slice(0, playback.index + 1).findLast((event) => event.visited)?.visited;
   async function command(action: string, extra: Record<string, unknown> = {}) {
     setError('');
     setBusy(true);
@@ -125,14 +126,14 @@ export function Live({
               }
               selected={position}
               onSelect={setPosition}
-              visited={showSearch ? frame?.visited : undefined}
+              visited={showSearch ? visited : undefined}
               frontier={showSearch ? traceFrontier(frame) : []}
               current={showSearch ? frame?.current_node : undefined}
             />
           ) : (
             <Empty>Connecting to the simulation…</Empty>
           )}
-          <Legend />
+          <Legend search={showSearch} />
           <div className="panel-actions">
             <Button
               variant="primary"
@@ -242,7 +243,7 @@ export function Live({
           }
         >
           {state?.last_search && <SearchMetrics result={state.last_search} />}
-          <Playback playback={playback} />
+          <Playback playback={playback} events={trace?.trace} />
           <TraceDetails trace={frame} />
         </Panel>
         <Panel title="Mission event timeline">

@@ -31,7 +31,9 @@ def depth_limited(city, goal, run, path, on_path, limit):
 
 def ids(city, start, goal, run, max_depth=16):
     for limit in range(max_depth + 1):
-        run.trace.emit("iteration", depth_limit=limit, current_node=start)
+        # Start a fresh depth pass. Overall expansion metrics still span every pass.
+        run.iteration_visited.clear()
+        run.trace.emit("iteration", depth_limit=limit, current_node=start, visited=[], frontier=[start])
         path = [start]
         status = depth_limited(city, goal, run, path, {start}, limit)
         if status == "found":

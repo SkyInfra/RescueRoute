@@ -6,11 +6,6 @@ test('all ten screens navigate and command center renders a live Pixi city', asy
   await page.goto('/');
   await expect(page.getByText('System online')).toBeVisible();
   await expect(page.locator('canvas')).toBeVisible();
-  await page.screenshot({
-    path: '../artifacts/command-center.png',
-    fullPage: true,
-    animations: 'disabled',
-  });
   const destinations = [
     ['Live Simulation', 'Live Rescue Simulation'],
     ['Scenario Editor', 'Scenario & Map Editor'],
@@ -34,16 +29,13 @@ test('search runs against Python and exposes actual trace and source', async ({ 
   await page.goto('/#search');
   await page.getByRole('combobox', { name: 'Algorithm', exact: true }).selectOption('bfs');
   await page.getByRole('button', { name: 'Run search' }).click();
-  await expect(page.getByText('expand node', { exact: true })).toBeVisible();
+  await expect(
+    page.locator('.trace-title strong').getByText('expand node', { exact: true }),
+  ).toBeVisible();
   await expect(page.getByText('bfs.py', { exact: true })).toBeVisible();
   await expect(page.locator('.active-line')).toContainText('run.expand');
   await page.getByRole('button', { name: 'Next step' }).click();
-  await expect(page.getByText('discover', { exact: true })).toBeVisible();
-  await page.screenshot({
-    path: '../artifacts/search-laboratory.png',
-    fullPage: true,
-    animations: 'disabled',
-  });
+  await expect(page.locator('.trace-title strong').getByText('discover', { exact: true })).toBeVisible();
 });
 
 test('live mission pauses, advances a tick and resumes with a route', async ({ page }) => {
@@ -57,11 +49,6 @@ test('live mission pauses, advances a tick and resumes with a route', async ({ p
   await expect(page.getByText('replan', { exact: true }).first()).toBeVisible();
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Resume', exact: true })).toBeEnabled();
-  await page.screenshot({
-    path: '../artifacts/live-simulation.png',
-    fullPage: true,
-    animations: 'disabled',
-  });
 });
 
 test('optimization, CSP, Prolog and expert reasoning yield real results', async ({ page }) => {

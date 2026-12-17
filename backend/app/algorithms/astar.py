@@ -31,6 +31,16 @@ def astar(city, start, goal, run, **_):
                 f = candidate + h
                 best[neighbor], parent[neighbor] = candidate, node
                 heappush(frontier, (f, h, next(order), candidate, neighbor))
-                run.trace.emit("relax", current_node=node, neighbor=neighbor, g=candidate, h=h, f=f)
+                if run.trace.enabled:
+                    run.trace.emit(
+                        "relax",
+                        current_node=node,
+                        neighbor=neighbor,
+                        g=candidate,
+                        h=h,
+                        f=f,
+                        frontier=frontier[:40],
+                        frontier_size=len(frontier),
+                    )
         run.measure_frontier(frontier)
     return run.finish()

@@ -96,7 +96,7 @@ export function SearchPages({
   useEffect(() => {
     let active = true;
     setError('');
-    setResults([]);
+    setScenario(null);
     api<Scenario>(`scenarios/${id}`)
       .then((value) => {
         if (!active) return;
@@ -111,11 +111,16 @@ export function SearchPages({
       active = false;
     };
   }, [id]);
+  useEffect(() => {
+    setResults([]);
+    setDriving(false);
+  }, [id, start, goal, algorithm, selection, depth]);
   async function run() {
     if (!scenario) return;
     setError('');
     const currentJob = crypto.randomUUID();
     setJobId(currentJob);
+    setResults([]);
     setDriving(false);
     setPose(0);
     try {
@@ -147,7 +152,7 @@ export function SearchPages({
   }
   const progressFrame = pending && progress?.job_id === jobId && progress.step ? progress : undefined;
   const result = results[0];
-  const trace = result?.trace?.[playback.index];
+  const trace = progressFrame ?? result?.trace?.[playback.index];
   const tree = searchTree(result?.trace ?? [], playback.index);
   const showMap = (item?: Search, compact = false) => {
     if (!scenario) return <Empty>Loading the selected city…</Empty>;
@@ -163,12 +168,12 @@ export function SearchPages({
           .slice(0, 1)
           .map((v) => ({ ...v, position: driving && route?.[pose] ? route[pose] : start }))}
         victims={scenario.victims.slice(0, 1).map((v) => ({ ...v, position: goal }))}
-        paths={item ? [item.path] : []}
+        paths={item && (driving || step + 1 === events.length) ? [item.path] : []}
         visited={event?.visited ?? previousExpansion?.visited}
         frontier={traceFrontier(event)}
         current={event?.current_node}
         selected={endpoint === 'start' ? start : goal}
-        onSelect={compact ? undefined : endpoint === 'start' ? setStart : setGoal}
+        onSelect={compact || pending ? undefined : endpoint === 'start' ? setStart : setGoal}
       />
     );
   };
@@ -191,43 +196,45 @@ export function SearchPages({
         title={compare ? 'Experiment setup' : 'Search setup'}
         icon={compare ? <BarChart3 size={17} /> : <FlaskConical size={17} />}
       >
-        <div className="form-row">
-          <ScenarioSelect presets={presets} value={id} onChange={setId} />
-          {compare ? (
-            <fieldset className="check-list">
-              <legend>Algorithms</legend>
-              {algorithms.map((key) => (
-                <label key={key}>
-                  <input
-                    type="checkbox"
-                    checked={selection.includes(key)}
-                    onChange={() =>
-                      setSelection((value) =>
-                        value.includes(key) ? value.filter((item) => item !== key) : [...value, key],
-                      )
-                    }
-                  />
-                  {key.toUpperCase()}
-                </label>
-              ))}
-            </fieldset>
-          ) : (
-            <AlgorithmSelect value={algorithm} onChange={setAlgorithm} />
-          )}
-          {(compare ? selection.includes('ids') : algorithm === 'ids') && (
-            <label className="field">
-              Depth limit
-              <input
-                type="number"
-                min={0}
-                max={48}
-                value={depth}
-                onChange={(e) => setDepth(+e.target.value)}
-              />
-            </label>
-          )}
-          <Coordinates label="Start" value={start} onChange={setStart} />
-          <Coordinates label="Goal" value={goal} onChange={setGoal} />
+        <div className="form-row search-form">
+          <fieldset className="form-row search-settings" disabled={pending}>
+            <ScenarioSelect presets={presets} value={id} onChange={setId} />
+            {compare ? (
+              <fieldset className="check-list">
+                <legend>Algorithms</legend>
+                {algorithms.map((key) => (
+                  <label key={key}>
+                    <input
+                      type="checkbox"
+                      checked={selection.includes(key)}
+                      onChange={() =>
+                        setSelection((value) =>
+                          value.includes(key) ? value.filter((item) => item !== key) : [...value, key],
+                        )
+                      }
+                    />
+                    {key.toUpperCase()}
+                  </label>
+                ))}
+              </fieldset>
+            ) : (
+              <AlgorithmSelect value={algorithm} onChange={setAlgorithm} />
+            )}
+            {(compare ? selection.includes('ids') : algorithm === 'ids') && (
+              <label className="field">
+                Depth limit
+                <input
+                  type="number"
+                  min={0}
+                  max={48}
+                  value={depth}
+                  onChange={(e) => setDepth(+e.target.value)}
+                />
+              </label>
+            )}
+            <Coordinates label="Start" value={start} onChange={setStart} />
+            <Coordinates label="Goal" value={goal} onChange={setGoal} />
+          </fieldset>
           <Button
             variant="primary"
             disabled={pending || !scenario || (compare && selection.length < 2)}
@@ -253,7 +260,7 @@ export function SearchPages({
         <div className="stack">
           {results.length > 0 && (
             <Panel title="Synchronized replay" icon={<Route size={17} />}>
-              <Playback playback={playback} />
+              <Playback playback={playback} events={results[0]?.trace} />
               <div className="comparison-grid">
                 {results.map((item) => (
                   <div className="comparison-card" key={item.run_id}>
@@ -325,9 +332,9 @@ export function SearchPages({
               }
             >
               {showMap(result)}
-              <Legend />
+              <Legend search />
               {result && <SearchMetrics result={result} />}
-              <Playback playback={playback} />
+              <Playback playback={playback} events={results[0]?.trace} />
               {result?.path.length ? (
                 <div className="panel-actions">
                   <Button

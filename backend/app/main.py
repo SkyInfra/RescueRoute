@@ -534,7 +534,11 @@ async def updates(socket: WebSocket):
                     await asyncio.wait_for(socket.send_json({"type": "algorithm", "data": event}), 2)
                     cursor = event["sequence"]
             try:
-                await asyncio.wait_for(socket.receive_text(), 0.25)
+                # The fastest simulation tick lasts 96 ms. Keep live frames closer
+                # than one tick so the map can follow cardinal movement.
+                await asyncio.wait_for(
+                    socket.receive_text(), 0.06 if snapshot["state"] == "running" else 0.25
+                )
             except TimeoutError:
                 pass
     except (WebSocketDisconnect, TimeoutError, RuntimeError):

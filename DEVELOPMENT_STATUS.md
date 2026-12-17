@@ -15,3 +15,7 @@ Backend correctness and API coverage, frontend checks, Chrome tests and screensh
 ## Remaining items
 
 The completed project supports educational local operation. The audit lists remaining interface coverage, trace retention, and allocation-model limitations. There is no configured Git remote.
+
+## Final university demonstration audit
+
+Opened all ten screens in Chrome and exercised the demonstration controls against isolated services. The audit produced ten new screenshots, a dedicated CSP backtracking preset, a loopback-only browser check, and five- and fifteen-minute walkthroughs. The ordinary localhost services were stopped and restarted successfully and remain running.

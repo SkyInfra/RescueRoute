@@ -201,6 +201,7 @@ function drawVehicle(sprite: Graphics, vehicle: Vehicle) {
 
 export function CityMap(props: MapProps) {
   const host = useRef<HTMLDivElement>(null);
+  const svg = useRef<SVGSVGElement>(null);
   const latest = useRef(props);
   latest.current = props;
   const [grid, setGrid] = useState(false);
@@ -221,7 +222,11 @@ export function CityMap(props: MapProps) {
     const app = new Application();
     let disposed = false;
     let ready = false;
-    const cleanup = () => app.destroy(true, { children: true });
+    let resizeObserver: ResizeObserver | undefined;
+    const cleanup = () => {
+      resizeObserver?.disconnect();
+      app.destroy(true, { children: true });
+    };
     app
       .init({
         resizeTo: container,
@@ -239,6 +244,9 @@ export function CityMap(props: MapProps) {
         }
         app.canvas.setAttribute('aria-label', 'Rendered city tiles');
         container.appendChild(app.canvas);
+        // Sidebar and grid changes resize the element without a window resize.
+        resizeObserver = new ResizeObserver(() => app.resize());
+        resizeObserver.observe(container);
         const map = new Container();
         const hazards = new Graphics();
         const ground = new Graphics(),
@@ -247,7 +255,7 @@ export function CityMap(props: MapProps) {
           labels = new Container();
         map.addChild(ground, hazards, overlay, units, labels);
         app.stage.addChild(map);
-        const vehicles = new Map<string, Graphics>();
+        const vehicles = new Map<string, { sprite: Graphics; target: Point }>();
         const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
         let tiles: Terrain[][] | undefined, previous: MapProps | undefined;
         let lines = false;
@@ -293,7 +301,7 @@ export function CityMap(props: MapProps) {
           hazards.alpha = reduced ? 0.5 : 0.48 + 0.23 * Math.sin(performance.now() / 420);
           if (previous !== data) {
             drawOverlay(overlay, data);
-            for (const [id, sprite] of vehicles) {
+            for (const [id, { sprite }] of vehicles) {
               if (!data.vehicles?.some((unit) => unit.id === id)) {
                 sprite.destroy();
                 vehicles.delete(id);
@@ -304,14 +312,27 @@ export function CityMap(props: MapProps) {
           for (const unit of data.vehicles ?? []) {
             const tx = unit.position[0] * TILE + 20,
               ty = unit.position[1] * TILE + 20;
-            let sprite = vehicles.get(unit.id);
-            if (!sprite) {
-              sprite = new Graphics();
+            let entry = vehicles.get(unit.id);
+            if (!entry) {
+              const sprite = new Graphics();
               drawVehicle(sprite, unit);
               sprite.position.set(tx, ty);
-              vehicles.set(unit.id, sprite);
+              entry = { sprite, target: unit.position };
+              vehicles.set(unit.id, entry);
               units.addChild(sprite);
+            } else if (!same(entry.target, unit.position)) {
+              // Finish the last cardinal move before turning. Snap to the authoritative cell
+              // after a reset or when the browser receives a discontinuous update.
+              const distance =
+                Math.abs(entry.target[0] - unit.position[0]) +
+                Math.abs(entry.target[1] - unit.position[1]);
+              entry.sprite.position.set(
+                distance === 1 ? entry.target[0] * TILE + 20 : tx,
+                distance === 1 ? entry.target[1] * TILE + 20 : ty,
+              );
+              entry.target = unit.position;
             }
+            const { sprite } = entry;
             const blend = reduced ? 1 : Math.min(1, ticker.deltaTime * 0.22);
             sprite.position.set(sprite.x + (tx - sprite.x) * blend, sprite.y + (ty - sprite.y) * blend);
           }
@@ -361,13 +382,17 @@ export function CityMap(props: MapProps) {
           const start = drag.current;
           drag.current = null;
           setDragging(false);
-          if (!start || start.moved || !props.onSelect || fallback) return;
+          if (!start || start.moved || !props.onSelect) return;
           const bounds = event.currentTarget.getBoundingClientRect();
           const { x, y, scale } = transform.current;
-          const point: Point = [
-            Math.floor((event.clientX - bounds.left - x) / (scale * TILE)),
-            Math.floor((event.clientY - bounds.top - y) / (scale * TILE)),
-          ];
+          const matrix = svg.current?.getScreenCTM();
+          const local = matrix
+            ? new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse())
+            : {
+                x: (event.clientX - bounds.left - x) / scale,
+                y: (event.clientY - bounds.top - y) / scale,
+              };
+          const point: Point = [Math.floor(local.x / TILE), Math.floor(local.y / TILE)];
           if (props.grid[point[1]]?.[point[0]]) props.onSelect(point);
         }}
         style={{ cursor: dragging ? 'grabbing' : props.onSelect ? 'crosshair' : 'grab' }}
@@ -375,7 +400,9 @@ export function CityMap(props: MapProps) {
         {hasAsset && !fallback && <div ref={host} className="map-canvas" />}
         {fallback && (
           <svg
-            viewBox={`0 0 ${props.grid[0].length * 40} ${props.grid.length * 40}`}
+            ref={svg}
+            style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}
+            viewBox={`0 0 ${props.grid[0].length * TILE} ${props.grid.length * TILE}`}
             className="svg-map"
             aria-label="City grid"
           >
@@ -388,8 +415,29 @@ export function CityMap(props: MapProps) {
                   width={39}
                   height={39}
                   fill={`#${palette[terrain].toString(16).padStart(6, '0')}`}
-                  stroke={same(props.selected, [x, y]) ? '#ff9a3c' : 'none'}
-                  onClick={() => props.onSelect?.([x, y])}
+                  stroke={
+                    same(props.selected, [x, y]) || same(props.current, [x, y])
+                      ? '#ff9a3c'
+                      : grid
+                        ? '#7890ae'
+                        : 'none'
+                  }
+                />
+              )),
+            )}
+            {[
+              { points: props.visited, color: '#4098ff' },
+              { points: props.frontier, color: '#53e3ac' },
+            ].flatMap(({ points, color }) =>
+              (points ?? []).map(([x, y]) => (
+                <rect
+                  key={`${color}-${x}-${y}`}
+                  x={x * TILE + 2}
+                  y={y * TILE + 2}
+                  width={36}
+                  height={36}
+                  fill={color}
+                  opacity={0.29}
                 />
               )),
             )}

@@ -24,6 +24,14 @@ def ucs(city, start, goal, run, **_):
             if candidate < best.get(neighbor, float("inf")):
                 best[neighbor], parent[neighbor] = candidate, node
                 heappush(frontier, (candidate, next(order), neighbor))
-                run.trace.emit("relax", current_node=node, neighbor=neighbor, g=candidate)
+                if run.trace.enabled:
+                    run.trace.emit(
+                        "relax",
+                        current_node=node,
+                        neighbor=neighbor,
+                        g=candidate,
+                        frontier=frontier[:40],
+                        frontier_size=len(frontier),
+                    )
         run.measure_frontier(frontier)
     return run.finish()

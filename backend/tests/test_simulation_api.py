@@ -63,7 +63,7 @@ def test_api_validation_search_reports_and_scenario_storage(client):
     assert client.get("/docs").status_code == 200
     assert "swagger-ui-bundle.js" in client.get("/docs").text
     assert client.get("/api/health").json()["prolog"]
-    assert len(client.get("/api/scenarios").json()) == 15
+    assert len(client.get("/api/scenarios").json()) == len(PRESETS)
     assert (
         client.post("/api/scenarios/validate", json={**scene, "unknown": "invalid"}).status_code == 422
     )
@@ -160,3 +160,40 @@ def test_roster_mutations_validate_occupancy_and_mission_phase(client):
     assert client.get("/api/victims").json()[0]["severity"] == "severe"
     client.post("/api/simulation", json={"action": "step"})
     assert client.put("/api/victims", json={"victims": []}).status_code == 409
+
+
+def test_cancel_reaches_an_active_search_worker(client, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    from uuid import uuid4
+
+    from backend.app.algorithms.search import SEARCH
+
+    original = SEARCH["bfs"]
+    entered, resume = Event(), Event()
+
+    def timed_entry(*args, **kwargs):
+        entered.set()
+        assert resume.wait(3)
+        return original(*args, **kwargs)
+
+    monkeypatch.setitem(SEARCH, "bfs", timed_entry)
+    job = str(uuid4())
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        running = pool.submit(
+            client.post,
+            "/api/search",
+            json={
+                "scenario": PRESETS["basic"].model_dump(mode="json"),
+                "start": [1, 5],
+                "goal": [7, 5],
+                "algorithms": ["bfs"],
+                "job_id": job,
+            },
+        )
+        try:
+            assert entered.wait(3)
+            assert client.post(f"/api/jobs/{job}/cancel").status_code == 200
+        finally:
+            resume.set()
+        assert running.result(timeout=3).status_code == 409

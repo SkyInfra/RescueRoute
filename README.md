@@ -8,7 +8,7 @@ RescueRoute is an offline AI laboratory and emergency operations simulator for C
 
 **Academic reference:** CSC 462 Artificial Intelligence Lab Manual SP22 V3.1
 
-![RescueRoute Command Center running in Chrome](artifacts/command-center.png)
+![RescueRoute Command Center running in Chrome](artifacts/demo/01-command-center.png)
 
 ## Launch
 
@@ -35,7 +35,7 @@ Install Python 3.12, Node.js with npm, and SWI-Prolog. On macOS with Homebrew th
 - **Knowledge Base and Expert System** run fixed queries in real SWI-Prolog and expose Python forward and backward chaining. Start with **Prolog and Expert Reasoning**.
 - **Mission Analytics and Scenario Editor** present stored measurements, export CSV or JSON, and create, validate, import, export, and save city drafts.
 
-The catalog contains 15 reproducible scenarios. The [demonstration guide](docs/DEMONSTRATION_GUIDE.md) covers the full viva workflow.
+The catalog contains 16 reproducible scenarios, including a compact CSP backtracking exercise. The [demonstration guide](docs/DEMONSTRATION_GUIDE.md) covers the full viva workflow.
 
 ## Implementation and verification
 
@@ -46,7 +46,7 @@ FastAPI, Pydantic, and Uvicorn serve validated REST endpoints and WebSocket upda
 .venv/bin/python -m scripts.benchmark
 ```
 
-Playwright uses a local Chrome installation by default and opens isolated test services on ports 5174 and 8001. Set `RESCUEROUTE_BROWSER` to another installed Playwright channel if needed. Verification screenshots include the [Search Laboratory](artifacts/search-laboratory.png) and [Live Simulation](artifacts/live-simulation.png). The benchmark outputs measured medians in [benchmarks.json](artifacts/benchmarks.json).
+Playwright uses a local Chrome installation by default and opens isolated test services on ports 5174 and 8001. Set `RESCUEROUTE_BROWSER` to another installed Playwright channel if needed. Verification screenshots include the [Search Laboratory](artifacts/demo/03-search-laboratory.png) and [Live Simulation](artifacts/demo/02-live-simulation.png). The benchmark outputs measured medians in [benchmarks.json](artifacts/benchmarks.json).
 
 Localhost binding and host and origin validation restrict access. The API caps request size, grid size, algorithm parameters, and traces. The source inspector and Prolog subprocess only use approved files and query templates. The simulation shares one state per backend process. Collision handling uses waiting and a failure limit. See the [completion audit](docs/COMPLETION_AUDIT.md) for coverage and remaining gaps.
 

@@ -4,6 +4,7 @@ from random import Random
 
 
 def order_crossover(first, second, left, right):
+    """Preserve the first parent's half-open slice and fill in second-parent order."""
     segment = first[left:right]
     remaining = iter(gene for gene in second if gene not in segment)
     return tuple(first[i] if left <= i < right else next(remaining) for i in range(len(first)))
@@ -48,6 +49,7 @@ def genetic_algorithm(
         )
         if generation == generations:
             break
+        # Preserve the elite. Remaining slots are filled with offspring.
         survivors = [best]
         while len(survivors) < size:
             first = min(rng.sample(population, min(3, size)), key=cost)
