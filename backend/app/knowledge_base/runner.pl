@@ -8,6 +8,12 @@ load_facts(Facts) :-
         (atom_string(Predicate, Name), maplist(atom_string, Atoms, Args),
          compound_name_arguments(Term, Predicate, Atoms), assertz(Term))).
 
+rows(capabilities, Rows) :-
+    findall(_{vehicle:Vehicle,equipment:Equipment}, equipment(Vehicle, Equipment), Rows).
+rows(reachable_locations, Rows) :-
+    findall(_{from:Source,to:Target}, (
+        position(Source, A), position(Target, B), dif(Source, Target),
+        ( A = B ; dif(A, B), reachable(A, B) )), Rows).
 rows(suitability, Rows) :-
     findall(_{vehicle:Vehicle,victim:Victim}, suitable_vehicle(Vehicle, Victim), Rows).
 rows(eligibility, Rows) :-

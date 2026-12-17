@@ -16,7 +16,7 @@ test('all ten screens navigate and command center renders a live Pixi city', asy
     ['Knowledge Base', 'Intelligent Knowledge Base'],
     ['Expert System', 'Expert System'],
     ['Mission Analytics', 'Mission Analytics'],
-    ['Command Center', 'Command Center'],
+    ['Command Center', 'Intelligent disaster rescue simulator.'],
   ];
   for (const [link, heading] of destinations) {
     await page.getByRole('link', { name: link, exact: true }).click();
@@ -27,6 +27,7 @@ test('all ten screens navigate and command center renders a live Pixi city', asy
 
 test('search runs against Python and exposes actual trace and source', async ({ page }) => {
   await page.goto('/#search');
+  await page.getByText('Algorithm menu', { exact: true }).click();
   await page.getByRole('combobox', { name: 'Algorithm', exact: true }).selectOption('bfs');
   await page.getByRole('button', { name: 'Run search' }).click();
   await expect(
@@ -40,6 +41,7 @@ test('search runs against Python and exposes actual trace and source', async ({ 
 
 test('live mission pauses, advances a tick and resumes with a route', async ({ page }) => {
   await page.goto('/#live');
+  await page.getByText('Scenario, speed & advanced controls', { exact: true }).click();
   await page.getByRole('combobox', { name: 'Scenario', exact: true }).selectOption('replan');
   await page.getByRole('button', { name: 'Load / restart scenario' }).click();
   await expect(page.getByRole('heading', { name: 'Dynamic Road Blockage' })).toBeVisible();
@@ -124,6 +126,7 @@ test('complete disaster mission delivers four victims and writes the mission rep
   page,
 }) => {
   await page.goto('/#live');
+  await page.getByText('Scenario, speed & advanced controls', { exact: true }).click();
   await page.getByRole('combobox', { name: 'Scenario', exact: true }).selectOption('complete');
   await page.getByRole('button', { name: 'Load / restart scenario' }).click();
   await expect(page.getByRole('heading', { name: 'Complete Disaster Mission' })).toBeVisible();

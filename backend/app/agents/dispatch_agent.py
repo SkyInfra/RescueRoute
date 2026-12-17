@@ -51,13 +51,16 @@ class DispatchAgent:
             assignments.update(attempt["assignments"])
         return assignments
 
-    def act(self, simulation, assignments):
+    def act(self, simulation, assignments, preview=False):
         for victim, vehicle in assignments.items():
             simulation.vehicles[vehicle].tasks.append(victim)
             simulation.victim_status[victim] = "assigned"
             if simulation.victims[victim].hospital:
                 simulation.beds -= 1
-            simulation.log("dispatch", f"{vehicle} dispatched to {victim}.")
+            if preview:
+                simulation.log("assignment", f"CSP assigned {vehicle} to {victim}.")
+            else:
+                simulation.log("dispatch", f"{vehicle} dispatched to {victim}.")
         for victim in self.perceive(simulation):
             simulation.victim_status[victim.id] = "unreachable"
             simulation.log("unreachable", f"No feasible assignment for {victim.id}.")

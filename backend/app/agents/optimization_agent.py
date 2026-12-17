@@ -57,6 +57,18 @@ class OptimizationAgent:
             legs = [routes[pair]["path"] for pair in zip(("@start", *sequence), sequence)]
             return legs[0] + [point for leg in legs[1:] for point in leg[1:]]
 
+        def bends(path):
+            """Keep the endpoints and turns of the actual route for the comparison overlay."""
+            return (
+                path[:1]
+                + [
+                    b
+                    for a, b, c in zip(path, path[1:], path[2:])
+                    if (b[0] - a[0], b[1] - a[1]) != (c[0] - b[0], c[1] - b[1])
+                ]
+                + path[-1:]
+            )
+
         initial_cost, best_cost = score(initial), score(best)
         return {
             "status": "optimized",
@@ -65,6 +77,10 @@ class OptimizationAgent:
             "best": best,
             "initial_path": route(initial),
             "best_path": route(best),
+            "route_legs": {
+                f"{source}:{target}": bends(result["path"])
+                for (source, target), result in routes.items()
+            },
             "history": history,
             "initial_cost": initial_cost,
             "best_cost": best_cost,

@@ -94,6 +94,10 @@ export type Search = {
 };
 export type Simulation = Pick<Scenario, 'grid' | 'vehicles' | 'victims' | 'name' | 'incidents'> & {
   state: string;
+  description?: string;
+  costs?: Scenario['costs'];
+  plans?: Record<string, Search>;
+  prepared?: boolean;
   tick: number;
   speed: number;
   algorithm: Algorithm;
@@ -116,6 +120,7 @@ export type Optimization = {
   best?: string[];
   initial_path?: Point[];
   best_path?: Point[];
+  route_legs?: Record<string, Point[]>;
   initial_cost?: number;
   best_cost?: number;
   improvement?: number;

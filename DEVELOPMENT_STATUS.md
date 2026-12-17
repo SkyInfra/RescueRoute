@@ -19,3 +19,7 @@ The completed project supports educational local operation. The audit lists rema
 ## Final university demonstration audit
 
 Opened all ten screens in Chrome and exercised the demonstration controls against isolated services. The audit produced ten new screenshots, a dedicated CSP backtracking preset, a loopback-only browser check, and five- and fifteen-minute walkthroughs. The ordinary localhost services were stopped and restarted successfully and remain running.
+
+## V2 simulator overhaul
+
+The current branch has a new city renderer, mission launcher, server-authoritative planning preview and a 12-step guided demonstration. The original verified checkpoint remains available at `rescueroute-v1-checkpoint`. See the [V2 completion audit](docs/V2_COMPLETION_AUDIT.md) for visual, functional and regression evidence.

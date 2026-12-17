@@ -8,7 +8,15 @@ from pathlib import Path
 from ..models import City
 
 ROOT = Path(__file__).parent
-QUERIES = ("suitability", "eligibility", "connections", "recommendations", "reasons")
+QUERIES = (
+    "suitability",
+    "eligibility",
+    "connections",
+    "recommendations",
+    "reasons",
+    "capabilities",
+    "reachable_locations",
+)
 
 
 def cell(position):

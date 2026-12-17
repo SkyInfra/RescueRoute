@@ -3,6 +3,21 @@
 from .models import Scenario
 
 CATALOG = [
+    (
+        "central",
+        "Central City Disaster Response",
+        "Coordinate the hospital, fire station, and rescue depot after simultaneous incidents.",
+    ),
+    (
+        "urban_fire",
+        "Urban Fire",
+        "Send fire-equipped responders to the west market and keep ambulances on medical calls.",
+    ),
+    (
+        "earthquake",
+        "Earthquake Response",
+        "Reach trapped residents through damaged streets and a partially closed crossing.",
+    ),
     ("basic", "Basic Rescue", "Follow an ambulance from dispatch to pickup and hospital delivery."),
     ("bfs", "BFS Shortest Path", "Find the minimum number of movements across equal-cost roads."),
     ("dfs", "DFS Exploration", "Follow deep branches and backtrack through dead ends."),
@@ -30,8 +45,92 @@ CATALOG = [
 ]
 
 
+def central_city(name, description, key):
+    """A small river district with several connected east–west corridors."""
+    width, height = 20, 12
+    streets_x, streets_y = {1, 4, 7, 10, 13, 16, 18}, {1, 4, 7, 10}
+    grid = [
+        [
+            "road"
+            if x in streets_x or y in streets_y
+            else ("park" if (x + y * 3) % 7 < 2 else "commercial" if (x + y) % 4 == 0 else "building")
+            for x in range(width)
+        ]
+        for y in range(height)
+    ]
+    for y in range(height):
+        grid[y][11] = "bridge" if y in (1, 4, 7, 10) else "water"
+    for x, y, terrain in [
+        (2, 4, "hospital"),
+        (17, 7, "station"),
+        (4, 2, "center"),
+        (5, 4, "damaged"),
+        (7, 6, "congested"),
+        (13, 6, "damaged"),
+        (8, 2, "park"),
+        (9, 2, "park"),
+        (8, 3, "park"),
+        (9, 3, "park"),
+    ]:
+        grid[y][x] = terrain
+    incidents = [
+        {"position": (8, 7), "kind": "fire"},
+        {"position": (10, 5), "kind": "blockage"},
+        {"position": (5, 4), "kind": "earthquake"},
+        {"position": (16, 5), "kind": "collapse"},
+        {"position": (6, 4), "kind": "blockage", "tick": 2},
+    ]
+    if key == "urban_fire":
+        incidents = [{"position": (8, 7), "kind": "fire"}, {"position": (13, 7), "kind": "fire"}]
+    if key == "earthquake":
+        incidents = [
+            {"position": (5, 4), "kind": "earthquake"},
+            {"position": (11, 7), "kind": "collapse"},
+            {"position": (13, 6), "kind": "earthquake"},
+        ]
+    return Scenario.model_validate(
+        {
+            "name": name,
+            "description": description,
+            "grid": grid,
+            "incidents": incidents,
+            "vehicles": [
+                {"id": "medic_01", "position": (3, 4), "equipment": ["medical"], "capacity": 2},
+                {
+                    "id": "engine_02",
+                    "position": (17, 7),
+                    "kind": "firetruck",
+                    "equipment": ["fire"],
+                    "capacity": 1,
+                },
+                {
+                    "id": "rescue_03",
+                    "position": (4, 2),
+                    "kind": "rescue",
+                    "equipment": ["extrication"],
+                    "capacity": 1,
+                },
+            ],
+            "victims": [
+                {"id": "victim_01", "position": (9, 4), "severity": "critical"},
+                {
+                    "id": "victim_02",
+                    "position": (9, 7),
+                    "severity": "severe",
+                    "requires": "fire",
+                    "hospital": False,
+                },
+                {"id": "victim_03", "position": (7, 1), "requires": "extrication", "hospital": False},
+                {"id": "victim_04", "position": (14, 1), "severity": "moderate"},
+            ],
+        }
+    )
+
+
 def make_scenario(key):
     _, name, description = next(entry for entry in CATALOG if entry[0] == key)
+    if key in {"central", "urban_fire", "earthquake"}:
+        return central_city(name, description, key)
     if key == "backtrack":
         return Scenario.model_validate(
             {

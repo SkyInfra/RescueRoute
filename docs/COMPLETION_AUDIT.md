@@ -1,5 +1,7 @@
 # University demonstration readiness audit
 
+The latest redesign, evidence and limitations are in the [V2 completion audit](V2_COMPLETION_AUDIT.md). This page preserves the V1 readiness audit.
+
 Audit performed on 17 December 2026 using Chrome on macOS. The application retains its existing ten-screen layout and Python-first architecture. The original 15 scenarios remain available, and the catalog now includes a compact 16th scenario for repeatable CSP backtracking.
 
 ## Screen and control evidence

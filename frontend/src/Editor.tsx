@@ -264,8 +264,34 @@ export function Editor({ presets, onSave }: { presets: Preset[]; onSave: () => v
               </div>
             }
           >
+            <div className="map-actionbar" aria-label="Map brushes">
+              {(
+                [
+                  ['terrain', 'Paint terrain'],
+                  ['victim', 'Place victim'],
+                  ['ambulance', 'Ambulance'],
+                  ['firetruck', 'Fire truck'],
+                  ['rescue', 'Rescue van'],
+                  ['incident', 'Incident'],
+                  ['erase', 'Erase'],
+                ] as const
+              ).map(([id, label]) => (
+                <Button
+                  key={id}
+                  variant={tool === id ? 'primary' : 'secondary'}
+                  aria-label={`Brush: ${label}`}
+                  aria-pressed={tool === id}
+                  onClick={() => setTool(id)}
+                >
+                  {label}
+                </Button>
+              ))}
+            </div>
             <CityMap
               grid={scenario.grid}
+              tall
+              costs={scenario.costs}
+              incidents={scenario.incidents.filter((item) => item.tick === 0)}
               vehicles={scenario.vehicles}
               victims={scenario.victims}
               selected={cell}

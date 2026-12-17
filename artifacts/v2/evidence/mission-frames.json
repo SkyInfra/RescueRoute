@@ -1,0 +1,456 @@
+[
+  {
+    "tick": 0,
+    "vehicles": [
+      {
+        "id": "medic_01",
+        "position": [
+          3,
+          4
+        ],
+        "route": [
+          [
+            4,
+            4
+          ],
+          [
+            5,
+            4
+          ],
+          [
+            6,
+            4
+          ],
+          [
+            7,
+            4
+          ],
+          [
+            8,
+            4
+          ],
+          [
+            9,
+            4
+          ]
+        ]
+      },
+      {
+        "id": "engine_02",
+        "position": [
+          17,
+          7
+        ],
+        "route": [
+          [
+            16,
+            7
+          ],
+          [
+            15,
+            7
+          ],
+          [
+            14,
+            7
+          ],
+          [
+            13,
+            7
+          ],
+          [
+            12,
+            7
+          ],
+          [
+            11,
+            7
+          ],
+          [
+            10,
+            7
+          ],
+          [
+            9,
+            7
+          ]
+        ]
+      },
+      {
+        "id": "rescue_03",
+        "position": [
+          4,
+          2
+        ],
+        "route": [
+          [
+            4,
+            1
+          ],
+          [
+            5,
+            1
+          ],
+          [
+            6,
+            1
+          ],
+          [
+            7,
+            1
+          ]
+        ]
+      }
+    ],
+    "events": [
+      {
+        "tick": 0,
+        "event": "incident",
+        "message": "Fire reported at (8, 7)."
+      },
+      {
+        "tick": 0,
+        "event": "incident",
+        "message": "Blockage reported at (10, 5)."
+      },
+      {
+        "tick": 0,
+        "event": "incident",
+        "message": "Earthquake reported at (5, 4)."
+      },
+      {
+        "tick": 0,
+        "event": "incident",
+        "message": "Collapse reported at (16, 5)."
+      },
+      {
+        "tick": 0,
+        "event": "ready",
+        "message": "Central City Disaster Response loaded."
+      },
+      {
+        "tick": 0,
+        "event": "reasoning",
+        "message": "Prolog evaluated 4 candidate conclusions."
+      },
+      {
+        "tick": 0,
+        "event": "assignment",
+        "message": "CSP assigned medic_01 to victim_01."
+      },
+      {
+        "tick": 0,
+        "event": "assignment",
+        "message": "CSP assigned engine_02 to victim_02."
+      },
+      {
+        "tick": 0,
+        "event": "assignment",
+        "message": "CSP assigned rescue_03 to victim_03."
+      },
+      {
+        "tick": 0,
+        "event": "assignment",
+        "message": "CSP assigned medic_01 to victim_04."
+      },
+      {
+        "tick": 0,
+        "event": "plan_ready",
+        "message": "3 initial routes evaluated. Units remain at their starting positions."
+      }
+    ]
+  },
+  {
+    "tick": 1,
+    "vehicles": [
+      {
+        "id": "medic_01",
+        "position": [
+          4,
+          4
+        ],
+        "route": [
+          [
+            5,
+            4
+          ],
+          [
+            6,
+            4
+          ],
+          [
+            7,
+            4
+          ],
+          [
+            8,
+            4
+          ],
+          [
+            9,
+            4
+          ]
+        ]
+      },
+      {
+        "id": "engine_02",
+        "position": [
+          16,
+          7
+        ],
+        "route": [
+          [
+            15,
+            7
+          ],
+          [
+            14,
+            7
+          ],
+          [
+            13,
+            7
+          ],
+          [
+            12,
+            7
+          ],
+          [
+            11,
+            7
+          ],
+          [
+            10,
+            7
+          ],
+          [
+            9,
+            7
+          ]
+        ]
+      },
+      {
+        "id": "rescue_03",
+        "position": [
+          4,
+          1
+        ],
+        "route": [
+          [
+            5,
+            1
+          ],
+          [
+            6,
+            1
+          ],
+          [
+            7,
+            1
+          ]
+        ]
+      }
+    ],
+    "events": []
+  },
+  {
+    "tick": 2,
+    "vehicles": [
+      {
+        "id": "medic_01",
+        "position": [
+          4,
+          4
+        ],
+        "route": [
+          [
+            4,
+            3
+          ],
+          [
+            5,
+            3
+          ],
+          [
+            6,
+            3
+          ],
+          [
+            7,
+            3
+          ],
+          [
+            7,
+            4
+          ],
+          [
+            8,
+            4
+          ],
+          [
+            9,
+            4
+          ]
+        ]
+      },
+      {
+        "id": "engine_02",
+        "position": [
+          15,
+          7
+        ],
+        "route": [
+          [
+            14,
+            7
+          ],
+          [
+            13,
+            7
+          ],
+          [
+            12,
+            7
+          ],
+          [
+            11,
+            7
+          ],
+          [
+            10,
+            7
+          ],
+          [
+            9,
+            7
+          ]
+        ]
+      },
+      {
+        "id": "rescue_03",
+        "position": [
+          5,
+          1
+        ],
+        "route": [
+          [
+            6,
+            1
+          ],
+          [
+            7,
+            1
+          ]
+        ]
+      }
+    ],
+    "events": [
+      {
+        "tick": 2,
+        "event": "incident",
+        "message": "Blockage reported at (6, 4)."
+      },
+      {
+        "tick": 2,
+        "event": "replan",
+        "message": "medic_01 recalculated its route after the incident."
+      },
+      {
+        "tick": 2,
+        "event": "hold",
+        "message": "medic_01 held position for one tick before taking the replacement route."
+      },
+      {
+        "tick": 2,
+        "event": "replan",
+        "message": "engine_02 recalculated its route after the incident."
+      },
+      {
+        "tick": 2,
+        "event": "replan",
+        "message": "rescue_03 recalculated its route after the incident."
+      }
+    ]
+  },
+  {
+    "tick": 3,
+    "vehicles": [
+      {
+        "id": "medic_01",
+        "position": [
+          4,
+          3
+        ],
+        "route": [
+          [
+            5,
+            3
+          ],
+          [
+            6,
+            3
+          ],
+          [
+            7,
+            3
+          ],
+          [
+            7,
+            4
+          ],
+          [
+            8,
+            4
+          ],
+          [
+            9,
+            4
+          ]
+        ]
+      },
+      {
+        "id": "engine_02",
+        "position": [
+          14,
+          7
+        ],
+        "route": [
+          [
+            13,
+            7
+          ],
+          [
+            12,
+            7
+          ],
+          [
+            11,
+            7
+          ],
+          [
+            10,
+            7
+          ],
+          [
+            9,
+            7
+          ]
+        ]
+      },
+      {
+        "id": "rescue_03",
+        "position": [
+          6,
+          1
+        ],
+        "route": [
+          [
+            7,
+            1
+          ]
+        ]
+      }
+    ],
+    "events": []
+  }
+]

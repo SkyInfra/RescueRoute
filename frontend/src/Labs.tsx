@@ -1,3 +1,5 @@
+import type { Point } from './types';
+import { routeOptions } from './missionCatalog';
 import { useEffect, useState } from 'react';
 import { BrainCircuit, Database, GitBranch, Network, Play, Route, Waypoints } from 'lucide-react';
 import { Background, Controls, ReactFlow } from '@xyflow/react';
@@ -74,9 +76,44 @@ function ErrorNote({ error }: { error: string }) {
   ) : null;
 }
 
+function Chromosome({ genes, label }: { genes: unknown; label: string }) {
+  if (!Array.isArray(genes) || !genes.length) return null;
+  return (
+    <div className="chromosome">
+      <small>{label}</small>
+      <div>
+        {genes.map((gene, index) => (
+          <span
+            key={index}
+            style={{
+              backgroundColor: ['#f3c98c', '#c4ddd0', '#bdd1e8', '#e7cae5', '#f2b6a7'][
+                String(gene)
+                  .split('')
+                  .reduce((sum, char) => sum + char.charCodeAt(0), 0) % 5
+              ],
+            }}
+          >
+            {String(gene).replace('victim_', 'V')}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+function routeForSequence(result: Optimization | null, sequence: unknown): Point[] | undefined {
+  if (!result?.route_legs || !Array.isArray(sequence) || !sequence.length) return;
+  return sequence.flatMap((target, i) => {
+    const leg = result.route_legs?.[`${i ? sequence[i - 1] : '@start'}:${target}`] ?? [];
+    return i ? leg.slice(1) : leg;
+  });
+}
 export function OptimizationLab({ presets }: { presets: Preset[] }) {
-  const { id, setId, scenario, error, setError } = useScenario('hill');
-  const [algorithm, setAlgorithm] = useState('hill_climbing');
+  const { id, setId, scenario, error, setError } = useScenario(
+    routeOptions().get('demo') === 'genetic' ? 'genetic' : 'hill',
+  );
+  const [algorithm, setAlgorithm] = useState(
+    routeOptions().get('demo') === 'genetic' ? 'genetic_algorithm' : 'hill_climbing',
+  );
   const [parameters, setParameters] = useState({
     population: 24,
     generations: 24,
@@ -120,6 +157,25 @@ export function OptimizationLab({ presets }: { presets: Preset[] }) {
   const sequence = (event?.sequence ?? event?.current ?? event?.best ?? result?.initial) as
     string[] | undefined;
   const population = event?.population;
+  const candidatePath = routeForSequence(result, event?.candidate);
+  const comparisonPath = candidatePath ?? result?.best_path;
+  const genetic = result?.algorithm === 'genetic_algorithm';
+  const decision =
+    event?.event === 'candidate'
+      ? `Candidate cost ${event.candidate_cost} vs current ${event.current_cost}. ${event.improves ? 'This swap improves the current order. The best improving swap is accepted after the round.' : 'This swap does not improve the current order.'}`
+      : event?.event === 'crossover'
+        ? `Order crossover preserves the first parent’s slice [${event.left}, ${event.right}) and fills open slots in second-parent order.`
+        : event?.event === 'mutation'
+          ? `Swap mutation exchanges the genes at indices ${Array.isArray(event.indices) ? event.indices.join(' and ') : 'shown below'}.`
+          : event?.event === 'survivors'
+            ? 'The elite is carried forward and the remaining slots are filled with offspring.'
+            : event?.event === 'local_optimum'
+              ? 'No swap lowered the route cost in this round.'
+              : event?.event === 'accept'
+                ? 'The route now follows the best improving swap in this round.'
+                : genetic
+                  ? 'Compare the ranked chromosomes and their measured route costs.'
+                  : 'Replay the actual route-order decisions.';
   return (
     <>
       <Heading title="Rescue Optimization">
@@ -166,7 +222,12 @@ export function OptimizationLab({ presets }: { presets: Preset[] }) {
                 />
               </label>
             ))}
-          <Button variant="primary" disabled={busy || !scenario} onClick={() => run()}>
+          <Button
+            id="run-demonstration"
+            variant="primary"
+            disabled={busy || !scenario}
+            onClick={() => run()}
+          >
             <Play size={15} />
             {busy ? 'Running…' : 'Optimize route'}
           </Button>
@@ -199,7 +260,7 @@ export function OptimizationLab({ presets }: { presets: Preset[] }) {
         <div className="two-col">
           {[
             ['Initial route', result?.initial_path],
-            ['Optimized route', result?.best_path],
+            [candidatePath ? 'Candidate route' : 'Optimized route', comparisonPath],
           ].map(([title, route]) => (
             <Panel key={String(title)} title={String(title)} icon={<Route size={17} />}>
               <CityMap
@@ -210,8 +271,12 @@ export function OptimizationLab({ presets }: { presets: Preset[] }) {
                 paths={Array.isArray(route) ? [route] : []}
               />
               <div className="sequence mono">
-                {(title === 'Initial route' ? result?.initial : result?.best)?.join(' → ') ??
-                  'Run optimization to plot the route.'}
+                {(title === 'Initial route'
+                  ? result?.initial
+                  : candidatePath
+                    ? (event?.candidate as string[])
+                    : result?.best
+                )?.join(' → ') ?? 'Run optimization to plot the route.'}
               </div>
             </Panel>
           ))}
@@ -253,9 +318,9 @@ export function OptimizationLab({ presets }: { presets: Preset[] }) {
           <div className="chart">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={result.history}>
-                <CartesianGrid stroke="#2a384e" strokeDasharray="4 4" />
-                <XAxis dataKey="step" stroke="#91a5bd" />
-                <YAxis stroke="#91a5bd" />
+                <CartesianGrid stroke="#cddbd4" strokeDasharray="4 4" />
+                <XAxis dataKey="step" stroke="#526b76" />
+                <YAxis stroke="#526b76" />
                 <Tooltip />
                 <Line
                   type="monotone"
@@ -275,6 +340,32 @@ export function OptimizationLab({ presets }: { presets: Preset[] }) {
       <div className="two-col">
         <Panel title="Optimization trace">
           <Playback playback={playback} events={result?.trace} />
+          <p className="decision-callout">{decision}</p>
+          {Boolean(
+            event?.first ||
+            event?.second ||
+            event?.child ||
+            event?.current ||
+            event?.candidate ||
+            event?.before ||
+            event?.after ||
+            event?.elite,
+          ) && (
+            <div className="chromosomes">
+              <Chromosome
+                genes={event?.first ?? event?.current ?? event?.before}
+                label={genetic ? (event?.before ? 'Before mutation' : 'Parent 1') : 'Current order'}
+              />
+              <Chromosome
+                genes={event?.second ?? event?.candidate}
+                label={genetic ? 'Parent 2' : 'Candidate swap'}
+              />
+              <Chromosome
+                genes={event?.child ?? event?.after ?? event?.elite}
+                label={event?.after ? 'After mutation' : event?.elite ? 'Elite survivor' : 'Child'}
+              />
+            </div>
+          )}
           <TraceDetails trace={event} />
           {Array.isArray(population) && population.length > 0 && (
             <details className="disclosure">
@@ -307,7 +398,9 @@ export function OptimizationLab({ presets }: { presets: Preset[] }) {
 }
 
 export function AllocationLab({ presets }: { presets: Preset[] }) {
-  const { id, setId, scenario, setScenario, error, setError } = useScenario('equipment');
+  const { id, setId, scenario, setScenario, error, setError } = useScenario(
+    routeOptions().get('demo') === 'backtrack' ? 'backtrack' : 'equipment',
+  );
   const [result, setResult] = useState<Allocation | null>(null);
   const [busy, setBusy] = useState(false);
   const playback = usePlayback(result?.trace.length ?? 0);
@@ -324,6 +417,22 @@ export function AllocationLab({ presets }: { presets: Preset[] }) {
       setBusy(false);
     }
   }
+  const event = result?.trace[playback.index];
+  const currentAssignments = (event?.assignment ??
+    event?.assigned ??
+    result?.assignments ??
+    {}) as Record<string, string>;
+  const domains = (event?.domains ?? result?.domains ?? {}) as Record<string, string[]>;
+  const matchExplanation =
+    event?.event === 'reject'
+      ? `${event.vehicle} cannot serve ${event.victim} — ${event.reason}.`
+      : event?.event === 'empty_domain'
+        ? `${event.victim} has no remaining eligible unit. The solver must undo an assignment.`
+        : event?.event === 'backtrack'
+          ? `Undo the assignment of ${event.vehicle} to ${event.victim} and try a different candidate.`
+          : event?.event === 'assign'
+            ? `Assign ${event.vehicle} to ${event.victim}, then recheck remaining domains.`
+            : 'Choose a scenario and solve to see how equipment and capacity limit eligible assignments.';
   return (
     <>
       <Heading title="Resource Allocation">
@@ -351,7 +460,7 @@ export function AllocationLab({ presets }: { presets: Preset[] }) {
               />
             </label>
           )}
-          <Button variant="primary" disabled={busy || !scenario} onClick={run}>
+          <Button id="run-demonstration" variant="primary" disabled={busy || !scenario} onClick={run}>
             <Play size={15} />
             {busy ? 'Solving…' : 'Solve allocation'}
           </Button>
@@ -388,6 +497,44 @@ export function AllocationLab({ presets }: { presets: Preset[] }) {
           </div>
         )}
       </Panel>
+      <Panel title="Dispatch board" icon={<Network size={17} />}>
+        <p className={`decision-callout ${event?.event === 'reject' ? 'rejected' : ''}`}>
+          {matchExplanation}
+        </p>
+        <div className="assignment-board">
+          {scenario?.victims.map((victim) => (
+            <article key={victim.id} className={event?.victim === victim.id ? 'active' : ''}>
+              <strong>
+                {victim.id} · {victim.severity}
+              </strong>
+              <small>
+                Requires {victim.requires}
+                {victim.hospital ? ' & hospital transport' : ''}
+              </small>
+              <div>
+                {scenario.vehicles.map((vehicle) => (
+                  <span
+                    key={vehicle.id}
+                    className={
+                      event?.event === 'reject' &&
+                      event.victim === victim.id &&
+                      event.vehicle === vehicle.id
+                        ? 'rejected'
+                        : currentAssignments[victim.id] === vehicle.id
+                          ? 'accepted'
+                          : domains[victim.id]?.includes(vehicle.id)
+                            ? 'eligible'
+                            : ''
+                    }
+                  >
+                    {vehicle.id}
+                  </span>
+                ))}
+              </div>
+            </article>
+          ))}
+        </div>
+      </Panel>
       <div className="two-col">
         <Panel
           title="Assignment matrix"
@@ -423,44 +570,101 @@ export function AllocationLab({ presets }: { presets: Preset[] }) {
   );
 }
 
+const queryTemplates: Record<string, { question: string; goal: string; predicate: string }> = {
+  eligibility: {
+    question: 'Which vehicles can rescue the victims?',
+    goal: '?- eligible(Vehicle, Victim).',
+    predicate: 'eligible',
+  },
+  suitability: {
+    question: 'Which vehicles carry the required equipment?',
+    goal: '?- suitable_vehicle(Vehicle, Victim).',
+    predicate: 'suitable_vehicle',
+  },
+  connections: {
+    question: 'Which hospitals can available vehicles reach?',
+    goal: '?- available(Vehicle), position(Vehicle, From), hospital(Hospital, To), (From = To ; reachable(From, To)).',
+    predicate: 'reachable',
+  },
+  reachable_locations: {
+    question: 'Which posted locations are reachable?',
+    goal: '?- position(From, A), position(To, B), dif(From, To), (A = B ; reachable(A, B)).',
+    predicate: 'reachable',
+  },
+  capabilities: {
+    question: 'What equipment does each vehicle have?',
+    goal: '?- equipment(Vehicle, Equipment).',
+    predicate: 'equipment',
+  },
+  recommendations: {
+    question: 'What is the recommended response?',
+    goal: '?- recommendation(Victim, Priority, Vehicle, Reason).',
+    predicate: 'recommendation',
+  },
+  reasons: {
+    question: 'Which constraints block a response?',
+    goal: '?- decision_reason(Victim, Vehicle, Reason).',
+    predicate: 'decision_reason',
+  },
+};
+
 function KnowledgeGraph({ facts, rows }: { facts: string[][]; rows: Knowledge['rows'] }) {
-  const units = facts.filter((f) => f[0] === 'vehicle');
-  const victims = facts.filter((f) => f[0] === 'victim');
-  const hospitals = facts.filter((f) => f[0] === 'hospital');
-  const nodes: Node[] = [...units, ...victims, ...hospitals].map(([, name, kind], index) => ({
-    id: name,
-    position: {
-      x: index < units.length ? 0 : index < units.length + victims.length ? 270 : 540,
-      y:
-        (index < units.length
-          ? index
-          : index < units.length + victims.length
-            ? index - units.length
-            : index - units.length - victims.length) * 75,
-    },
-    data: { label: `${name} · ${kind}` },
-    style: { background: '#1b293d', color: '#e7eef8', border: '1px solid #47617d' },
-  }));
-  const known = new Set(nodes.map((node) => node.id));
-  const edges: Edge[] = rows.flatMap((row, index) => {
-    const from = String(row.vehicle),
-      to = String(row.victim ?? row.hospital);
-    return known.has(from) && known.has(to)
-      ? [{ id: String(index), source: from, target: to, animated: false, style: { stroke: '#ff8a3d' } }]
-      : [];
+  const columns = [
+    facts.filter((f) => f[0] === 'vehicle'),
+    facts.filter((f) => f[0] === 'victim' || f[0] === 'hospital'),
+    [...new Set(facts.filter((f) => f[0] === 'equipment' || f[0] === 'requires').map((f) => f[2]))].map(
+      (gear) => ['equipment', gear, 'equipment'],
+    ),
+  ];
+  const inferred = rows.flatMap((row) => {
+    const from = row.vehicle ?? row.from;
+    const to = row.victim ?? row.hospital ?? row.equipment ?? row.to;
+    return from && to ? [[String(from), String(to)]] : [];
   });
+  const matched = new Set(inferred.flat());
+  const nodes: Node[] = columns.flatMap((column, i) =>
+    column.map(([role, id, label], j) => ({
+      id,
+      position: { x: i * 255, y: j * 80 },
+      data: {
+        label: role === 'hospital' ? id.replace('_', ' ') : `${id.replaceAll('_', ' ')} · ${label}`,
+      },
+      style: {
+        background: matched.has(id) ? '#fff0d3' : '#eef4eb',
+        color: '#223d48',
+        border: `1px solid ${matched.has(id) ? '#dc8950' : '#a9c6b5'}`,
+      },
+    })),
+  );
+  const ids = new Set(nodes.map((node) => node.id));
+  const factEdges = facts
+    .filter(([type]) => type === 'equipment' || type === 'requires')
+    .map(([, source, target]) => ({ source, target }));
+  const edges: Edge[] = [
+    ...factEdges.map(({ source, target }, i) => ({
+      id: `fact-${i}`,
+      source,
+      target,
+      style: { stroke: '#8ba592', strokeDasharray: '4 4' },
+    })),
+    ...inferred.map(([source, target], i) => ({
+      id: `binding-${i}`,
+      source,
+      target,
+      style: { stroke: '#c76534', strokeWidth: 2.1 },
+    })),
+  ].filter((edge) => ids.has(edge.source) && ids.has(edge.target));
   return (
     <div className="knowledge-graph">
       <ReactFlow
-        key={nodes.map((node) => node.id).join(',')}
         nodes={nodes}
         edges={edges}
         fitView
         nodesDraggable={false}
         nodesConnectable={false}
-        colorMode="dark"
+        colorMode="light"
       >
-        <Background color="#28384b" />
+        <Background color="#bacdbc" />
         <Controls showInteractive={false} />
       </ReactFlow>
     </div>
@@ -472,6 +676,10 @@ export function KnowledgeLab({ presets }: { presets: Preset[] }) {
   const [data, setData] = useState<Knowledge | null>(null);
   const [file, setFile] = useState('rules.pl');
   const [busy, setBusy] = useState(false);
+  function changeQuery(next: string) {
+    setQuery(next);
+    setData(null);
+  }
   async function run() {
     setBusy(true);
     setError('');
@@ -489,6 +697,20 @@ export function KnowledgeLab({ presets }: { presets: Preset[] }) {
         Explore facts, variable bindings, and recursive relationships computed by SWI-Prolog.
       </Heading>
       <Panel title="Predicate explorer" icon={<Database size={17} />}>
+        <div className="question-choices">
+          {Object.entries(queryTemplates)
+            .slice(0, 5)
+            .map(([id, template]) => (
+              <Button
+                key={id}
+                variant={query === id ? 'primary' : 'secondary'}
+                onClick={() => changeQuery(id)}
+              >
+                {template.question}
+              </Button>
+            ))}
+        </div>
+        <p className="query-display">{queryTemplates[query].goal}</p>
         <div className="form-row">
           <ScenarioSelect
             presets={presets}
@@ -500,15 +722,17 @@ export function KnowledgeLab({ presets }: { presets: Preset[] }) {
           />
           <label className="field">
             Query template
-            <select value={query} onChange={(e) => setQuery(e.target.value)}>
+            <select value={query} onChange={(e) => changeQuery(e.target.value)}>
               <option value="eligibility">eligible(Vehicle, Victim)</option>
               <option value="suitability">suitable_vehicle(Vehicle, Victim)</option>
               <option value="connections">Recursive hospital reachability</option>
+              <option value="reachable_locations">Reachable posted locations</option>
+              <option value="capabilities">Vehicle equipment</option>
               <option value="recommendations">recommendation(Victim, Priority, Vehicle, Reason)</option>
               <option value="reasons">decision_reason(Victim, Vehicle, Reason)</option>
             </select>
           </label>
-          <Button variant="primary" disabled={!scenario || busy} onClick={run}>
+          <Button id="run-demonstration" variant="primary" disabled={!scenario || busy} onClick={run}>
             <Play size={15} />
             {busy ? 'Querying…' : 'Execute query'}
           </Button>
@@ -540,7 +764,7 @@ export function KnowledgeLab({ presets }: { presets: Preset[] }) {
           </div>
         </details>
       </Panel>
-      <div className="two-col">
+      <div className="knowledge-workspace">
         <Panel
           title="Variable bindings"
           extra={data && <span className="badge">{data.rows.length} solutions</span>}
@@ -553,9 +777,23 @@ export function KnowledgeLab({ presets }: { presets: Preset[] }) {
         </Panel>
         <Panel title="Inferred relationships" icon={<GitBranch size={17} />}>
           {data ? (
-            <KnowledgeGraph facts={data.facts} rows={data.rows} />
+            <>
+              <KnowledgeGraph facts={data.facts} rows={data.rows} />
+              <p className="inspector-note">
+                Orange links are returned bindings. Dashed links represent equipment facts.
+              </p>
+            </>
+          ) : scenario ? (
+            <CityMap
+              compact
+              grid={scenario.grid}
+              vehicles={scenario.vehicles}
+              victims={scenario.victims}
+              costs={scenario.costs}
+              incidents={scenario.incidents.filter((item) => item.tick === 0)}
+            />
           ) : (
-            <Empty>Relationships appear after inference.</Empty>
+            <Empty>Choose a scenario to view its environment.</Empty>
           )}
         </Panel>
       </div>
@@ -571,7 +809,17 @@ export function KnowledgeLab({ presets }: { presets: Preset[] }) {
       >
         {data ? (
           <>
-            <pre className="plain-code">{data.source[file]}</pre>
+            <pre className="plain-code">
+              {data.source[file].split('\n').map((line, i) => (
+                <span
+                  key={i}
+                  className={line.includes(queryTemplates[query].predicate) ? 'prolog-match' : ''}
+                >
+                  {line}
+                  {'\n'}
+                </span>
+              ))}
+            </pre>
             <details className="disclosure">
               <summary>Scenario facts ({data.facts.length})</summary>
               <pre className="plain-code">
@@ -607,6 +855,8 @@ function ProofTree({ proof }: { proof: Proof }) {
 }
 export function ExpertLab({ presets }: { presets: Preset[] }) {
   const { id, setId, scenario, error, setError } = useScenario('prolog');
+  const [focus, setFocus] = useState('');
+  const [why, setWhy] = useState(false);
   const [mode, setMode] = useState('forward');
   const [goal, setGoal] = useState('victim_01:prioritize');
   const [data, setData] = useState<Expert | null>(null);
@@ -627,6 +877,13 @@ export function ExpertLab({ presets }: { presets: Preset[] }) {
       setBusy(false);
     }
   }
+  const facts = data?.initial ?? [];
+  const event = data?.trace?.[playback.index];
+  const subject = scenario?.victims.find((item) => item.id === focus) ?? scenario?.victims[0];
+  const applicable = typeof event?.rule === 'string' ? event.rule : undefined;
+  const conclusion =
+    event?.conclusion ?? data?.derived?.[0] ?? (data?.proof as Proof | undefined)?.status;
+  const recommendations = data?.rows?.filter((row) => !subject || row.victim === subject.id) ?? [];
   return (
     <>
       <Heading title="Expert System">
@@ -642,6 +899,23 @@ export function ExpertLab({ presets }: { presets: Preset[] }) {
               setData(null);
             }}
           />
+          <label className="field">
+            Focus victim
+            <select
+              value={subject?.id ?? ''}
+              onChange={(event) => {
+                setFocus(event.target.value);
+                setGoal(`${event.target.value}:prioritize`);
+                setWhy(false);
+              }}
+            >
+              {scenario?.victims.map((victim) => (
+                <option key={victim.id} value={victim.id}>
+                  {victim.id} · {victim.severity}
+                </option>
+              ))}
+            </select>
+          </label>
           <label className="field">
             Inference mode
             <select
@@ -662,12 +936,60 @@ export function ExpertLab({ presets }: { presets: Preset[] }) {
               <input value={goal} onChange={(e) => setGoal(e.target.value)} />
             </label>
           )}
-          <Button variant="primary" disabled={!scenario || busy} onClick={run}>
+          <Button id="run-demonstration" variant="primary" disabled={!scenario || busy} onClick={run}>
             <Play size={15} />
             {busy ? 'Evaluating…' : 'Run inference'}
           </Button>
         </div>
         <ErrorNote error={error} />
+      </Panel>
+      <Panel title="Rescue advisor" icon={<BrainCircuit size={17} />}>
+        <div className="reasoning-flow">
+          <article>
+            <small>KNOWN CONDITION</small>
+            <strong>{subject ? `${subject.id} · ${subject.severity}` : 'Choose a scenario'}</strong>
+            <span>{subject ? `Equipment: ${subject.requires}` : 'Waiting for scenario'}</span>
+          </article>
+          <article>
+            <small>INFERENCE</small>
+            <strong>
+              {applicable ??
+                (mode === 'prolog'
+                  ? 'Prolog rules'
+                  : mode === 'backward'
+                    ? 'Goal proof'
+                    : 'Forward chaining')}
+            </strong>
+            <span>
+              {data ? `${facts.length} initial facts returned` : 'Run inference to evaluate facts'}
+            </span>
+          </article>
+          <article>
+            <small>RESULT</small>
+            <strong>{recommendations[0]?.reason ?? String(conclusion ?? 'Awaiting inference')}</strong>
+            {recommendations[0] && (
+              <span>
+                {String(recommendations[0].vehicle)} · priority {String(recommendations[0].priority)}
+              </span>
+            )}
+          </article>
+        </div>
+        <div className="panel-actions">
+          <Button disabled={!data} onClick={() => setWhy(!why)} aria-expanded={why}>
+            Why this decision?
+          </Button>
+        </div>
+        {why && data && (
+          <p className="decision-callout">
+            {applicable
+              ? `Rule “${applicable}” was evaluated for this trace step. ${Array.isArray(event?.conditions) ? `Premises: ${event.conditions.join(', ')}.` : ''}`
+              : recommendations[0]
+                ? `SWI-Prolog returned ${recommendations[0].vehicle} with reason ${recommendations[0].reason} and priority ${recommendations[0].priority}.`
+                : data.proof
+                  ? `The displayed proof returned status ${(data.proof as Proof).status} for ${data.goal}.`
+                  : `The recorded forward-chaining run produced ${data.derived?.length ?? 0} new facts.`}
+          </p>
+        )}
       </Panel>
       <div className="two-col">
         <Panel title="Initial working memory">
@@ -807,9 +1129,9 @@ export function Analytics({ state }: { state: Simulation | null }) {
             <div className="chart">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={experiments}>
-                  <CartesianGrid stroke="#2a384e" />
-                  <XAxis dataKey="algorithm" stroke="#91a5bd" />
-                  <YAxis stroke="#91a5bd" />
+                  <CartesianGrid stroke="#cddbd4" />
+                  <XAxis dataKey="algorithm" stroke="#526b76" />
+                  <YAxis stroke="#526b76" />
                   <Tooltip />
                   <Line dataKey="compute_ms" stroke="#ff790e" />
                 </LineChart>

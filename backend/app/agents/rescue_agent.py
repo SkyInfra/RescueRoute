@@ -83,9 +83,19 @@ class RescueVehicleAgent:
                     self.position,
                 )
             return
-        if (not self.route or self.revision != simulation.revision) and not self.decide(simulation):
-            self.fail(simulation, "route unavailable or fuel exhausted")
-            return
+        if not self.route or self.revision != simulation.revision:
+            blocked_route = simulation.prepared and any(
+                not simulation.city.passable(cell) for cell in self.route
+            )
+            if not self.decide(simulation):
+                self.fail(simulation, "route unavailable or fuel exhausted")
+                return
+            if blocked_route:
+                simulation.log(
+                    "hold",
+                    f"{self.spec.id} held position for one tick before taking the replacement route.",
+                )
+                return
         if self.route:
             target = self.route[0]
             if any(

@@ -45,10 +45,11 @@ SOURCE_FILES = {
     "genetic_algorithm": genetic_algorithm,
     "forward_chaining": forward_chaining,
     "backward_chaining": backward_chaining,
+    "prolog_bridge": prolog_bridge.execute,
 }
 SWAGGER = Path(__file__).resolve().parents[2] / "frontend/node_modules/swagger-ui-dist"
 SWAGGER_ASSETS = {"swagger-ui-bundle.js", "swagger-ui.css", "favicon-32x32.png"}
-state = Simulation(PRESETS["complete"])
+state = Simulation(PRESETS["central"])
 mission_lock = asyncio.Lock()
 jobs = asyncio.Semaphore(2)
 active_jobs = {}
@@ -154,7 +155,15 @@ class OptimizeInput(Input):
 
 class PrologInput(Input):
     scenario: Scenario
-    query: Literal["suitability", "eligibility", "connections", "recommendations", "reasons"]
+    query: Literal[
+        "suitability",
+        "eligibility",
+        "connections",
+        "recommendations",
+        "reasons",
+        "capabilities",
+        "reachable_locations",
+    ]
 
 
 class ExpertInput(Input):
@@ -172,7 +181,7 @@ class VictimRoster(Input):
 
 
 class SimulationInput(Input):
-    action: Literal["load", "start", "pause", "resume", "stop", "reset", "step", "configure"]
+    action: Literal["load", "prepare", "start", "pause", "resume", "stop", "reset", "step", "configure"]
     scenario: Scenario | None = None
     algorithm: Algorithm | None = None
     speed: int | None = Field(default=None, ge=1, le=5)
@@ -291,6 +300,12 @@ async def simulation():
         return state.snapshot(include_trace=True)
 
 
+@app.get("/api/simulation/scenario")
+async def simulation_scenario():
+    async with mission_lock:
+        return state.scenario.model_copy(deep=True)
+
+
 @app.post("/api/simulation")
 async def control(request: SimulationInput):
     global state, mission_logged
@@ -303,15 +318,24 @@ async def control(request: SimulationInput):
                     request.scenario or state.scenario, request.algorithm or state.algorithm
                 )
                 mission_logged = False
+            case "prepare":
+                if state.tick or state.state != "ready":
+                    raise HTTPException(409, "Reset the mission before planning another set of routes.")
+                candidate = copy.deepcopy(state)
+                if request.algorithm:
+                    candidate.algorithm = request.algorithm
+                await compute(candidate.prepare)
+                state = candidate
+                return state.snapshot(include_trace=True)
             case "start" | "resume":
-                if state.state not in ("ready", "paused", "running"):
+                if state.state not in ("ready", "planned", "paused", "running"):
                     raise HTTPException(409, "Reset the mission before restarting.")
                 state.state = "running"
             case "pause":
                 if state.state == "running":
                     state.state = "paused"
             case "step":
-                if state.state not in ("ready", "paused"):
+                if state.state not in ("ready", "planned", "paused"):
                     raise HTTPException(409, "Pause or reset before advancing a single step.")
                 state.state = "paused"
                 await advance()
@@ -411,7 +435,9 @@ async def optimize(request: OptimizeInput):
         job_id=request.job_id,
     )
     await run_in_threadpool(
-        storage.record_report, "optimization", {k: v for k, v in result.items() if k != "trace"}
+        storage.record_report,
+        "optimization",
+        {k: v for k, v in result.items() if k not in {"trace", "route_legs"}},
     )
     return result
 

@@ -23,6 +23,8 @@ class Simulation:
         self.events = deque(maxlen=240)
         self.searches = deque(maxlen=100)
         self.last_search = None
+        self.prepared = False
+        self.plans = {}
         self.beds = scenario.hospital_capacity
         self.dispatcher = DispatchAgent()
         self.monitor = IncidentAgent()
@@ -32,11 +34,29 @@ class Simulation:
     def log(self, event, message):
         self.events.append({"tick": self.tick, "event": event, "message": message})
 
+    def prepare(self):
+        """Run actual dispatch and pathfinding at tick zero without moving a unit."""
+        self.dispatcher.act(self, self.dispatcher.decide(self), preview=True)
+        for unit in self.vehicles.values():
+            if unit.tasks:
+                unit.decide(self)
+                if self.last_search:
+                    self.plans[unit.spec.id] = self.last_search
+        self.prepared = True
+        self.state = "planned"
+        self.log(
+            "plan_ready",
+            f"{len(self.plans)} initial routes evaluated. Units remain at their starting positions.",
+        )
+
     def step(self):
         if self.state in {"complete", "stopped"}:
             return
         if self.tick == 0:
-            self.dispatcher.act(self, self.dispatcher.decide(self))
+            if self.prepared:
+                self.log("dispatch", "Units released to follow their planned routes.")
+            else:
+                self.dispatcher.act(self, self.dispatcher.decide(self))
         self.tick += 1
         self.monitor.update(self)
         for vehicle in self.vehicles.values():
@@ -52,6 +72,15 @@ class Simulation:
         statuses = list(self.victim_status.values())
         return {
             "name": self.scenario.name,
+            "description": self.scenario.description,
+            "costs": self.city.costs,
+            "prepared": self.prepared,
+            "plans": self.plans
+            if include_trace
+            else {
+                unit: {key: value for key, value in plan.items() if key != "trace"}
+                for unit, plan in self.plans.items()
+            },
             "grid": self.city.grid,
             "algorithm": self.algorithm,
             "state": self.state,
@@ -65,7 +94,9 @@ class Simulation:
                 "available": sum(
                     unit.spec.available and not unit.tasks for unit in self.vehicles.values()
                 ),
-                "dispatched": sum(bool(unit.tasks) for unit in self.vehicles.values()),
+                "dispatched": 0
+                if self.state == "planned"
+                else sum(bool(unit.tasks) for unit in self.vehicles.values()),
             },
             "vehicles": [
                 unit.spec.model_dump()

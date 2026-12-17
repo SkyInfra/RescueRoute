@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { BarChart3, FlaskConical, GitBranch, Map as MapIcon, Play, Route } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { api } from './api';
+import { routeOptions } from './missionCatalog';
 import { CityMap } from './CityMap';
 import { Button } from './components/ui/button';
 import { algorithms, names } from './types';
@@ -44,6 +45,65 @@ export function AlgorithmSelect({
     </label>
   );
 }
+const algorithmJobs: Record<Algorithm, string> = {
+  bfs: 'Fewest moves',
+  dfs: 'Deep exploration',
+  ids: 'Depth by depth',
+  ucs: 'Lowest travel cost',
+  astar: 'Heuristic-guided',
+};
+export function SearchChoices({
+  value,
+  onChange,
+  disabled = false,
+}: {
+  value: Algorithm;
+  onChange: (algorithm: Algorithm) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <div className="algorithm-choices" aria-label="Choose search algorithm">
+      {algorithms.map((key) => (
+        <button
+          key={key}
+          type="button"
+          disabled={disabled}
+          aria-pressed={value === key}
+          title={names[key]}
+          onClick={() => onChange(key)}
+        >
+          <b>{key === 'astar' ? 'A*' : key.toUpperCase()}</b>
+          <span>{algorithmJobs[key]}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function decisionExplanation(event?: Trace) {
+  if (!event) return 'Run Python search to see which streets enter the queue and why.';
+  const cell = event.current_node?.join(', ');
+  const target = event.neighbor?.join(', ');
+  if (event.event === 'iteration')
+    return `Restarting from (${cell}) with depth limit ${event.depth_limit}.`;
+  if (event.event === 'cutoff')
+    return `At (${cell}), depth ${event.depth} reaches the current limit. Deeper streets wait for the next pass.`;
+  if (event.event === 'backtrack')
+    return `The branch at (${cell}) has finished. The stack returns to an earlier junction.`;
+  if (event.event === 'discover')
+    return `Street (${target}) is newly reached from (${cell}) and joins the end of the FIFO queue${typeof event.depth === 'number' ? ` at depth ${event.depth}` : ''}.`;
+  if (event.event === 'relax')
+    return `The route through (${cell}) improves the known cost to (${target}). Queue priority is ${typeof event.f === 'number' ? `g + h = ${event.g} + ${event.h} = ${event.f}` : `the new cost ${event.g}`}.`;
+  if (event.algorithm === 'astar')
+    return `Street (${cell}) leaves the queue with the lowest estimated total cost f = ${event.f}.`;
+  if (event.algorithm === 'ucs')
+    return `Street (${cell}) leaves the queue with the lowest accumulated cost g = ${event.g}.`;
+  if (event.algorithm === 'dfs') return `Street (${cell}) is the next branch on top of the stack.`;
+  if (event.algorithm === 'ids')
+    return `Street (${cell}) is at depth ${event.depth} of the current ${event.depth_limit}-step limit.`;
+  return `Street (${cell}) reaches the front of the FIFO queue at depth ${event.depth ?? 0}.`;
+}
+
 export function traceFrontier(trace?: Trace): Point[] {
   return (trace?.frontier ?? []).flatMap((entry) => {
     if (!Array.isArray(entry)) return [];
@@ -62,6 +122,26 @@ function searchTree(events: Trace[], index: number) {
   return [...parents.values()];
 }
 
+function compareResults(results: Search[]) {
+  const finished = results.filter((result) => result.status === 'found');
+  if (!finished.length)
+    return 'These searches could not finish a route under the selected map and depth limits.';
+  const shortest = finished.reduce((a, b) =>
+    (a.path_length ?? Infinity) <= (b.path_length ?? Infinity) ? a : b,
+  );
+  const cheapest = finished.reduce((a, b) =>
+    (a.path_cost ?? Infinity) <= (b.path_cost ?? Infinity) ? a : b,
+  );
+  const cost = (result: Search) =>
+    `${result.algorithm.toUpperCase()} · ${result.path_length} moves costing ${result.path_cost}`;
+  const effort = finished
+    .map((result) => `${result.algorithm.toUpperCase()} expanded ${result.expanded}`)
+    .join(', ');
+  return shortest.run_id === cheapest.run_id
+    ? `${cost(cheapest)} was both a shortest and a lowest-cost result in this run. ${effort}.`
+    : `Fewest moves: ${cost(shortest)}. Lowest cost: ${cost(cheapest)}. ${effort}.`;
+}
+
 export function SearchPages({
   compare,
   presets,
@@ -71,18 +151,23 @@ export function SearchPages({
   presets: Preset[];
   progress: Trace | null;
 }) {
-  const [id, setId] = useState(compare ? 'weighted' : 'basic');
+  const demo = routeOptions().get('demo');
+  const guided = algorithms.find((key) => key === demo);
+  const [id, setId] = useState(
+    guided === 'ucs' ? 'weighted' : (guided ?? (compare ? 'weighted' : 'basic')),
+  );
   const [scenario, setScenario] = useState<Scenario | null>(null);
   const [start, setStart] = useState<Point>([0, 0]);
   const [goal, setGoal] = useState<Point>([0, 0]);
   const [endpoint, setEndpoint] = useState<'start' | 'goal'>('goal');
-  const [algorithm, setAlgorithm] = useState<Algorithm>('astar');
+  const [algorithm, setAlgorithm] = useState<Algorithm>(guided ?? 'astar');
   const [selection, setSelection] = useState<Algorithm[]>(['bfs', 'ucs', 'astar']);
   const [depth, setDepth] = useState(16);
   const [results, setResults] = useState<Search[]>([]);
   const [jobId, setJobId] = useState<string | null>(null);
   const pending = jobId !== null;
   const [error, setError] = useState('');
+  const [detail, setDetail] = useState<'trace' | 'code' | 'why'>('trace');
   const length = Math.max(0, ...results.map((result) => result.trace?.length ?? 0));
   const playback = usePlayback(length);
   const [pose, setPose] = useState(0);
@@ -164,6 +249,9 @@ export function SearchPages({
       <CityMap
         compact={compact}
         grid={scenario.grid}
+        tall={!compact}
+        costs={scenario.costs}
+        incidents={scenario.incidents.filter((item) => item.tick === 0)}
         vehicles={scenario.vehicles
           .slice(0, 1)
           .map((v) => ({ ...v, position: driving && route?.[pose] ? route[pose] : start }))}
@@ -172,6 +260,7 @@ export function SearchPages({
         visited={event?.visited ?? previousExpansion?.visited}
         frontier={traceFrontier(event)}
         current={event?.current_node}
+        candidate={event?.neighbor}
         selected={endpoint === 'start' ? start : goal}
         onSelect={compact || pending ? undefined : endpoint === 'start' ? setStart : setGoal}
       />
@@ -218,7 +307,13 @@ export function SearchPages({
                 ))}
               </fieldset>
             ) : (
-              <AlgorithmSelect value={algorithm} onChange={setAlgorithm} />
+              <div className="search-algorithm-select">
+                <SearchChoices value={algorithm} onChange={setAlgorithm} disabled={pending} />
+                <details>
+                  <summary>Algorithm menu</summary>
+                  <AlgorithmSelect value={algorithm} onChange={setAlgorithm} />
+                </details>
+              </div>
             )}
             {(compare ? selection.includes('ids') : algorithm === 'ids') && (
               <label className="field">
@@ -236,6 +331,7 @@ export function SearchPages({
             <Coordinates label="Goal" value={goal} onChange={setGoal} />
           </fieldset>
           <Button
+            id="run-demonstration"
             variant="primary"
             disabled={pending || !scenario || (compare && selection.length < 2)}
             onClick={run}
@@ -261,14 +357,36 @@ export function SearchPages({
           {results.length > 0 && (
             <Panel title="Synchronized replay" icon={<Route size={17} />}>
               <Playback playback={playback} events={results[0]?.trace} />
-              <div className="comparison-grid">
+              <div className={`comparison-grid comparison-${results.length}`}>
                 {results.map((item) => (
                   <div className="comparison-card" key={item.run_id}>
                     <h3>
                       {item.algorithm.toUpperCase()} · {names[item.algorithm]}
                     </h3>
                     {showMap(item, true)}
+                    <div className="metric-row replay-metrics" aria-label="Current search counters">
+                      <div>
+                        <small>Replay expansions</small>
+                        <strong>
+                          {item.trace
+                            ?.slice(0, playback.index + 1)
+                            .filter((event) => event.event === 'expand_node').length ?? 0}
+                        </strong>
+                      </div>
+                      <div>
+                        <small>Current frontier</small>
+                        <strong>
+                          {item.trace?.slice(0, playback.index + 1).findLast((event) => event.frontier)
+                            ?.frontier?.length ?? 0}
+                        </strong>
+                      </div>
+                    </div>
                     <SearchMetrics result={item} />
+                    <p className="decision-callout">
+                      {decisionExplanation(
+                        item.trace?.[Math.min(playback.index, (item.trace?.length ?? 1) - 1)],
+                      )}
+                    </p>
                     <TraceDetails
                       trace={item.trace?.[Math.min(playback.index, (item.trace?.length ?? 1) - 1)]}
                     />
@@ -280,6 +398,7 @@ export function SearchPages({
           {results.length > 0 && (
             <div className="two-col">
               <Panel title="Experiment results">
+                <p className="decision-callout">{compareResults(results)}</p>
                 <DataTable
                   rows={results.map((item) => ({
                     algorithm: item.algorithm,
@@ -297,9 +416,9 @@ export function SearchPages({
                 <div className="chart">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={results}>
-                      <CartesianGrid stroke="#2a384e" strokeDasharray="4 4" />
-                      <XAxis dataKey="algorithm" stroke="#91a5bd" />
-                      <YAxis stroke="#91a5bd" />
+                      <CartesianGrid stroke="#cddbd4" strokeDasharray="4 4" />
+                      <XAxis dataKey="algorithm" stroke="#526b76" />
+                      <YAxis stroke="#526b76" />
                       <Tooltip cursor={{ fill: '#233046' }} />
                       <Bar dataKey="expanded" fill="#ff790e" radius={[4, 4, 0, 0]} />
                       <Bar dataKey="unique" fill="#469cf8" radius={[4, 4, 0, 0]} />
@@ -354,7 +473,37 @@ export function SearchPages({
               icon={<GitBranch size={17} />}
               extra={result?.trace_truncated && <span className="badge">Trace capped</span>}
             >
-              <TraceDetails trace={trace} />
+              <div className="inspector-tabs">
+                <Button
+                  variant={detail === 'trace' ? 'primary' : 'secondary'}
+                  onClick={() => setDetail('trace')}
+                >
+                  Execution Trace
+                </Button>
+                <Button
+                  variant={detail === 'code' ? 'primary' : 'secondary'}
+                  onClick={() => setDetail('code')}
+                >
+                  View Python Code
+                </Button>
+                <Button
+                  variant={detail === 'why' ? 'primary' : 'secondary'}
+                  onClick={() => setDetail('why')}
+                >
+                  Explanation
+                </Button>
+              </div>
+              <p className="decision-callout">{decisionExplanation(trace)}</p>
+              {detail === 'trace' && <TraceDetails trace={trace} />}
+              {detail === 'code' && (
+                <CodeInspector algorithm={result?.algorithm ?? algorithm} trace={trace} />
+              )}
+              {detail === 'why' && (
+                <p className="inspector-note">
+                  {algorithmJobs[algorithm]} on the same base city grid. Use playback to inspect the
+                  actual expansion decision at another step.
+                </p>
+              )}
               {tree.length > 0 && (
                 <details className="disclosure">
                   <summary>Search tree and parent relationships</summary>
@@ -369,7 +518,9 @@ export function SearchPages({
               )}
             </Panel>
           </div>
-          <CodeInspector algorithm={result?.algorithm ?? algorithm} trace={trace} />
+          {detail !== 'code' && (
+            <CodeInspector algorithm={result?.algorithm ?? algorithm} trace={trace} />
+          )}
         </>
       )}
     </>

@@ -19,6 +19,7 @@ import {
 import { MotionConfig, motion } from 'framer-motion';
 import { api, useLive } from './api';
 import { Dashboard } from './Dashboard';
+import { Guide, tourIndex } from './Guide';
 import { Editor } from './Editor';
 import { AllocationLab, Analytics, ExpertLab, KnowledgeLab, OptimizationLab } from './Labs';
 import { Live } from './Live';
@@ -54,13 +55,15 @@ const groups = [
   { label: 'Intelligence', items: [{ id: 'analytics', label: 'Mission Analytics', icon: Activity }] },
 ] as const;
 function routePage(): Page {
-  const id = location.hash.slice(1);
+  const id = location.hash.slice(1).split('?')[0];
   return groups.flatMap((group) => group.items.map((item) => item.id)).includes(id as Page)
     ? (id as Page)
     : 'command';
 }
 function App() {
-  const [page, setPage] = useState<Page>(routePage);
+  const [route, setRoute] = useState(location.hash);
+  const page = routePage();
+  const guide = tourIndex();
   const [collapsed, setCollapsed] = useState(false);
   const [presets, setPresets] = useState<Preset[]>([]);
   const [catalogError, setCatalogError] = useState('');
@@ -74,7 +77,10 @@ function App() {
       .catch((e) => setCatalogError(e.message));
   }
   useEffect(() => {
-    const handle = () => setPage(routePage());
+    const handle = () => {
+      setRoute(location.hash);
+      window.scrollTo(0, 0);
+    };
     addEventListener('hashchange', handle);
     return () => removeEventListener('hashchange', handle);
   }, []);
@@ -89,7 +95,7 @@ function App() {
   }, [connected]);
   function navigate(next: Page) {
     location.hash = next;
-    setPage(next);
+    setRoute(location.hash);
     window.scrollTo(0, 0);
   }
   const label = groups
@@ -162,7 +168,7 @@ function App() {
             </div>
           </header>
           <motion.main
-            key={page}
+            key={route}
             className="content"
             initial={{ opacity: 0.8, y: 3 }}
             animate={{ opacity: 1, y: 0 }}
@@ -173,7 +179,17 @@ function App() {
                 {catalogError}
               </p>
             )}
-            {page === 'command' && <Dashboard state={state} connected={connected} navigate={navigate} />}
+            {guide !== null && <Guide index={guide} />}
+            {page === 'command' && (
+              <Dashboard
+                state={state}
+                connected={connected}
+                navigate={navigate}
+                launch={(id) => {
+                  location.hash = `live?scenario=${encodeURIComponent(id)}`;
+                }}
+              />
+            )}
             {page === 'live' && <Live state={state} setState={setState} presets={presets} />}
             {page === 'search' && <SearchPages presets={presets} progress={event} compare={false} />}
             {page === 'compare' && <SearchPages presets={presets} progress={event} compare />}

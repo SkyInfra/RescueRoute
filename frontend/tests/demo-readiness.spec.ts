@@ -83,6 +83,7 @@ test('command links, navigation collapse, map zoom, grid, pan and reset', async 
 test('all five searches have different replay states and matching Python source', async ({ page }) => {
   test.setTimeout(80_000);
   await page.goto('/#search');
+  await page.getByText('Algorithm menu', { exact: true }).click();
   const algorithm = select(page, 'Algorithm');
   const canvas = page.locator('canvas');
   const slider = page.getByRole('slider', { name: 'Trace timeline' });
@@ -170,6 +171,7 @@ test('all five searches have different replay states and matching Python source'
 
 test('live step moves on the assigned route and a manual blockage changes it', async ({ page }) => {
   await page.goto('/#live');
+  await page.getByText('Scenario, speed & advanced controls', { exact: true }).click();
   await scenario(page, 'basic');
   await button(page, 'Load / restart scenario').click();
   await heading(page, 'Basic Rescue');
@@ -192,7 +194,7 @@ test('live step moves on the assigned route and a manual blockage changes it', a
   await page.getByRole('spinbutton', { name: 'Incident cell X' }).fill(String(blocked[0]));
   await page.getByRole('spinbutton', { name: 'Incident cell Y' }).fill(String(blocked[1]));
   await button(page, 'Add incident').click();
-  await expect(page.getByText(/Blockage reported at/)).toBeVisible();
+  await expect(page.getByText(/Blockage reported at/).first()).toBeVisible();
   const after = await step();
   expect(after.last_search.run_id).not.toBe(first.last_search.run_id);
   expect(after.last_search.path).not.toContainEqual(blocked);
@@ -494,7 +496,7 @@ test('map fallback supports grid, zoom and coordinate selection without canvas g
   await button(page, 'Toggle educational grid').click();
   await expect(fallback.locator('rect[stroke="#7890ae"]').first()).toBeVisible();
   await select(page, 'Map click target').selectOption('start');
-  await fallback.locator('rect[x="80"][y="80"]').click();
+  await fallback.locator('rect[x="96"][y="96"]').click();
   await expect(page.getByRole('spinbutton', { name: 'Start X' })).toHaveValue('2');
   await expect(page.getByRole('spinbutton', { name: 'Start Y' })).toHaveValue('2');
 });

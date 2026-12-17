@@ -197,3 +197,54 @@ def test_cancel_reaches_an_active_search_worker(client, monkeypatch):
         finally:
             resume.set()
         assert running.result(timeout=3).status_code == 409
+
+
+def test_central_planning_keeps_units_at_tick_zero_and_holds_for_roadblock(client):
+    scenario = PRESETS["central"]
+    before = client.post(
+        "/api/simulation",
+        json={
+            "action": "load",
+            "scenario": scenario.model_dump(mode="json"),
+            "algorithm": "astar",
+        },
+    ).json()
+    response = client.post("/api/simulation", json={"action": "prepare"})
+    assert response.status_code == 200
+    plan = response.json()
+    assert plan["state"] == "planned"
+    assert plan["tick"] == 0
+    assert len(plan["plans"]) == 3
+    assert [unit["position"] for unit in plan["vehicles"]] == [
+        unit["position"] for unit in before["vehicles"]
+    ]
+    assert all(route["trace"] and route["path"] for route in plan["plans"].values())
+    assert any(e["event"] == "assignment" for e in plan["events"])
+    assert any(e["event"] == "reasoning" for e in plan["events"])
+    first = client.post("/api/simulation", json={"action": "step"}).json()
+    second = client.post("/api/simulation", json={"action": "step"}).json()
+    assert first["vehicles"][0]["position"] == second["vehicles"][0]["position"]
+    assert [6, 4] not in second["vehicles"][0]["route"]
+    assert any(event["event"] == "hold" for event in second["events"])
+
+
+@pytest.mark.parametrize("key", ["central", "urban_fire", "earthquake"])
+def test_new_city_presets_complete_integrated_rescues(key):
+    sim = Simulation(PRESETS[key])
+    sim.prepare()
+    for _ in range(100):
+        sim.step()
+        if sim.state == "complete":
+            break
+    assert sim.snapshot()["stats"]["rescued"] == 4
+
+
+def test_fire_at_a_building_keeps_it_off_the_road_graph():
+    sim = Simulation(PRESETS["central"])
+    point = next(
+        (x, y) for y, row in enumerate(sim.city.grid) for x, tile in enumerate(row) if tile == "building"
+    )
+    sim.pending.append(Incident(position=point, kind="fire"))
+    sim.monitor.update(sim)
+    assert any(event.kind == "fire" and event.position == point for event in sim.active)
+    assert not sim.city.passable(point)

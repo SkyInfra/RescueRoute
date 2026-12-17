@@ -14,7 +14,9 @@ class IncidentAgent:
             vehicle.position == cell for vehicle in simulation.vehicles.values()
         ):
             return False
-        simulation.city.grid[cell[1]][cell[0]] = terrain
+        # Fire or earthquake can affect an off-road building without turning it into a road.
+        if simulation.city.passable(cell) or terrain not in simulation.city.costs:
+            simulation.city.grid[cell[1]][cell[0]] = terrain
         simulation.active.append(incident)
         simulation.revision += 1
         simulation.log("incident", f"{incident.kind.title()} reported at ({cell[0]}, {cell[1]}).")

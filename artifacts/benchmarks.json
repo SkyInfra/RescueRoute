@@ -22,7 +22,7 @@
       "expanded": 46,
       "unique": 46,
       "max_frontier": 16,
-      "median_compute_ms": 0.06479199510067701
+      "median_compute_ms": 0.07229100447148085
     },
     {
       "algorithm": "dfs",
@@ -32,7 +32,7 @@
       "expanded": 7,
       "unique": 7,
       "max_frontier": 7,
-      "median_compute_ms": 0.007792026735842228
+      "median_compute_ms": 0.00825000461190939
     },
     {
       "algorithm": "ids",
@@ -42,7 +42,7 @@
       "expanded": 493,
       "unique": 46,
       "max_frontier": 7,
-      "median_compute_ms": 0.9598330361768603
+      "median_compute_ms": 1.0038330219686031
     },
     {
       "algorithm": "ucs",
@@ -52,7 +52,7 @@
       "expanded": 69,
       "unique": 69,
       "max_frontier": 19,
-      "median_compute_ms": 0.15391595661640167
+      "median_compute_ms": 0.16233394853770733
     },
     {
       "algorithm": "astar",
@@ -62,7 +62,7 @@
       "expanded": 9,
       "unique": 9,
       "max_frontier": 17,
-      "median_compute_ms": 0.029000104404985905
+      "median_compute_ms": 0.0289171002805233
     }
   ],
   "optimization_parameters": {
@@ -90,7 +90,7 @@
         "victim_07",
         "victim_01"
       ],
-      "median_compute_ms": 3.654666943475604
+      "median_compute_ms": 3.9694999577477574
     },
     {
       "algorithm": "genetic_algorithm",
@@ -107,7 +107,7 @@
         "victim_07",
         "victim_01"
       ],
-      "median_compute_ms": 11.376332957297564
+      "median_compute_ms": 13.702291063964367
     }
   ],
   "complete_mission": {
