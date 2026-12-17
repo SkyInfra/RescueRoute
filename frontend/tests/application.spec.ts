@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 test('all ten screens navigate and command center renders a live Pixi city', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('/');
+  await page.goto('/legacy.html');
   await expect(page.getByText('System online')).toBeVisible();
   await expect(page.locator('canvas')).toBeVisible();
   const destinations = [
@@ -26,7 +26,7 @@ test('all ten screens navigate and command center renders a live Pixi city', asy
 });
 
 test('search runs against Python and exposes actual trace and source', async ({ page }) => {
-  await page.goto('/#search');
+  await page.goto('/legacy.html#search');
   await page.getByText('Algorithm menu', { exact: true }).click();
   await page.getByRole('combobox', { name: 'Algorithm', exact: true }).selectOption('bfs');
   await page.getByRole('button', { name: 'Run search' }).click();
@@ -40,7 +40,7 @@ test('search runs against Python and exposes actual trace and source', async ({ 
 });
 
 test('live mission pauses, advances a tick and resumes with a route', async ({ page }) => {
-  await page.goto('/#live');
+  await page.goto('/legacy.html#live');
   await page.getByText('Scenario, speed & advanced controls', { exact: true }).click();
   await page.getByRole('combobox', { name: 'Scenario', exact: true }).selectOption('replan');
   await page.getByRole('button', { name: 'Load / restart scenario' }).click();
@@ -54,7 +54,7 @@ test('live mission pauses, advances a tick and resumes with a route', async ({ p
 });
 
 test('optimization, CSP, Prolog and expert reasoning yield real results', async ({ page }) => {
-  await page.goto('/#optimize');
+  await page.goto('/legacy.html#optimize');
   await page.getByRole('button', { name: 'Optimize route' }).click();
   await expect(page.getByRole('heading', { name: 'Convergence' })).toBeVisible();
   await page.getByRole('link', { name: 'Resource Allocation', exact: true }).click();
@@ -71,7 +71,7 @@ test('optimization, CSP, Prolog and expert reasoning yield real results', async 
 });
 
 test('editor paints, undoes, saves and reloads a custom city', async ({ page }) => {
-  await page.goto('/#editor');
+  await page.goto('/legacy.html#editor');
   await expect(page.getByRole('region', { name: 'Interactive city map' })).toBeVisible();
   await page.getByRole('button', { name: 'New city' }).click();
   await page.getByRole('textbox', { name: 'Scenario name' }).fill('Browser Verification City');
@@ -88,13 +88,13 @@ test('editor paints, undoes, saves and reloads a custom city', async ({ page }) 
 
 test('disconnected state is surfaced without fabricated live values', async ({ page }) => {
   await page.routeWebSocket('**/ws', (socket) => socket.close());
-  await page.goto('/');
+  await page.goto('/legacy.html');
   await expect(page.getByText('Backend disconnected')).toBeVisible();
   await expect(page.getByText('Awaiting backend').first()).toBeVisible();
 });
 
 test('weighted comparison and analytics report the actual cheapest route', async ({ page }) => {
-  await page.goto('/#compare');
+  await page.goto('/legacy.html#compare');
   await page.getByRole('button', { name: 'Compare algorithms' }).click();
   const results = page.getByRole('heading', { name: 'Experiment results' }).locator('..').locator('..');
   await expect(results.getByRole('row').filter({ hasText: /ucs/ })).toContainText('8');
@@ -107,7 +107,7 @@ test('weighted comparison and analytics report the actual cheapest route', async
 });
 
 test('genetic fitness, backward proof and Prolog source are available', async ({ page }) => {
-  await page.goto('/#optimize');
+  await page.goto('/legacy.html#optimize');
   await page.getByRole('combobox', { name: 'Optimization method' }).selectOption('genetic_algorithm');
   await page.getByRole('button', { name: 'Optimize route' }).click();
   await page.getByRole('combobox', { name: 'Convergence metric' }).selectOption('fitness');
@@ -125,7 +125,7 @@ test('genetic fitness, backward proof and Prolog source are available', async ({
 test('complete disaster mission delivers four victims and writes the mission report', async ({
   page,
 }) => {
-  await page.goto('/#live');
+  await page.goto('/legacy.html#live');
   await page.getByText('Scenario, speed & advanced controls', { exact: true }).click();
   await page.getByRole('combobox', { name: 'Scenario', exact: true }).selectOption('complete');
   await page.getByRole('button', { name: 'Load / restart scenario' }).click();

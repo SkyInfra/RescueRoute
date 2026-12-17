@@ -11,12 +11,13 @@ def depth_limited(city, goal, run, path, on_path, limit):
         return "found"
     if run.expanded >= EXPANSION_LIMIT:
         return "budget"
-    neighbors = [point for point in city.neighbors(node) if point not in on_path]
+    neighbors = [step for step in run.transitions(node) if step[0] not in on_path]
     if depth == limit and neighbors:
         run.trace.emit("cutoff", current_node=node, depth=depth, depth_limit=limit)
         return "cutoff"
     cutoff = False
-    for neighbor in neighbors:
+    for neighbor, edge, _ in neighbors:
+        run.remember(neighbor, edge)
         path.append(neighbor)
         on_path.add(neighbor)
         status = depth_limited(city, goal, run, path, on_path, limit)
@@ -33,6 +34,7 @@ def ids(city, start, goal, run, max_depth=16):
     for limit in range(max_depth + 1):
         # Start a fresh depth pass. Overall expansion metrics still span every pass.
         run.iteration_visited.clear()
+        run.incoming.clear()
         run.trace.emit("iteration", depth_limit=limit, current_node=start, visited=[], frontier=[start])
         path = [start]
         status = depth_limited(city, goal, run, path, {start}, limit)

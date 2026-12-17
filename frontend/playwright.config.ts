@@ -8,7 +8,13 @@ export default defineConfig({
     baseURL: 'http://127.0.0.1:5174',
     channel: process.env.RESCUEROUTE_BROWSER ?? 'chrome',
     viewport: { width: 1440, height: 970 },
-    launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] },
+    launchOptions: {
+      args: [
+        '--use-angle=swiftshader',
+        '--enable-unsafe-swiftshader',
+        '--proxy-server=http://127.0.0.1:9',
+      ],
+    },
   },
   webServer: [
     {

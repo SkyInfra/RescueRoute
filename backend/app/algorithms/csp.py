@@ -9,9 +9,7 @@ from .search import search
 def solve_csp(city, vehicles, victims, hospital_capacity, priority=None):
     started = perf_counter()
     trace = Trace("csp")
-    vehicle_by_id = {vehicle.id: vehicle for vehicle in vehicles}
     costs = {}
-    victims_by_id = {victim.id: victim for victim in victims}
     domains = {victim.id: [] for victim in victims}
     hospitals = city.hospitals()
     delivery = {}
@@ -48,6 +46,16 @@ def solve_csp(city, vehicles, victims, hospital_capacity, priority=None):
                 trace.emit("reject", victim=victim.id, vehicle=vehicle.id, reason=reason)
         domains[victim.id].sort(key=lambda vid: (costs[victim.id, vid], vid))
 
+    return assign_domains(domains, costs, vehicles, victims, hospital_capacity, trace, priority, started)
+
+
+def assign_domains(
+    domains, costs, vehicles, victims, hospital_capacity, trace, priority=None, started=None
+):
+    """Solve validated domains with MRV, resource accounting and forward checking."""
+    started = perf_counter() if started is None else started
+    vehicle_by_id = {vehicle.id: vehicle for vehicle in vehicles}
+    victims_by_id = {victim.id: victim for victim in victims}
     assigned = {}
     loads = {vehicle.id: 0 for vehicle in vehicles}
     fuel = {vehicle.id: vehicle.fuel for vehicle in vehicles}
@@ -56,11 +64,14 @@ def solve_csp(city, vehicles, victims, hospital_capacity, priority=None):
     rank = {victim: i for i, victim in enumerate(priority or [])}
 
     def rejection(victim, vehicle, beds):
-        if loads[vehicle] >= vehicle_by_id[vehicle].capacity:
+        if (
+            loads[vehicle] + getattr(victims_by_id[victim], "people", 1)
+            > vehicle_by_id[vehicle].capacity
+        ):
             return "remaining capacity"
         if fuel[vehicle] < costs[victim, vehicle]:
             return "remaining fuel"
-        if victims_by_id[victim].hospital and not beds:
+        if victims_by_id[victim].hospital and beds < getattr(victims_by_id[victim], "people", 1):
             return "hospital capacity"
         return None
 
@@ -87,17 +98,18 @@ def solve_csp(city, vehicles, victims, hospital_capacity, priority=None):
             trace.emit("empty_domain", victim=victim, domains=filtered)
             return False
         candidates = filtered.pop(victim)
+        people = getattr(victims_by_id[victim], "people", 1)
         for vehicle in candidates:
             assigned[victim] = vehicle
-            loads[vehicle] += 1
+            loads[vehicle] += people
             fuel[vehicle] -= costs[victim, vehicle]
             trace.emit(
                 "assign", victim=victim, vehicle=vehicle, assignment=assigned.copy(), domains=filtered
             )
-            if assign(filtered, beds - int(victims_by_id[victim].hospital)):
+            if assign(filtered, beds - people * int(victims_by_id[victim].hospital)):
                 return True
             del assigned[victim]
-            loads[vehicle] -= 1
+            loads[vehicle] -= people
             fuel[vehicle] += costs[victim, vehicle]
             backtracks += 1
             trace.emit("backtrack", victim=victim, vehicle=vehicle, assignment=assigned.copy())

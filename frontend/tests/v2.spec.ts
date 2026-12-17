@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 test('fresh city launcher starts the flagship and plays real plans before dispatch', async ({
   page,
 }) => {
-  await page.goto('/');
+  await page.goto('/legacy.html');
   await expect(
     page.getByRole('heading', { name: /Intelligent disaster rescue simulator/ }),
   ).toBeVisible();
@@ -32,7 +32,7 @@ test('fresh city launcher starts the flagship and plays real plans before dispat
 });
 
 test('guided steps open a scoped algorithm and the real source inspector', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/legacy.html');
   await page.getByRole('link', { name: 'Start guided demonstration' }).click();
   await page.getByRole('link', { name: 'Next Demonstration' }).click();
   await expect(page.getByRole('heading', { name: 'Breadth-first search', exact: true })).toBeVisible();
@@ -59,7 +59,7 @@ test('direct city tools place an incident and keep the centralized grid in sync'
   await request.post('/api/simulation', {
     data: { action: 'load', scenario: await (await request.get('/api/scenarios/basic')).json() },
   });
-  await page.goto('/#live');
+  await page.goto('/legacy.html#live');
   const canvas = page.locator('canvas');
   await expect(canvas).toBeVisible();
   const area = (await canvas.boundingBox())!;

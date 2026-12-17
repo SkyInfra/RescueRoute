@@ -15,9 +15,10 @@ def bfs(city, start, goal, run, **_):
         run.expand(node, queue, parent=parent[node], depth=depth[node])
         if node == goal:
             return run.finish(reconstruct(parent, goal))
-        for neighbor in city.neighbors(node):
+        for neighbor, edge, _ in run.transitions(node):
             if neighbor not in parent:
                 parent[neighbor] = node
+                run.remember(neighbor, edge)
                 queue.append(neighbor)
                 depth[neighbor] = depth[node] + 1
                 if run.trace.enabled:
@@ -25,6 +26,7 @@ def bfs(city, start, goal, run, **_):
                         "discover",
                         current_node=node,
                         neighbor=neighbor,
+                        **({"edge_id": edge} if edge is not None else {}),
                         parent=node,
                         depth=depth[neighbor],
                         frontier=list(queue)[:40],

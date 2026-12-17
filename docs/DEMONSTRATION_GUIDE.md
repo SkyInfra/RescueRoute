@@ -1,30 +1,27 @@
-# RescueRoute V2 university demonstration
+# RescueRoute AI university demonstration
 
-Run `./scripts/rescueroute start` and open [the mission launcher](http://127.0.0.1:5173). Use [Start guided demonstration](http://127.0.0.1:5173/#command?tour=0) to follow all 12 steps. Each step opens the existing screen with its demonstration settings. Use **Run** and **View Python Code** in the guide bar or the controls on the screen. The [hand-worked examples](DEMONSTRATION_EXAMPLES.md) support the explanation.
+Run `./scripts/rescueroute start` and open [RescueRoute AI](http://127.0.0.1:5173). Use **Guided demo** to navigate the eight presentation stages. To recreate the original accident after editing it, use **Scenario Builder → Restore flagship scenario**. Begin with A* and Estimated time selected.
 
 ## Five minutes
 
-| Time | Action | What the audience should see |
-|---|---|---|
-| 0:00–0:40 | Show the launcher’s Central City preview. Point out the hospital, medic, fire engine and trapped victims. | A street incident changes the available routes, and each victim requires specific resources. |
-| 0:40–1:50 | Open **Comparison Arena**, choose **Weighted Terrain**, and compare BFS, UCS and A*. Move the synchronized timeline. | BFS uses six moves at cost 41. UCS and A* each use eight moves at cost 8. Explain the cheaper detour and the observed expansion counts. |
-| 1:50–3:40 | Return to the launcher, click **Start rescue mission**, then **Run AI**. Pause the trace or step through it. Use **View Python Code** and **Show final route**. Step twice or start moving. | The selected algorithm computes at tick zero, stationary units receive actual routes, and the medic holds at tick 2 while Python finds a replacement path around the road closure. |
-| 3:40–5:00 | Resume the mission at a faster speed under **Scenario, speed & advanced controls**. Open **Mission Analytics** and refresh. | Four rescues appear in the deterministic default mission. The report is generated from the mission rather than a preset result. |
+| Time | Action and explanation |
+|---|---|
+| 0:00–0:40 | Point to COMSATS, Park Road, and the hospital selector. Show the simulation and offline cache indicators. Explain that the selected hospital's road access is a nearby mapped vertex. |
+| 0:40–1:25 | Run **Reasoning → Prolog · eligibility**. Show the `rescue_02` binding. Run **Allocation → Run CSP** and read the rejection for `medic_01`, which lacks extrication equipment. |
+| 1:25–2:20 | Run A* in **Search Lab**, pause, then drag a few steps. Find a relaxation and open **View AI code**. Read `g`, `h`, and `f` beside the emitting line. Toggle **Route** to reveal the path. |
+| 2:20–3:55 | In **Operations**, **Prepare route**, then **Dispatch vehicle**. Close `1674164806:5136463888:0` using the route segment chooser or its blue map segment. The vehicle holds, the previous line becomes dashed, and the route metrics show the change. Resume and point out simulated pickup and hospital transport. |
+| 3:55–5:00 | Show the completed mission in **Reports**. Open **Compare** and run A*, UCS, and BFS from the same endpoints. Point to measured expansion, distance, and estimated time. |
 
 ## Fifteen minutes
 
-| Time | Action | Explanation |
-|---|---|---|
-| 0:00–1:00 | Start the guide and introduce the district map. Switch the map to educational grid mode. | Both views describe the same environment. Grid mode exposes cell coordinates and terrain weights. |
-| 1:00–2:20 | Run BFS. Jump to **discover** and inspect the FIFO queue, layer depth, and outward expansion on the map. | FIFO visits nearby streets before farther streets and minimizes moves under an unweighted objective. |
-| 2:20–3:25 | Run DFS. Jump to **backtrack**. | The active branch follows the stack until a dead end forces an undo. |
-| 3:25–4:20 | Run IDS at depth 3, then depth 4 on its preset. Jump to **cutoff**. | Each iteration restarts at a larger limit. A four-step solution becomes reachable at depth four. |
-| 4:20–6:15 | Run UCS and A*. Compare them on Weighted Terrain against BFS. Inspect a relaxation and its actual `g+h=f`. | Cost and edge count are different objectives. The recorded A* queue prioritizes its estimated total cost. |
-| 6:15–7:20 | Run Hill Climbing and jump to **candidate**, then **accept**. | The working route changes using actual shortest leg routes. The selected swap lowers the overall visiting cost. |
-| 7:20–8:40 | Run the Genetic Algorithm, then jump to **crossover**, **mutation**, and **survivors**. Open **Population and fitness** on a generation event. | Match the colored patient tokens to the parents, child and preserved elite. The equations use actual route costs. |
-| 8:40–10:00 | Run **CSP Backtracking** and inspect **reject**, **empty domain**, and **backtrack**. | The board’s red candidate violates a constraint. Retrying after an empty domain produces the final assignment. |
-| 10:00–11:15 | Execute **Which vehicles can rescue the victims?**, then **Which posted locations are reachable?** | Highlight the actual Prolog goal, bound variables, and graph relations returned from SWI-Prolog. |
-| 11:15–12:20 | Run the expert system and choose **Why this decision?**. Try backward mode with `victim_01:high_priority`. | The selected conclusion follows an actual fired rule or proof tree. |
-| 12:20–15:00 | Launch Central City, run AI, review the route, and release the units. Step through tick 2, then finish at 5× and inspect the report. | Show Prolog reasoning, CSP assignments, initial routes, a held medic, replanning, pickup, and completed deliveries. |
+| Time | Action and explanation |
+|---|---|
+| 0:00–1:30 | Trace the data boundary and mapped facilities. In Scenario Builder choose Set location, click a real road, and read the snap distance. Restore the flagship scenario. |
+| 1:30–3:15 | Run Prolog eligibility and recursive reachability. Explain unification with the returned incident and vehicle IDs. Run forward and backward chaining to show working memory, derived policy conclusions, and the proof. |
+| 3:15–4:45 | Run CSP. Step through the equipment rejection and displayed domains. Set hospital capacity to zero in Scenario Builder and rerun to demonstrate an unsatisfiable transport constraint. Restore afterward. |
+| 4:45–7:45 | Run BFS, DFS, and IDS in Search Lab. Compare the FIFO queue, branch stack, and IDS cutoff. Set IDS depth to 1, then 16. Run UCS and A*, compare their costs, and inspect the actual g, h, f and heap. |
+| 7:45–9:45 | Run Hill Climbing and replay a swap candidate. Run GA with seed 42 and find generation, crossover, mutation, and survivors. Open the recorded values to explain fitness and elitism. |
+| 9:45–12:45 | Prepare and dispatch A*. Pick the closure identified in the short demo. Ask why the original route is invalid. Resume to complete pickup and hospital transport. Try the first edge on a fresh mission to show the no-alternative case. |
+| 12:45–15:00 | In Compare, run the three default algorithms and discuss why measured expansion and costs can differ. Open a Python source pane. In Reports, open the completed mission and export JSON. |
 
-Use [the audit](V2_COMPLETION_AUDIT.md) for backup screenshots and real movement evidence. If a mission is already in progress, select **Reset** before **Run AI**. For an independently controlled road closure, select the **Roadblock** brush and click the next street in the route.
+The control to dispatch remains disabled until the Python route is ready. The route selector provides a repeatable closure while the map tool supports direct road selection. Use the [hand-worked examples](VIVA_PREPARATION.md) and the [completion audit](COMPLETION_AUDIT.md) to prepare.

@@ -1,0 +1,245 @@
+import type { FeatureCollection, LineString, Point, Polygon } from 'geojson';
+
+export type Position = [number, number];
+export type Algorithm = 'bfs' | 'dfs' | 'ids' | 'ucs' | 'astar';
+export type Objective = 'distance' | 'time' | 'hazard';
+export type Workspace =
+  'operations' | 'search' | 'compare' | 'optimize' | 'allocation' | 'reason' | 'builder' | 'reports';
+export type Equipment = 'medical' | 'fire' | 'extrication' | 'water';
+export type UnitKind = 'ambulance' | 'firetruck' | 'rescue';
+export type Category = 'accident' | 'medical' | 'fire' | 'flood' | 'multiple' | 'infrastructure';
+export type MapTool =
+  'inspect' | 'incident' | 'start' | 'goal' | 'vehicle' | 'close' | 'hospital' | 'hazard';
+export type Conditions = { closures: string[]; hazards: Record<string, number> };
+export type Emergency = {
+  id: string;
+  node: string;
+  category: Category;
+  severity: 'critical' | 'severe' | 'moderate';
+  equipment: Equipment;
+  vehicle_type: UnitKind;
+  people: number;
+  transport: boolean;
+};
+export type Vehicle = {
+  id: string;
+  node: string;
+  kind: UnitKind;
+  equipment: Equipment[];
+  available: boolean;
+  capacity: number;
+  fuel: number;
+};
+export type Scenario = {
+  title: string;
+  emergencies: Emergency[];
+  units: Vehicle[];
+  facility: string;
+  hospital_capacity: number;
+  hospital_available: boolean;
+  conditions: Conditions;
+};
+export type Facility = {
+  id: string;
+  position: Position;
+  kind: 'hospital' | 'clinic' | 'fire_station' | 'university';
+  name: string;
+  access_node: string | null;
+  access_m: number | null;
+};
+export type Road = {
+  u: string;
+  v: string;
+  shape: Position[];
+  corridor: string;
+  name: string;
+  length_m: number;
+  travel_seconds: number;
+  posted_speed: string;
+  speed_kph: number;
+  oneway: boolean;
+};
+export type MapData = {
+  metadata: {
+    name: string;
+    acquired: string;
+    source: string;
+    bounds: [number, number, number, number];
+    nodes: number;
+    edges: number;
+  };
+  nodes: Record<string, Position>;
+  roads: Record<string, Road>;
+  facilities: Facility[];
+  map: FeatureCollection<
+    Point | LineString | Polygon,
+    { kind: string; highway?: string; name?: string; facility?: string; corridor?: string }
+  >;
+};
+export type Event = {
+  event: string;
+  step: number;
+  line: number;
+  depth?: number;
+  depth_limit?: number;
+  current_node?: string;
+  neighbor?: string;
+  edge_id?: string | null;
+  frontier_edges?: string[];
+  frontier?: unknown[];
+  g?: number;
+  h?: number;
+  f?: number;
+  explored_count?: number;
+  [key: string]: unknown;
+};
+export type Route = {
+  status: string;
+  algorithm: Algorithm;
+  path: string[];
+  edge_ids: string[];
+  distance_m: number;
+  travel_seconds: number;
+  path_cost: number | null;
+  path_length: number | null;
+  expanded: number;
+  explored_edges: number;
+  max_frontier: number;
+  compute_ms: number;
+  objective: Objective;
+  cost_unit: string;
+  trace?: Event[];
+  trace_truncated: boolean;
+};
+export type Measures = Pick<Route, 'edge_ids' | 'distance_m' | 'travel_seconds' | 'path_cost'>;
+export type Allocation = {
+  status: string;
+  domains: Record<string, string[]>;
+  assignments: Record<string, string>;
+  trace: Event[];
+  backtracks: number;
+};
+export type Mission = {
+  status: string;
+  phase: string;
+  algorithm: Algorithm;
+  incident: string;
+  vehicle: string | null;
+  position: Position;
+  bearing: number;
+  seconds: number;
+  traveled_m: number;
+  remaining: Measures;
+  route: Route | null;
+  previous_edges: string[];
+  allocation?: Allocation;
+  replan?: {
+    previous: Measures;
+    replacement: Measures;
+    distance_delta_m: number | null;
+    time_delta_s: number | null;
+  };
+  closures: string[];
+  events: { event: string; seconds: number; message: string }[];
+};
+export type Optimization = {
+  status: string;
+  algorithm: string;
+  objective: Objective;
+  unreachable?: string[][];
+  initial?: string[];
+  best?: string[];
+  initial_edges?: string[];
+  best_edges?: string[];
+  initial_cost?: number;
+  best_cost?: number;
+  generations?: { step: number; best: number; average?: number }[];
+  trace?: Event[];
+  legs?: Record<string, string[]>;
+};
+export type Inference = {
+  engine: string;
+  query?: string;
+  facts: unknown[];
+  bindings?: Record<string, string | number>[];
+  conclusions?: string[];
+  proof?: unknown;
+  trace?: Event[];
+  blocked: { vehicle: string; reasons: string[] }[];
+  road_facts?: number;
+};
+export type Report = { created: string; kind: string; result: unknown };
+export const algorithms: Algorithm[] = ['astar', 'ucs', 'bfs', 'dfs', 'ids'];
+export const algorithmName: Record<Algorithm, string> = {
+  astar: 'A*',
+  ucs: 'UCS',
+  bfs: 'BFS',
+  dfs: 'DFS',
+  ids: 'IDS',
+};
+export const algorithmDescription: Record<Algorithm, string> = {
+  astar: 'Road cost + geographical lower bound',
+  ucs: 'Lowest accumulated road cost',
+  bfs: 'Fewest directed road segments',
+  dfs: 'Explore one branch before backtracking',
+  ids: 'Increasing depth limits on real roads',
+};
+export const categories: Record<Category, string> = {
+  accident: 'Road accident',
+  medical: 'Medical emergency',
+  fire: 'Building fire',
+  flood: 'Flood-related closure',
+  multiple: 'Multiple-location emergency',
+  infrastructure: 'Infrastructure disruption',
+};
+export const tools: Record<MapTool, string> = {
+  inspect: 'Inspect map',
+  incident: 'Place emergency',
+  start: 'Set origin',
+  goal: 'Set destination',
+  vehicle: 'Place vehicle',
+  close: 'Close road',
+  hospital: 'Select hospital',
+  hazard: 'Penalize road',
+};
+export const distance = (value: number) =>
+  value >= 1000 ? `${(value / 1000).toFixed(2)} km` : `${Math.round(value)} m`;
+export const duration = (value: number) =>
+  value >= 60 ? `${Math.floor(value / 60)}m ${Math.round(value % 60)}s` : `${Math.round(value)} s`;
+export const metric = (value: number | null | undefined) =>
+  value == null ? '—' : new Intl.NumberFormat('en', { maximumFractionDigits: 2 }).format(value);
+export const label = (value: string) => value.replaceAll('_', ' ');
+export function file(name: string, data: unknown) {
+  const url = URL.createObjectURL(
+    new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
+  );
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 500);
+}
+export async function geoApi<T>(path: string, body?: unknown): Promise<T> {
+  const response = await fetch(
+    `/api/geo/${path}`,
+    body === undefined
+      ? undefined
+      : {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        },
+  );
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    const detail = data?.detail;
+    throw new Error(
+      typeof detail === 'string'
+        ? detail
+        : Array.isArray(detail)
+          ? detail.map((item) => item.msg).join(' · ')
+          : `Local service returned HTTP ${response.status}.`,
+    );
+  }
+  return response.json() as Promise<T>;
+}

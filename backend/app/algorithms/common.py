@@ -72,16 +72,49 @@ class SearchRun:
         self.started = perf_counter()
         self.visited = set()
         self.iteration_visited = set()
+        self.incoming = {}
+        self.explored_edges = set()
+        self.network = getattr(city, "outgoing", None)
         self.expanded = 0
         self.peak = 0
+
+    def transitions(self, point):
+        if self.network is not None:
+            yield from self.network(point)
+        else:
+            for neighbor in self.city.neighbors(point):
+                yield neighbor, None, self.city.cost(neighbor)
+
+    def remember(self, point, edge):
+        if edge is not None:
+            self.incoming[point] = edge
+
+    def heuristic(self, point, goal):
+        if self.network is not None:
+            return self.city.heuristic(point, goal)
+        return (abs(point[0] - goal[0]) + abs(point[1] - goal[1])) * self.city.minimum
 
     def expand(self, node, frontier, **details):
         checkpoint()
         self.visited.add(node)
         self.iteration_visited.add(node)
         self.expanded += 1
+        if node in self.incoming:
+            self.explored_edges.add(self.incoming[node])
         self.measure_frontier(frontier)
         if self.trace.enabled and len(self.trace.events) < self.trace.limit:
+            if self.network is not None:
+                heap = self.trace.algorithm in ("astar", "ucs")
+                listed = list(frontier)[:40]
+                details["edge_id"] = self.incoming.get(node)
+                details["frontier_edges"] = list(
+                    dict.fromkeys(
+                        self.incoming[item[-1] if heap else item]
+                        for item in listed
+                        if (item[-1] if heap else item) in self.incoming
+                    )
+                )
+                details["explored_count"] = len(self.explored_edges)
             self.trace.emit(
                 "expand_node",
                 source_line=currentframe().f_back.f_lineno,
@@ -103,13 +136,15 @@ class SearchRun:
         self.peak = max(self.peak, len(frontier))
 
     def finish(self, path=None, status="unreachable"):
-        return {
+        result = {
             "algorithm": self.trace.algorithm,
             "run_id": self.trace.run_id,
             "status": "found" if path else status,
             "path": path or [],
             "path_length": len(path) - 1 if path else None,
-            "path_cost": sum(self.city.cost(node) for node in path[1:]) if path else None,
+            "path_cost": sum(self.city.cost(node) for node in path[1:])
+            if path and self.network is None
+            else None,
             "expanded": self.expanded,
             "unique": len(self.visited),
             "max_frontier": self.peak,
@@ -117,3 +152,9 @@ class SearchRun:
             "trace": self.trace.events,
             "trace_truncated": self.trace.total > len(self.trace.events),
         }
+        if self.network is not None:
+            result.update(self.city.describe([self.incoming[node] for node in path[1:]] if path else []))
+            if not path:
+                result["path_cost"] = None
+            result["explored_edges"] = len(self.explored_edges)
+        return result

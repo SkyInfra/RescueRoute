@@ -1,0 +1,46 @@
+RescueRoute AI V4 development verification, 17 December 2026
+
+Python correctness, API validation, and legacy regression
+  .venv/bin/python -m pytest -q
+  84 passed
+
+Python static checks
+  .venv/bin/ruff check backend scripts
+  All checks passed
+  .venv/bin/ruff format --check backend scripts
+  34 files already formatted
+
+Frontend and compilation
+  npm --prefix frontend run lint
+  npm --prefix frontend run format
+  npm --prefix frontend run test
+  1 passed
+  npm --prefix frontend run build
+  TypeScript and both Vite entry points built
+
+Chrome and offline networking
+  npm --prefix frontend run e2e
+  27 passed
+  npm --prefix frontend run e2e -- tests/geospatial.spec.ts
+  2 passed on a focused final mission regression
+  The geospatial suite intercepted external page requests, and Chrome ran
+  with a loopback-only proxy. The test observed zero external requests.
+  A separate final Vite production preview verified a direct map click on
+  road 6644917098:6644917085:0, a held vehicle, and an actual replacement.
+  See production-map-closure.png and flagship-demo.webm.
+
+Dependency advisories
+  npm --prefix frontend audit --json
+  0 advisories
+  .venv/bin/pip-audit -f json
+  63 installed Python dependencies, 0 advisories
+
+Geographical preparation
+  Two independent OSMnx runs with the saved extract generated identical bytes.
+  SHA-256 9a9a335468417117dafafaf379bdb61827a46947e3eb0176cf19bfe306c8654d
+
+Managed services
+  ./scripts/rescueroute stop
+  ./scripts/rescueroute start
+  ./scripts/rescueroute status
+  Frontend and backend running, API reports online and SWI-Prolog available.

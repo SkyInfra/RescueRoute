@@ -2,31 +2,26 @@
 
 ```mermaid
 flowchart LR
-    Browser["React operations and AI labs"] -->|"REST JSON"| API["FastAPI and Pydantic"]
-    API -->|"WebSocket ticks and sampled search events"| Browser
-    Browser --> Pixi["PixiJS map and trace overlays"]
-    API --> Worker["Bounded AI worker threads"]
-    API --> Sim["Python mission and deterministic ticks"]
-    Worker --> City["Shared city grid and entry costs"]
-    Sim --> City
-    Sim --> Dispatch["Dispatch, monitoring, rescue units"]
-    Dispatch --> Worker
-    Worker --> Prolog["SWI-Prolog fixed queries"]
+    Prepare["OSMnx preparation"] --> Extract["Bundled Islamabad extract"]
+    Extract --> Graph["Validated directed road graph"]
+    UI["React and TypeScript"] --> API["FastAPI REST and WebSockets"]
+    UI --> Map["Local MapLibre vector layers"]
+    API --> Graph
+    API --> Limits["Bounded Python workers"]
+    Limits --> Search["Manual Python search and AI"]
+    Limits --> Logic["Allowlisted SWI-Prolog queries"]
+    API --> Mission["Python simulated GPS and replanning"]
     API --> SQLite["SQLite scenarios and reports"]
+    Graph --> Search
+    Graph --> Mission
 ```
 
-## State and execution
+The cached graph preserves OSM vertex IDs, directed and parallel edges, road geometry, and nonnegative weights. The Python search implementations reuse one adapter for transitions and geometry measures. BFS and DFS hold explicit queues or stacks. IDS repeats depth-limited DFS. UCS and A* use `heapq` with a stable insertion order and skip stale costs.
 
-A scenario validates a rectangular 3–48 cell grid, terrain overrides, distinct entity positions, and bounded lists. Coordinates are zero-based `(x,y)`; the grid uses row-major `grid[y][x]`. East, south, west, and north define expansion order. Edges charge the entered cell. Buildings, water, and blocked cells have no traversable edge.
+REST requests compute and return a bounded trace and complete outcome. The browser replays recorded expansion and frontier edges on MapLibre layers. Source retrieval uses an allowlist. Search cancellation uses a per-request UUID and the existing cooperative worker checks. The backend limits concurrent CPU work to two workers per process.
 
-Simulation updates are serialized under one asynchronous lock. CPU work runs off the event loop. A tick applies scheduled incidents when their cells are unoccupied, then advances vehicles in deterministic order. An occupied next cell causes waiting. Completing the final task ends the mission and writes a summary. State updates are sent over WebSocket, while the complete latest route trace is retrieved on demand.
+The simulation holds one active mission per local API process. The asyncio lock serializes mutation. Python moves along the actual edge polyline and emits position, bearing, route measurements, phase, and event changes through origin-validated WebSockets. A closure affects both directions of its exact cached corridor. A vehicle preserves a still-open partially traversed road where possible. If its current road closes, replanning starts from the last confirmed intersection. A replacement route waits for operator review before dispatch resumes. Pickup triggers a separate route to the chosen hospital access vertex.
 
-Search uses a shared results record with cost, expanded and unique counts, frontier maximum, elapsed computation time, and source-linked events. Browser playback simply selects events and updates overlays. Search timing with tracing includes Python trace recording, while the standalone benchmark disables traces. The benchmark never includes rendering.
+CSP filters incident domains by equipment, type, capacity, simulated hospital resources, route reachability, and time. The solver chooses the smallest remaining domain, forward-checks future choices, and rolls back failed assignments. Route-order optimization computes each directed pair once before evaluating candidate permutations. SWI-Prolog receives fixed server-generated facts and recursively derives reachability. Python chaining provides working memory and proof results for the selected incident.
 
-The optimizer measures directed A* leg costs from the first unit to each victim and between victim pairs. CSP filters domains using capability and path costs, then uses resource accounting and forward checking. Dispatch obtains Prolog priorities and requests an assignment. When the combined CSP fails, dispatch attempts individual assignments in priority order.
-
-## Prolog and persistence
-
-Python translates validated scenario data into JSON fact tuples. A fixed SWI-Prolog runner asserts those facts into a new process, runs one approved predicate template, and writes JSON bindings. Tabled recursive reachability terminates on cyclic roads. Pytest runs real Prolog processes.
-
-SQLite stores scenarios under server-generated identifiers and keeps up to 150 reports. The frontend uses relative same-origin paths through Vite and local fonts, icons, and graphics. Swagger assets are served from an explicit allowlist.
+Scenarios and measured results persist to SQLite. Geographical changes and the current vehicle position are in-memory simulation state. See [geographical data](GEOGRAPHICAL_DATA.md) and the [verification audit](COMPLETION_AUDIT.md).

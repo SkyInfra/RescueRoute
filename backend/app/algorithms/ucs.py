@@ -19,16 +19,18 @@ def ucs(city, start, goal, run, **_):
         run.expand(node, frontier, g=cost, parent=parent[node])
         if node == goal:
             return run.finish(reconstruct(parent, goal))
-        for neighbor in city.neighbors(node):
-            candidate = cost + city.cost(neighbor)
+        for neighbor, edge, movement_cost in run.transitions(node):
+            candidate = cost + movement_cost
             if candidate < best.get(neighbor, float("inf")):
                 best[neighbor], parent[neighbor] = candidate, node
+                run.remember(neighbor, edge)
                 heappush(frontier, (candidate, next(order), neighbor))
                 if run.trace.enabled:
                     run.trace.emit(
                         "relax",
                         current_node=node,
                         neighbor=neighbor,
+                        **({"edge_id": edge} if edge is not None else {}),
                         g=candidate,
                         frontier=frontier[:40],
                         frontier_size=len(frontier),

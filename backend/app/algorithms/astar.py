@@ -1,4 +1,4 @@
-"""A* prioritizes path cost plus admissible Manhattan cost."""
+"""A* prioritizes accumulated cost plus the environment’s admissible estimate."""
 
 from heapq import heappop, heappush
 from itertools import count
@@ -12,7 +12,7 @@ def manhattan(point, goal, minimum_cost):
 
 def astar(city, start, goal, run, **_):
     order = count()
-    initial_h = manhattan(start, goal, city.minimum)
+    initial_h = run.heuristic(start, goal)
     frontier = [(initial_h, initial_h, next(order), 0, start)]
     best = {start: 0}
     parent = {start: None}
@@ -24,18 +24,20 @@ def astar(city, start, goal, run, **_):
         run.expand(node, frontier, g=g, h=h, f=f, parent=parent[node])
         if node == goal:
             return run.finish(reconstruct(parent, goal))
-        for neighbor in city.neighbors(node):
-            candidate = g + city.cost(neighbor)
+        for neighbor, edge, movement_cost in run.transitions(node):
+            candidate = g + movement_cost
             if candidate < best.get(neighbor, float("inf")):
-                h = manhattan(neighbor, goal, city.minimum)
+                h = run.heuristic(neighbor, goal)
                 f = candidate + h
                 best[neighbor], parent[neighbor] = candidate, node
+                run.remember(neighbor, edge)
                 heappush(frontier, (f, h, next(order), candidate, neighbor))
                 if run.trace.enabled:
                     run.trace.emit(
                         "relax",
                         current_node=node,
                         neighbor=neighbor,
+                        **({"edge_id": edge} if edge is not None else {}),
                         g=candidate,
                         h=h,
                         f=f,

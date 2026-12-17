@@ -32,6 +32,10 @@ from .algorithms.hill_climbing import hill_climbing
 from .algorithms.search import SEARCH, search
 from .expert_system.backward_chaining import backward_chaining
 from .expert_system.forward_chaining import forward_chaining
+from .geography.api import clock as geo_clock
+from .geography.api import geography_router
+from .geography.mission import Mission as GeographicMission
+from .geography.scenario import allocate as geo_allocate
 from .knowledge_base import prolog_bridge
 from .models import Algorithm, City, Incident, Input, Point, Scenario, Vehicle, Victim
 from .scenarios import CATALOG, PRESETS
@@ -46,6 +50,8 @@ SOURCE_FILES = {
     "forward_chaining": forward_chaining,
     "backward_chaining": backward_chaining,
     "prolog_bridge": prolog_bridge.execute,
+    "geo_mission": GeographicMission.plan,
+    "geo_allocation": geo_allocate,
 }
 SWAGGER = Path(__file__).resolve().parents[2] / "frontend/node_modules/swagger-ui-dist"
 SWAGGER_ASSETS = {"swagger-ui-bundle.js", "swagger-ui.css", "favicon-32x32.png"}
@@ -113,13 +119,15 @@ async def clock_loop():
 
 @asynccontextmanager
 async def lifespan(_app):
-    task = asyncio.create_task(clock_loop())
+    tasks = [asyncio.create_task(clock_loop()), asyncio.create_task(geo_clock())]
     try:
         yield
     finally:
-        task.cancel()
-        with suppress(asyncio.CancelledError):
-            await task
+        for task in tasks:
+            task.cancel()
+        for task in tasks:
+            with suppress(asyncio.CancelledError):
+                await task
 
 
 app = FastAPI(title="RescueRoute", version="1.0.0", lifespan=lifespan, docs_url=None, redoc_url=None)
@@ -483,6 +491,9 @@ async def expert(request: ExpertInput):
 
 @app.get("/api/source/{algorithm}")
 def source(algorithm: str):
+    if algorithm == "prolog_rules":
+        file = prolog_bridge.ROOT / "rules.pl"
+        return {"source": file.read_text(encoding="utf-8"), "file": file.name, "function": "reachable/2"}
     function = SOURCE_FILES.get(algorithm)
     if function is None:
         raise HTTPException(404, "Source file is outside the approved list.")
@@ -569,3 +580,6 @@ async def updates(socket: WebSocket):
                 pass
     except (WebSocketDisconnect, TimeoutError, RuntimeError):
         return
+
+
+app.include_router(geography_router(compute, ORIGINS))

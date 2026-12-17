@@ -34,7 +34,7 @@ test.beforeEach(async ({ page }) => {
 
 test('command links, navigation collapse, map zoom, grid, pan and reset', async ({ page, request }) => {
   await request.post('/api/simulation', { data: { action: 'reset' } });
-  await page.goto('/#command');
+  await page.goto('/legacy.html#command');
   await expect(page.locator('canvas')).toBeVisible();
   await screenshot(page, '01-command-center');
   await button(page, 'Collapse navigation').click();
@@ -82,7 +82,7 @@ test('command links, navigation collapse, map zoom, grid, pan and reset', async 
 
 test('all five searches have different replay states and matching Python source', async ({ page }) => {
   test.setTimeout(80_000);
-  await page.goto('/#search');
+  await page.goto('/legacy.html#search');
   await page.getByText('Algorithm menu', { exact: true }).click();
   const algorithm = select(page, 'Algorithm');
   const canvas = page.locator('canvas');
@@ -170,7 +170,7 @@ test('all five searches have different replay states and matching Python source'
 });
 
 test('live step moves on the assigned route and a manual blockage changes it', async ({ page }) => {
-  await page.goto('/#live');
+  await page.goto('/legacy.html#live');
   await page.getByText('Scenario, speed & advanced controls', { exact: true }).click();
   await scenario(page, 'basic');
   await button(page, 'Load / restart scenario').click();
@@ -213,8 +213,11 @@ test('live step moves on the assigned route and a manual blockage changes it', a
 });
 
 test('comparison selects algorithms and advances synchronized trace', async ({ page }) => {
-  await page.goto('/#compare');
-  await page.getByRole('checkbox', { name: 'BFS', exact: true }).uncheck();
+  await page.goto('/legacy.html#compare');
+  await expect(button(page, 'Compare algorithms')).toBeEnabled();
+  const bfs = page.getByRole('checkbox', { name: 'BFS', exact: true });
+  await bfs.uncheck();
+  await expect(bfs).not.toBeChecked();
   await page.getByRole('checkbox', { name: 'UCS', exact: true }).uncheck();
   await expect(button(page, 'Compare algorithms')).toBeDisabled();
   await page.getByRole('checkbox', { name: 'UCS', exact: true }).check();
@@ -227,7 +230,7 @@ test('comparison selects algorithms and advances synchronized trace', async ({ p
 });
 
 test('optimization shows accepted swaps, real fitness and every genetic operator', async ({ page }) => {
-  await page.goto('/#optimize');
+  await page.goto('/legacy.html#optimize');
   await button(page, 'Optimize route').click();
   await jump(page, 'accept');
   await expect(page.locator('.trace-title strong').getByText('accept', { exact: true })).toBeVisible();
@@ -260,7 +263,7 @@ test('optimization shows accepted swaps, real fitness and every genetic operator
 });
 
 test('allocation shows domain pruning, rejection, backtracking and a valid result', async ({ page }) => {
-  await page.goto('/#allocation');
+  await page.goto('/legacy.html#allocation');
   await page.getByRole('spinbutton', { name: 'Hospital capacity' }).fill('0');
   await page.getByRole('checkbox', { name: 'Available' }).last().uncheck();
   await button(page, 'Solve allocation').click();
@@ -283,7 +286,7 @@ test('allocation shows domain pruning, rejection, backtracking and a valid resul
 test('Prolog templates query real SWI-Prolog, bind variables and expose recursive rules', async ({
   page,
 }) => {
-  await page.goto('/#knowledge');
+  await page.goto('/legacy.html#knowledge');
   const query = select(page, /Query template/);
   for (const name of ['suitability', 'recommendations', 'reasons', 'eligibility', 'connections']) {
     await query.selectOption(name);
@@ -316,7 +319,7 @@ test('Prolog templates query real SWI-Prolog, bind variables and expose recursiv
 });
 
 test('expert system presents forward facts, backward proof and Prolog conclusions', async ({ page }) => {
-  await page.goto('/#expert');
+  await page.goto('/legacy.html#expert');
   const mode = select(page, /Inference mode/);
   await button(page, 'Run inference').click();
   await expect(page.getByText('forward_chaining.py', { exact: true })).toBeVisible();
@@ -332,7 +335,7 @@ test('expert system presents forward facts, backward proof and Prolog conclusion
 });
 
 test('analytics refreshes, filters, expands reports and exports JSON', async ({ page }) => {
-  await page.goto('/#analytics');
+  await page.goto('/legacy.html#analytics');
   await button(page, 'Refresh results').click();
   await select(page, 'Report type').selectOption('search');
   await page
@@ -351,7 +354,7 @@ test('editor validates imports, edits incident and victim parameters, exports an
   page,
   request,
 }) => {
-  await page.goto('/#editor');
+  await page.goto('/legacy.html#editor');
   const file = page.locator('input[type=file]');
   await file.setInputFiles({
     name: 'invalid.json',
@@ -437,7 +440,7 @@ test('compact viewport keeps every screen within horizontal bounds', async ({ pa
     'analytics',
     'editor',
   ]) {
-    await page.goto(`/#${id}`);
+    await page.goto(`/legacy.html#${id}`);
     await expect(page.getByText('System online')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth), id).toBeLessThanOrEqual(390);
   }
@@ -463,7 +466,7 @@ test('Chrome with external networking blocked still runs local search and Prolog
       external.push(url.origin);
       return route.abort();
     });
-    await page.goto(`${baseURL}/#search`);
+    await page.goto(`${baseURL}/legacy.html#search`);
     await expect(page.getByText('System online')).toBeVisible();
     await button(page, 'Run search').click();
     await expect(page.getByText('f · queue priority')).toBeVisible();
@@ -487,7 +490,7 @@ test('map fallback supports grid, zoom and coordinate selection without canvas g
   await page.addInitScript(() => {
     HTMLCanvasElement.prototype.getContext = () => null;
   });
-  await page.goto('/#search');
+  await page.goto('/legacy.html#search');
   const fallback = page.locator('svg.svg-map');
   await expect(fallback).toBeVisible();
   await button(page, 'Zoom in').click();

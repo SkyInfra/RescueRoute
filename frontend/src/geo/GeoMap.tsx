@@ -1,0 +1,474 @@
+import { useEffect, useRef } from 'react';
+import * as maplibregl from 'maplibre-gl';
+import type { GeoJSONSource, StyleSpecification } from 'maplibre-gl';
+import along from '@turf/along';
+import length from '@turf/length';
+import 'maplibre-gl/dist/maplibre-gl.css';
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
+import type { Feature, FeatureCollection, LineString, Point } from 'geojson';
+import type { Event, MapData, Mission, Position, Route, Scenario } from './model';
+
+export type MapView = { center: Position; zoom: number };
+export type MapPick = { position: Position; edge?: string; facility?: string; name?: string };
+type Props = {
+  data: MapData;
+  scenario: Scenario;
+  route?: Route | null;
+  frame?: Event;
+  explored?: string[];
+  reveal?: boolean;
+  mission?: Mission | null;
+  start?: string;
+  goal?: string;
+  follow?: boolean;
+  onPick?: (pick: MapPick) => void;
+  overlay?: { edges: string[]; color: string }[];
+  highlight?: string[];
+  fitToken: number;
+  panel: boolean;
+  overview: boolean;
+  view?: MapView;
+  onView?: (view: MapView) => void;
+  preferRoute: boolean;
+};
+maplibregl.setWorkerUrl(workerUrl);
+maplibregl.setWorkerCount(2);
+
+const empty: FeatureCollection = { type: 'FeatureCollection', features: [] };
+const baseStyle: StyleSpecification = {
+  version: 8,
+  sources: {},
+  layers: [
+    {
+      id: 'surface',
+      type: 'background',
+      paint: { 'background-color': '#e9eee5' },
+    },
+  ],
+};
+const highwayMajor = ['motorway', 'motorway_link', 'trunk', 'trunk_link', 'primary', 'primary_link'];
+const primary = ['secondary', 'tertiary', 'secondary_link', 'tertiary_link'];
+
+function icon(
+  map: maplibregl.Map,
+  id: string,
+  text: string,
+  tint: string,
+  background: string,
+  marker = false,
+) {
+  if (map.hasImage(id)) return;
+  const canvas = document.createElement('canvas');
+  const measure = canvas.getContext('2d')!;
+  measure.font = '600 12px Inter,sans-serif';
+  const width = marker ? 30 : Math.min(220, Math.ceil(measure.measureText(text).width) + 16);
+  const height = marker ? 30 : 23;
+  canvas.width = width * 2;
+  canvas.height = height * 2;
+  const g = canvas.getContext('2d')!;
+  g.scale(2, 2);
+  g.fillStyle = background;
+  g.strokeStyle = marker ? '#fffefa' : '#d9e3dc';
+  g.lineWidth = marker ? 2.5 : 1;
+  g.beginPath();
+  if (marker) g.arc(width / 2, height / 2, 13, 0, Math.PI * 2);
+  else g.roundRect(0.5, 0.5, width - 1, height - 1, 6);
+  g.fill();
+  g.stroke();
+  g.font = marker ? '700 15px Inter,sans-serif' : '600 11px Inter,sans-serif';
+  g.fillStyle = tint;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(text, width / 2, height / 2, width - 5);
+  map.addImage(id, g.getImageData(0, 0, canvas.width, canvas.height), { pixelRatio: 2 });
+}
+
+function addLayers(map: maplibregl.Map, data: MapData) {
+  const roadSeen = new Set<string>();
+  const features = data.map.features.filter((feature) => {
+    if (feature.properties.kind !== 'road') return true;
+    const key = feature.properties.corridor;
+    if (!key || roadSeen.has(key)) return false;
+    roadSeen.add(key);
+    return true;
+  });
+  map.addSource('base', { type: 'geojson', data: { type: 'FeatureCollection', features } });
+  map.addLayer({
+    id: 'land',
+    type: 'fill',
+    source: 'base',
+    filter: ['==', ['geometry-type'], 'Polygon'],
+    paint: {
+      'fill-color': [
+        'match',
+        ['get', 'kind'],
+        'building',
+        '#d7dfd8',
+        'water',
+        '#a8ccd5',
+        'park',
+        '#d8e5cc',
+        '#e4e9de',
+      ],
+      'fill-outline-color': '#d6e0d7',
+      'fill-opacity': 0.84,
+    },
+  });
+  map.addLayer({
+    id: 'stream',
+    type: 'line',
+    source: 'base',
+    filter: ['==', ['get', 'kind'], 'waterway'],
+    paint: { 'line-color': '#a0c5d4', 'line-width': 1.6 },
+  });
+  const type: maplibregl.ExpressionSpecification = ['get', 'highway'];
+  const weight: maplibregl.ExpressionSpecification = [
+    'interpolate',
+    ['linear'],
+    ['zoom'],
+    12,
+    ['match', type, highwayMajor, 3.4, primary, 2.4, 1.35],
+    17,
+    ['match', type, highwayMajor, 12, primary, 9, 5],
+  ];
+  map.addLayer({
+    id: 'road-casing',
+    type: 'line',
+    source: 'base',
+    filter: ['==', ['get', 'kind'], 'road'],
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': '#a4b7ac', 'line-width': weight },
+  });
+  map.addLayer({
+    id: 'roads',
+    type: 'line',
+    source: 'base',
+    filter: ['==', ['get', 'kind'], 'road'],
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: {
+      'line-color': ['match', type, highwayMajor, '#f5d69e', primary, '#fff8df', '#fffefa'],
+      'line-width': [
+        'interpolate',
+        ['linear'],
+        ['zoom'],
+        12,
+        ['match', type, highwayMajor, 2.65, primary, 1.65, 0.66],
+        17,
+        ['match', type, highwayMajor, 10.2, primary, 7.2, 3.6],
+      ],
+    },
+  });
+  map.addLayer({
+    id: 'road-hit',
+    type: 'line',
+    source: 'base',
+    filter: ['==', ['get', 'kind'], 'road'],
+    paint: { 'line-color': '#000', 'line-opacity': 0.001, 'line-width': 15 },
+  });
+
+  const names: Feature<Point>[] = [];
+  const named = new Set<string>();
+  for (const feature of features) {
+    const source = feature.properties;
+    if (
+      !source.name ||
+      (source.kind === 'road' &&
+        !highwayMajor.includes(source.highway ?? '') &&
+        !primary.includes(source.highway ?? ''))
+    )
+      continue;
+    const key = source.kind + ':' + source.name;
+    if (named.has(key)) continue;
+    named.add(key);
+    const point =
+      feature.geometry.type === 'Point'
+        ? feature.geometry
+        : feature.geometry.type === 'LineString'
+          ? along(feature.geometry, length(feature) / 2).geometry
+          : null;
+    if (!point) continue;
+    const id = 'label-' + names.length;
+    icon(
+      map,
+      id,
+      source.name,
+      source.kind === 'hospital' ? '#125b62' : '#314e48',
+      source.kind === 'hospital' ? '#e8faf3' : '#f5f8ed',
+    );
+    names.push({
+      type: 'Feature',
+      geometry: point,
+      properties: {
+        image: id,
+        facility: source.facility ?? '',
+        kind: source.kind,
+        campus: source.name.includes('COMSATS'),
+        rank: source.kind === 'hospital' || source.name.includes('COMSATS') ? 0 : 1,
+      },
+    });
+  }
+  map.addSource('map-names', { type: 'geojson', data: { type: 'FeatureCollection', features: names } });
+  map.addLayer({
+    id: 'base-labels',
+    type: 'symbol',
+    source: 'map-names',
+    layout: {
+      'icon-image': ['get', 'image'],
+      'icon-size': 1,
+      'icon-padding': 3,
+      'symbol-sort-key': ['get', 'rank'],
+      'icon-offset': ['case', ['get', 'campus'], ['literal', [-55, -22]], ['literal', [0, 0]]],
+    },
+  });
+
+  map.addSource('operation-lines', { type: 'geojson', data: empty });
+  for (const [category, color, width] of [
+    ['exploration', '#4e9ccb', 3],
+    ['frontier', '#8256b6', 3.8],
+    ['candidate', '#e8aa36', 5],
+    ['old', '#677883', 4],
+    ['overlay', '#427f83', 5],
+    ['route', '#1767bc', 5.7],
+    ['hazard', '#ba791f', 5],
+    ['closed', '#c13f44', 5.8],
+  ] as const) {
+    map.addLayer({
+      id: 'ops-' + category,
+      type: 'line',
+      source: 'operation-lines',
+      filter: ['==', ['get', 'kind'], category],
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': category === 'overlay' ? ['coalesce', ['get', 'color'], color] : color,
+        'line-width': width,
+        'line-opacity': category === 'exploration' ? 0.75 : 1,
+        ...(category === 'closed' || category === 'old' ? { 'line-dasharray': [1.7, 1.15] } : {}),
+      },
+    });
+  }
+  icon(map, 'incident', '!', '#fff', '#be3e41', true);
+  icon(map, 'station', '+', '#fff', '#176377', true);
+  icon(map, 'hospital', '+', '#176377', '#f6fff8', true);
+  icon(map, 'origin', 'A', '#fff', '#163e68', true);
+  icon(map, 'destination', 'B', '#fff', '#1e7570', true);
+  icon(map, 'current', '•', '#fff', '#ac741d', true);
+  icon(map, 'vehicle', '➤', '#fff', '#1767bc', true);
+  icon(map, 'unit', '•', '#fff', '#345e7e', true);
+  icon(map, 'rejected', '×', '#fff', '#ae343b', true);
+  icon(map, 'assigned', '✓', '#fff', '#25755f', true);
+  map.addSource('operation-points', { type: 'geojson', data: empty });
+  map.addLayer({
+    id: 'operation-points',
+    type: 'symbol',
+    source: 'operation-points',
+    layout: {
+      'icon-image': ['get', 'image'],
+      'icon-size': ['case', ['get', 'selected'], 1.16, 0.89],
+      'icon-allow-overlap': true,
+      'icon-rotate': ['coalesce', ['get', 'bearing'], 0],
+    },
+  });
+}
+function updateLayers(map: maplibregl.Map, props: Props) {
+  const data = props.data;
+  const lines: Feature<LineString>[] = [];
+  const used = new Set<string>();
+  const emit = (keys: string[], kind: string, color?: string) => {
+    for (const key of keys) {
+      const road = data.roads[key];
+      const token = kind + ':' + (road?.corridor ?? key);
+      if (!road || used.has(token)) continue;
+      used.add(token);
+      lines.push({
+        type: 'Feature',
+        geometry: { type: 'LineString', coordinates: road.shape },
+        properties: { kind, color, edge: key },
+      });
+    }
+  };
+  const points: Feature<Point>[] = [];
+  const point = (
+    coords: Position | undefined,
+    image: string,
+    selected = false,
+    bearing?: number,
+    facility?: string,
+  ) => {
+    if (coords)
+      points.push({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: coords },
+        properties: { image, selected, bearing, facility },
+      });
+  };
+  emit(props.explored ?? [], 'exploration');
+  emit(props.frame?.frontier_edges ?? [], 'frontier');
+  if (typeof props.frame?.edge_id === 'string') emit([props.frame.edge_id], 'candidate');
+  emit(props.mission?.previous_edges ?? [], 'old');
+  props.overlay?.forEach((layer) => emit(layer.edges, 'overlay', layer.color));
+  if (props.reveal) emit(props.route?.edge_ids ?? [], 'route');
+  if (props.mission && props.mission.status !== 'ready') emit(props.mission.remaining.edge_ids, 'route');
+  emit(Object.keys(props.scenario.conditions.hazards), 'hazard');
+  emit(props.mission?.closures ?? props.scenario.conditions.closures, 'closed');
+  props.scenario.emergencies.forEach((incident) =>
+    point(data.nodes[incident.node], 'incident', props.highlight?.includes(incident.id)),
+  );
+  props.scenario.units
+    .filter((unit) => unit.id !== props.mission?.vehicle)
+    .forEach((unit) => {
+      const active = props.highlight?.includes(unit.id);
+      const marker =
+        active && props.frame?.event === 'reject'
+          ? 'rejected'
+          : active && props.frame?.event === 'assign'
+            ? 'assigned'
+            : 'unit';
+      point(data.nodes[unit.node], marker, active);
+    });
+  data.facilities
+    .filter((item) => item.kind === 'hospital')
+    .forEach((item) => {
+      const selected = item.id === props.scenario.facility;
+      point(item.position, selected ? 'station' : 'hospital', selected, undefined, item.id);
+    });
+  if (props.start) point(data.nodes[props.start], 'origin');
+  if (props.goal) point(data.nodes[props.goal], 'destination');
+  if (props.frame?.current_node) point(data.nodes[props.frame.current_node], 'current', true);
+  if (props.mission?.position)
+    point(props.mission.position, 'vehicle', true, props.mission.bearing - 90);
+  (map.getSource('operation-lines') as GeoJSONSource | undefined)?.setData({
+    type: 'FeatureCollection',
+    features: lines,
+  });
+  (map.getSource('operation-points') as GeoJSONSource | undefined)?.setData({
+    type: 'FeatureCollection',
+    features: points,
+  });
+}
+
+export function GeoMap(props: Props) {
+  const host = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<maplibregl.Map | null>(null);
+  const latest = useRef(props);
+  latest.current = props;
+  const { data } = props;
+  useEffect(() => {
+    if (!host.current) return;
+    const [west, south, east, north] = data.metadata.bounds;
+    const displayBounds: maplibregl.LngLatBoundsLike = props.overview
+      ? [
+          [west, south],
+          [east, north],
+        ]
+      : [
+          [73.141, 33.64],
+          [73.174, 33.663],
+        ];
+    const room = host.current.clientWidth > 880 && props.panel && !props.overview ? 350 : 0;
+    const map = new maplibregl.Map({
+      container: host.current,
+      style: baseStyle,
+      bounds: displayBounds,
+      fitBoundsOptions: { padding: { top: 65, left: 44, right: 38 + room, bottom: 80 } },
+      maxZoom: 19,
+      minZoom: 10,
+      maxPitch: 0,
+      renderWorldCopies: false,
+      attributionControl: false,
+    });
+    if (props.overview) map.jumpTo({ center: [73.154, 33.65], zoom: 13.3 });
+    mapRef.current = map;
+    map.on('moveend', () => {
+      const center = map.getCenter();
+      latest.current.onView?.({ center: [center.lng, center.lat], zoom: map.getZoom() });
+    });
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+    map.addControl(new maplibregl.ScaleControl({ unit: 'metric', maxWidth: 105 }), 'bottom-left');
+    const resize = new ResizeObserver(() => map.resize());
+    resize.observe(host.current);
+    map.on('load', () => {
+      addLayers(map, data);
+      updateLayers(map, latest.current);
+      map.once('idle', () => host.current?.setAttribute('data-map-loaded', 'true'));
+    });
+    map.on('click', (event) => {
+      const features = map.getLayer('road-hit')
+        ? map.queryRenderedFeatures(event.point, {
+            layers: ['operation-points', 'base-labels', 'road-hit'],
+          })
+        : [];
+      const remaining = latest.current.mission?.remaining.edge_ids;
+      const route =
+        latest.current.preferRoute && remaining?.length && map.getLayer('ops-route')
+          ? map
+              .queryRenderedFeatures(
+                [
+                  [event.point.x - 7, event.point.y - 7],
+                  [event.point.x + 7, event.point.y + 7],
+                ],
+                { layers: ['ops-route'] },
+              )
+              .find((item) => remaining.includes(item.properties.edge))
+          : undefined;
+      const edge = route || features.find((item) => item.layer.id === 'road-hit');
+      const facility = features.find((item) => item.properties?.facility);
+      latest.current.onPick?.({
+        position: [event.lngLat.lng, event.lngLat.lat],
+        edge: edge?.properties.edge,
+        facility: facility?.properties.facility,
+        name: edge?.properties.name,
+      });
+    });
+    return () => {
+      resize.disconnect();
+      mapRef.current = null;
+      map.remove();
+    };
+  }, [data]);
+  useEffect(() => {
+    if (mapRef.current?.getSource('operation-lines')) updateLayers(mapRef.current, props);
+  }, [props]);
+  useEffect(() => {
+    if (!props.fitToken || !mapRef.current || !host.current) return;
+    const [w, s, e, n] = data.metadata.bounds;
+    const inset = host.current.clientWidth > 880 && props.panel && !props.overview ? 350 : 0;
+    mapRef.current.fitBounds(
+      [
+        [w, s],
+        [e, n],
+      ],
+      { padding: { left: 35, right: 35 + inset, top: 55, bottom: 78 }, duration: 250 },
+    );
+  }, [props.fitToken, props.overview, props.panel, data]);
+  const synchronized = props.view;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !synchronized) return;
+    const center = map.getCenter();
+    if (
+      Math.abs(center.lng - synchronized.center[0]) + Math.abs(center.lat - synchronized.center[1]) >
+        1e-6 ||
+      Math.abs(map.getZoom() - synchronized.zoom) > 1e-5
+    )
+      map.jumpTo(synchronized);
+  }, [synchronized]);
+  const followPosition = props.follow ? props.mission?.position : undefined;
+  useEffect(() => {
+    if (followPosition && mapRef.current?.getSource('operation-points')) {
+      mapRef.current.jumpTo({ center: followPosition });
+    }
+  }, [followPosition]);
+  return (
+    <div className="geographic-map" role="region" aria-label="Islamabad geographical map">
+      <div className="map-host" ref={host} />
+      <a
+        className="map-attribution"
+        href="https://www.openstreetmap.org/copyright"
+        target="_blank"
+        rel="noreferrer"
+      >
+        © OpenStreetMap contributors · ODbL
+      </a>
+    </div>
+  );
+}
