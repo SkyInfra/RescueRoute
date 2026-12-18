@@ -53,3 +53,13 @@ Open the default workspace and choose **Autonomous AI Emergency Response — Isl
 For five minutes, use the Islamabad preset. Read the response comparison and select a candidate to show where its path differs. Open **Introduce a simulated road disruption** and choose `1674164806:5136463888:0` while it is still ahead. Press **Close road** and compare the old and new estimates. Use a higher simulation speed to reach hospital transport and export the terminal report. Expand the hospital entry in the decision timeline to open its evidence.
 
 For fifteen minutes, add an incident set by clicking the map, unpack the CSP rejection reasons and Prolog bindings, and review the source. Pause at a suitable point to inspect the ongoing mission, then resume. After the active mission finishes, choose **Report another emergency** and **Run optimized on-site visits** to compare the two optimizers. Open **Search Lab** to explain one A* frontier and an IDS depth cutoff.
+
+## V8 map-first walkthrough
+
+1. Open the default Autonomous workspace. Click **Choose location on map**, or search for `33.6501, 73.1579` and click **Use as emergency location**. Use the medical category and press **Report Emergency**.
+2. Watch the comparison populate with five searches. Read the green **AI SELECTED ROUTE** and its objective cost. In this example, several searches return the same directed road sequence. The contrasting DFS route comes from the actual returned edges.
+3. Watch the vehicle icon move on the outlined green road. Explain the difference between estimated road travel and algorithm computation time.
+4. Open **Introduce a simulated road disruption**, choose `1674164806:5136463888:0` before reaching it, and click **Close road**. Use **Updated route comparison** to show the new result, then show the old and new estimates and the continued movement.
+5. Let the vehicle reach the emergency, select speed **4×** if needed, and watch the transport stage. At completion review both measured travel legs and click **Export mission report**.
+
+In a longer demonstration, toggle a grouped route in the legend, open **Recorded search source**, and show the emitting Python line. Use Reasoning for SWI-Prolog and the lab workspaces to inspect the full queue, stack, priority heap and heuristic traces.

@@ -1,0 +1,58 @@
+RescueRoute V8 verification excerpts
+
+Python full suite
+111 passed, 1 warning in 42.65s
+
+Chrome full suite
+  ✓   1 tests/application.spec.ts:3:1 › all ten screens navigate and command center renders a live Pixi city (15.8s)
+  ✓   2 tests/application.spec.ts:28:1 › search runs against Python and exposes actual trace and source (2.6s)
+  ✓   3 tests/application.spec.ts:42:1 › live mission pauses, advances a tick and resumes with a route (3.5s)
+  ✓   4 tests/application.spec.ts:56:1 › optimization, CSP, Prolog and expert reasoning yield real results (7.4s)
+  ✘   5 tests/application.spec.ts:73:1 › editor paints, undoes, saves and reloads a custom city (9.1s)
+  ✓   6 tests/application.spec.ts:89:1 › disconnected state is surfaced without fabricated live values (2.0s)
+  ✓   7 tests/application.spec.ts:96:1 › weighted comparison and analytics report the actual cheapest route (4.4s)
+  ✓   8 tests/application.spec.ts:109:1 › genetic fitness, backward proof and Prolog source are available (4.7s)
+  ✓   9 tests/application.spec.ts:125:1 › complete disaster mission delivers four victims and writes the mission report (7.6s)
+  ✓  10 tests/demo-readiness.spec.ts:35:1 › command links, navigation collapse, map zoom, grid, pan and reset (11.8s)
+  ✓  11 tests/demo-readiness.spec.ts:83:1 › all five searches have different replay states and matching Python source (13.7s)
+  ✓  12 tests/demo-readiness.spec.ts:180:1 › live step moves on the assigned route and a manual blockage changes it (8.0s)
+  ✓  13 tests/demo-readiness.spec.ts:223:1 › comparison selects algorithms and advances synchronized trace (2.8s)
+  ✓  14 tests/demo-readiness.spec.ts:240:1 › optimization shows accepted swaps, real fitness and every genetic operator (11.3s)
+  ✓  15 tests/demo-readiness.spec.ts:273:1 › allocation shows domain pruning, rejection, backtracking and a valid result (1.9s)
+  ✓  16 tests/demo-readiness.spec.ts:294:1 › Prolog templates query real SWI-Prolog, bind variables and expose recursive rules (8.7s)
+  ✓  17 tests/demo-readiness.spec.ts:329:1 › expert system presents forward facts, backward proof and Prolog conclusions (1.3s)
+  ✓  18 tests/demo-readiness.spec.ts:345:1 › analytics refreshes, filters, expands reports and exports JSON (633ms)
+  ✓  19 tests/demo-readiness.spec.ts:361:1 › editor validates imports, edits incident and victim parameters, exports and resets (3.4s)
+  ✓  20 tests/demo-readiness.spec.ts:437:1 › compact viewport keeps every screen within horizontal bounds (876ms)
+  ✓  21 tests/demo-readiness.spec.ts:457:1 › Chrome with external networking blocked still runs local search and Prolog (6.9s)
+  ✓  22 tests/demo-readiness.spec.ts:496:1 › map fallback supports grid, zoom and coordinate selection without canvas graphics (1.4s)
+  ✓  23 tests/v2.spec.ts:3:1 › fresh city launcher starts the flagship and plays real plans before dispatch (3.1s)
+  ✓  24 tests/v2.spec.ts:34:1 › guided steps open a scoped algorithm and the real source inspector (4.5s)
+  ✓  25 tests/v2.spec.ts:55:1 › direct city tools place an incident and keep the centralized grid in sync (1.7s)
+  ✓  26 tests/v6-results.spec.ts:3:1 › result appears in view, stays visible during replay, and clears on input change (3.4s)
+  ✓  27 tests/v6-results.spec.ts:33:1 › failure and cancelled responses replace previous results and allow retry (2.2s)
+  ✓  28 tests/v6-results.spec.ts:72:1 › saved executions can be pinned and compared without rerunning them (2.6s)
+  ✓  29 tests/v6-results.spec.ts:100:1 › loss and restoration of the live socket are visible while the local map remains usable (2.3s)
+  ✓  30 tests/v6-results.spec.ts:116:1 › geolocation permission and layer controls are explicit, with recovery outside the pack (2.5s)
+  ✓  31 tests/autonomous.spec.ts:18:1 › offline autonomous Islamabad incident dispatches, replans and exports its report (19.5s)
+  ✓  32 tests/geospatial.spec.ts:15:1 › Islamabad offline flagship with geographical AI and all eight workspaces (40.8s)
+  ✓  33 tests/geospatial.spec.ts:153:1 › MacBook and phone map layout remains operable (3.0s)
+  ✓  34 tests/v5-regions.spec.ts:28:1 › Pakistan offline overview, connected corridor and switching city packs (35.0s)
+  ✓  35 tests/v5-regions.spec.ts:100:1 › visible actual algorithm outputs, replay and exports (11.5s)
+    Received: "Basic Rescue"
+  34 passed (4.4m)
+
+Archived editor isolated recheck
+  ✓  1 tests/application.spec.ts:73:1 › editor paints, undoes, saves and reloads a custom city (6.8s)
+  1 passed (9.8s)
+
+Recorded V8 flagship
+  ✓  1 tests/autonomous.spec.ts:18:1 › offline autonomous Islamabad incident dispatches, replans and exports its report (23.5s)
+  1 passed (26.5s)
+
+Version-aware production build
+(!) Some chunks are larger than 500 kB after minification. Consider:
+✓ built in 7.38s
+
+npm known advisories: 0
+Python known advisories: 0 across 64 packages

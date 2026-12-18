@@ -45,6 +45,8 @@ class AutonomousMission(Mission):
         self.incident = incident
         self.hospital = dispatch.hospital
         self.stages = {}
+        self.replans = []
+        self.response_distance = None
         self.operator_paused = False
         super().__init__(scenario, "astar", objective, allocation, incident.id)
         if self.status == "ready":
@@ -80,10 +82,26 @@ class AutonomousMission(Mission):
             self.goal = hospital["node"]
         return bool(hospital)
 
-    def evaluate(self, start):
+    def evaluate(self, start, kind="stage", prefix=None):
         graph = self.graph()
-        comparison = compare_routes(graph, start, self.goal, self.objective)
-        comparison["dataset_version"] = self.data.extract.metadata.get("version", "v4-park-road")
+        context = {
+            "phase": self.phase,
+            "kind": kind,
+            "position": self.position,
+            "prefix_edge": prefix.road.id if prefix else None,
+            "dataset_version": self.data.extract.metadata.get("version", "v4-park-road"),
+        }
+        comparison = (
+            compare_routes(
+                graph,
+                start,
+                self.goal,
+                self.objective,
+                progress=lambda update: self.dispatch.progress("comparing", update | context),
+            )
+            | context
+        )
+        self.dispatch.progress("selecting_route", comparison)
         self.dispatch.event(
             "Route planning",
             "BFS, DFS, IDS, UCS and A*",
@@ -106,6 +124,9 @@ class AutonomousMission(Mission):
         return comparison
 
     def plan(self, origin=None):
+        if self.phase == "transport":
+            self.response_distance = self.traversed
+            self.dispatch.progress("revalidating_hospital")
         transport_available = self.phase != "transport" or self.select_transport()
         comparison = self.evaluate(origin or self.node) if transport_available else None
         if comparison:
@@ -119,6 +140,7 @@ class AutonomousMission(Mission):
             return
         self.algorithm = route["algorithm"]
         self.leg_estimates.setdefault(self.phase, route["travel_seconds"])
+        self.dispatch.progress("dispatching" if self.phase == "response" else "transporting", comparison)
         self.add_event(
             "route", f"{self.algorithm.upper()} selected {route['path_length']} road segments."
         )
@@ -161,6 +183,8 @@ class AutonomousMission(Mission):
         if not affected:
             return
         started = perf_counter()
+        self.dispatch.progress("replanning")
+        comparison = None
         self.previous = old_edges
         self.replan_count += 1
         current = self.data.edges[old_edges[0]] if old_edges and self.offset else None
@@ -172,7 +196,7 @@ class AutonomousMission(Mission):
             reason = "No currently eligible mapped hospital can be reached."
             replacement = None
         else:
-            comparison = self.evaluate(current.road.v if current else self.node)
+            comparison = self.evaluate(current.road.v if current else self.node, "replan", current)
             selected = comparison["selected"]
             if selected:
                 if current:
@@ -203,6 +227,15 @@ class AutonomousMission(Mission):
             else None,
             "compute_ms": (perf_counter() - started) * 1000,
         }
+        self.replans.append(
+            {
+                "phase": self.phase,
+                "edge": identifier,
+                "reason": reason,
+                "comparison": comparison,
+                **self.replan,
+            }
+        )
         self.dispatch.event(
             "Mission monitoring",
             "Automatic route comparison",
@@ -231,6 +264,8 @@ class Dispatch:
         self.batch = None
         self.batch_unit = None
         self.persisted = False
+        self.on_progress = None
+        self.last_comparison = None
         self.event(
             "Emergency analysis",
             "Intake",
@@ -267,6 +302,12 @@ class Dispatch:
             }
         )
 
+    def progress(self, stage, comparison=None):
+        if comparison:
+            self.last_comparison = comparison
+        if self.on_progress:
+            self.on_progress(stage, comparison)
+
     def prepare(self, reserved, positions):
         report = self.report
         data = dataset(report.region)
@@ -288,6 +329,7 @@ class Dispatch:
             selected=self.analysis["requirements"],
             output=self.analysis,
         )
+        self.progress("selecting_hospital" if incident.transport else "selecting_ambulance")
         if incident.transport:
             self.hospital, evidence = select_hospital(scenario, incident)
             self.event(
@@ -302,6 +344,7 @@ class Dispatch:
             if not self.hospital:
                 raise ValueError("No mapped hospital meets the simulated transport constraints.")
             scenario.facility = self.hospital["id"]
+        self.progress("selecting_ambulance")
         self.allocation = allocate_unit(scenario, incident, reserved, self.hospital)
         unit = self.allocation["assignments"].get(incident.id)
         self.event(
@@ -322,6 +365,15 @@ class Dispatch:
 
     def fail(self, explanation, status="failed"):
         self.status, self.error = status, explanation
+        if self.last_comparison:
+            self.last_comparison = self.last_comparison | {
+                "routes": [
+                    {**row, "status": status, "termination": explanation}
+                    if row["status"] in {"waiting", "computing"}
+                    else row
+                    for row in self.last_comparison["routes"]
+                ]
+            }
         self.event("Mission monitoring", "Execution supervision", explanation, status=status)
 
     def snapshot(self):
@@ -340,6 +392,19 @@ class Dispatch:
             "hospital": self.hospital,
             "timeline": self.timeline[:],
             "stages": mission.stages.copy() if mission else {},
+            "replans": mission.replans[:] if mission else [],
+            "last_comparison": self.last_comparison,
+            "incident_position": mission.data.nodes[mission.incident.node] if mission else None,
+            "leg_distance_m": (
+                {
+                    "response": round(mission.response_distance, 2),
+                    "transport": round(mission.traversed - mission.response_distance, 2),
+                }
+                if mission and mission.response_distance is not None
+                else {"response": round(mission.traversed, 2)}
+                if mission
+                else {}
+            ),
             "motion": motion,
             "batch": self.batch,
         }

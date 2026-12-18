@@ -1,3 +1,4 @@
+import { RouteComparison, type Comparison } from './AutonomousRoutes';
 import { useEffect, useState, type FormEvent } from 'react';
 import {
   algorithmName,
@@ -8,7 +9,6 @@ import {
   geoApi,
   label,
   metric,
-  type Algorithm,
   type Category,
   type Event,
   type Mission,
@@ -31,18 +31,6 @@ type Decision = {
   output?: { candidates?: DecisionCandidate[]; bindings?: unknown[] };
   [key: string]: unknown;
 };
-type Candidate = Partial<Route> & {
-  run_id?: string;
-  algorithm: Algorithm;
-  status: string;
-  hazard_cost?: number;
-  termination?: string;
-};
-type Comparison = {
-  routes: Candidate[];
-  selected?: Route;
-  reason: string;
-};
 export type AutonomousRun = {
   id: string;
   status: string;
@@ -60,6 +48,11 @@ export type AutonomousRun = {
       })
     | null;
   timeline: Decision[];
+  progress?: { stage: string; comparison?: Comparison };
+  last_comparison?: Comparison | null;
+  replans?: { phase: string; edge: string; reason: string; comparison?: Comparison | null }[];
+  leg_distance_m?: Record<string, number>;
+  incident_position?: Position;
   stages: Record<string, Comparison>;
   batch?: {
     selected: string;
@@ -139,9 +132,9 @@ export function useAutonomous(region: string, enabled: boolean) {
         if (stale) return;
         setFail((error as Error).message);
       }
-      if (!stale) timer = setTimeout(poll, 450);
+      if (!stale) timer = setTimeout(poll, 220);
     }
-    timer = setTimeout(poll, 350);
+    timer = setTimeout(poll, 80);
     return () => {
       stale = true;
       clearTimeout(timer);
@@ -202,120 +195,49 @@ type Props = ReturnType<typeof useAutonomous> & {
   pick: () => void;
   resetLocation: () => void;
   inspect: (source: string, frame?: Event) => void;
-  route: Candidate | undefined;
-  viewRoute: (route?: Candidate) => void;
+  visible: boolean;
+  toggleRoutes: () => void;
 };
 
-const routeColors = { bfs: '#a54e13', dfs: '#7851a9', ids: '#c34c67', ucs: '#008278', astar: '#1767bc' };
-export function candidateOverlay(route?: Candidate) {
-  return route?.edge_ids?.length
-    ? [{ edges: route.edge_ids, color: routeColors[route.algorithm] }]
-    : undefined;
+export function activeComparison(run?: AutonomousRun) {
+  if (!run) return undefined;
+  if (run.progress) return run.progress.comparison;
+  const previous = run.replans?.at(-1);
+  if (previous && previous.phase === run.motion?.phase) {
+    return (
+      previous?.comparison ?? {
+        kind: 'replan',
+        phase: previous?.phase,
+        routes: [],
+        reason: previous?.reason,
+        withoutSearch: true,
+      }
+    );
+  }
+  return run.motion
+    ? (run.stages[run.motion.phase] ?? run.last_comparison ?? undefined)
+    : (run.last_comparison ?? undefined);
 }
 
-function SearchComparison({
-  title,
-  comparison,
-  viewRoute,
-  route,
-  inspect,
-}: {
-  title: string;
-  comparison: Comparison;
-  viewRoute: Props['viewRoute'];
-  route: Props['route'];
-  inspect: Props['inspect'];
-}) {
-  const found = comparison.routes.filter((row) => row.status === 'found');
-  const minimum = (
-    field: 'distance_m' | 'travel_seconds' | 'hazard_cost' | 'compute_ms' | 'path_length',
-  ) => Math.min(...found.map((row) => row[field] ?? Infinity));
-  return (
-    <section className="dispatch-card">
-      <h2>{title}</h2>
-      <p>{comparison.reason}</p>
-      <div className="dispatch-table">
-        <table className="result-table">
-          <thead>
-            <tr>
-              <th>Search / status</th>
-              <th>Distance</th>
-              <th>ETA</th>
-              <th>Cost</th>
-              <th>Expanded</th>
-              <th>Compute</th>
-            </tr>
-          </thead>
-          <tbody>
-            {comparison.routes.map((row) => {
-              const same = found.filter((item) => item.edge_ids?.join('|') === row.edge_ids?.join('|'));
-              const selected = comparison.selected?.algorithm === row.algorithm;
-              return (
-                <tr key={row.algorithm} className={selected ? 'dispatch-recommended' : undefined}>
-                  <td>
-                    <button
-                      type="button"
-                      title={row.termination}
-                      aria-pressed={route?.run_id === row.run_id && !!route}
-                      disabled={row.status !== 'found'}
-                      onClick={() => viewRoute(route?.run_id === row.run_id ? undefined : row)}
-                    >
-                      {algorithmName[row.algorithm]}
-                    </button>
-                    <small>
-                      {label(row.status)}
-                      {selected ? ' · selected' : ''}
-                    </small>
-                    {same.length > 1 &&
-                      same[0].algorithm !== row.algorithm &&
-                      row.status === 'found' && (
-                        <small>Same as {algorithmName[same[0].algorithm]}</small>
-                      )}
-                  </td>
-                  <td>
-                    {row.status === 'found' && row.distance_m != null ? distance(row.distance_m) : '—'}
-                  </td>
-                  <td>
-                    {row.status === 'found' && row.travel_seconds != null
-                      ? duration(row.travel_seconds)
-                      : '—'}
-                  </td>
-                  <td>{row.path_cost == null ? '—' : metric(row.path_cost) + ' ' + row.cost_unit}</td>
-                  <td>{row.expanded == null ? '—' : row.expanded.toLocaleString()}</td>
-                  <td>{row.compute_ms == null ? '—' : metric(row.compute_ms) + ' ms'}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      {found.length > 0 && (
-        <p className="dispatch-muted">
-          Shortest {distance(minimum('distance_m'))} · fastest arrival{' '}
-          {duration(minimum('travel_seconds'))}
-          {' · '}lowest hazard cost {metric(minimum('hazard_cost'))} s{' · '}fastest compute{' '}
-          {metric(minimum('compute_ms'))} ms
-          {' · '}fewest roads {minimum('path_length')}
-        </p>
-      )}
-      {comparison.selected && (
-        <button
-          onClick={() => {
-            const selected =
-              route?.trace?.length && comparison.routes.some((item) => item.run_id === route.run_id)
-                ? route
-                : comparison.selected!;
-            inspect(
-              selected.algorithm,
-              selected.trace?.find((frame) => frame.event === 'expand_node') ?? selected.trace?.[0],
-            );
-          }}
-        >
-          Inspect recorded search source
-        </button>
-      )}
-    </section>
-  );
+export function activeStage(run?: AutonomousRun) {
+  if (!run) return 'Ready to receive an emergency';
+  const progress: Record<string, string> = {
+    selecting_hospital: 'Checking eligible hospitals',
+    selecting_ambulance: 'Selecting an eligible ambulance',
+    comparing:
+      run.progress?.comparison?.kind === 'replan'
+        ? 'Replanning route'
+        : 'Calculating and comparing routes',
+    selecting_route: 'Selecting the best valid route',
+    dispatching: 'Ambulance dispatched',
+    revalidating_hospital: 'Pickup complete · revalidating hospital',
+    transporting: 'Transporting patient',
+    replanning: 'Replanning route',
+  };
+  if (run.progress) return progress[run.progress.stage] ?? label(run.progress.stage);
+  if (run.status === 'moving')
+    return run.motion?.phase === 'transport' ? 'Transporting patient' : 'En route to emergency';
+  return names[run.status] ?? label(run.status);
 }
 
 export function AutonomousPanel({
@@ -331,8 +253,8 @@ export function AutonomousPanel({
   pick,
   resetLocation,
   inspect,
-  route,
-  viewRoute,
+  visible,
+  toggleRoutes,
 }: Props) {
   const [category, setCategory] = useState<Category>('medical');
   const [condition, setCondition] = useState('clear');
@@ -342,6 +264,28 @@ export function AutonomousPanel({
   const [showForm, setShowForm] = useState(false);
   const motion = run?.motion;
   const status = run?.status;
+  const comparison = activeComparison(run);
+  const livePhase =
+    run?.progress?.stage === 'revalidating_hospital'
+      ? 'transport'
+      : (comparison?.phase ?? motion?.phase ?? 'response');
+  const rawRoute = run?.progress || motion?.status === 'unreachable' ? undefined : motion?.route;
+  const replacement = comparison?.kind === 'replan' ? motion?.replan?.replacement : undefined;
+  const pickedRoute: Route | null | undefined =
+    rawRoute && replacement
+      ? {
+          ...rawRoute,
+          distance_m: replacement.distance_m,
+          travel_seconds: replacement.travel_seconds,
+          path_cost: replacement.path_cost,
+        }
+      : rawRoute;
+  const comparisonTitle =
+    comparison?.kind === 'replan' || run?.progress?.stage === 'replanning'
+      ? 'Updated route comparison'
+      : livePhase === 'transport'
+        ? 'Hospital transport searches'
+        : 'Emergency response searches';
   const chosenEdge =
     edge ||
     motion?.remaining.edge_ids.find((_, index) => index === 10) ||
@@ -351,7 +295,6 @@ export function AutonomousPanel({
   const report = (event?: FormEvent, demonstration = false) => {
     event?.preventDefault();
     setEdge('');
-    viewRoute(undefined);
     const inputs = demonstration
       ? {
           region,
@@ -374,9 +317,42 @@ export function AutonomousPanel({
           {fail}
         </p>
       )}
+      {run && active(status) && (
+        <RouteComparison
+          title={comparisonTitle}
+          comparison={comparison}
+          selected={pickedRoute}
+          inspect={inspect}
+          visible={visible}
+          toggle={toggleRoutes}
+        />
+      )}
       {run && (
         <section className="dispatch-card" aria-label="Autonomous mission status">
           <h2>{names[run.status] ?? label(run.status)}</h2>
+          <p aria-live="polite">{activeStage(run)}</p>
+          {run.status === 'complete' && (
+            <section aria-label="Final mission outcome">
+              <p>
+                Emergency {run.report.category} ·{' '}
+                {run.incident_position
+                  ? `${run.incident_position[1].toFixed(5)}°, ${run.incident_position[0].toFixed(5)}°`
+                  : (motion?.incident_node ?? 'Mapped location')}
+              </p>
+              <p>Algorithms evaluated: BFS, DFS, IDS, UCS and A*.</p>
+              {Object.entries(run.stages).map(
+                ([phase, stage]) =>
+                  stage.selected && (
+                    <p key={phase}>
+                      {phase === 'response' ? 'Ambulance to emergency' : 'Emergency to hospital'} ·{' '}
+                      {algorithmName[stage.selected.algorithm]} ·{' '}
+                      {distance(run.leg_distance_m?.[phase] ?? stage.selected.distance_m)}
+                    </p>
+                  ),
+              )}
+              <p>{motion?.replan_count ?? 0} replanning events.</p>
+            </section>
+          )}
           {run.error && <p role="alert">{run.error}</p>}
           {run.analysis && (
             <p>
@@ -529,6 +505,9 @@ export function AutonomousPanel({
                 : 'vehicle held'}
               {' · '}
               {metric(motion.replan.compute_ms)} ms computation
+              {motion.replan.previous.path_cost != null &&
+                motion.replan.replacement?.path_cost != null &&
+                ` · Objective ${metric(motion.replan.previous.path_cost)} → ${metric(motion.replan.replacement.path_cost)} ${motion.replan.replacement.cost_unit ?? ''}`}
             </p>
           )}
           {!active(status) && (
@@ -617,7 +596,6 @@ export function AutonomousPanel({
               type="button"
               disabled={busy}
               onClick={() => {
-                viewRoute(undefined);
                 void send('autonomous/on-site-sequence', {
                   reports: sequencePoints.map((point) => ({
                     region,
@@ -647,7 +625,6 @@ export function AutonomousPanel({
             value={run?.id ?? ''}
             onChange={(event) => {
               setEdge('');
-              viewRoute(undefined);
               void send(`autonomous/${event.target.value}`);
             }}
           >
@@ -659,30 +636,46 @@ export function AutonomousPanel({
           </select>
         </label>
       )}
-      {run?.status === 'analyzing' && (
-        <p role="status">
-          Checking requirements and facilities. BFS, DFS, IDS, UCS and A* comparisons are pending.
-        </p>
+      {run && !active(status) && !run.stages.response && comparison && (
+        <RouteComparison title={comparisonTitle} comparison={comparison} inspect={inspect} />
       )}
-      {run?.stages.response && (
-        <SearchComparison
-          title="Emergency response searches"
-          comparison={run.stages.response}
-          viewRoute={viewRoute}
-          route={route}
-          inspect={inspect}
-        />
-      )}
-      {run?.stages.transport && (
-        <SearchComparison
+      {run?.stages.response &&
+        (!active(status) || livePhase !== 'response' || comparison?.kind === 'replan') && (
+          <RouteComparison
+            title="Emergency response searches"
+            comparison={run.stages.response}
+            selected={run.stages.response.selected}
+            inspect={inspect}
+          />
+        )}
+      {run?.stages.transport && (!active(status) || comparison?.kind === 'replan') && (
+        <RouteComparison
           title="Hospital transport searches"
           comparison={run.stages.transport}
-          viewRoute={viewRoute}
-          route={route}
+          selected={run.stages.transport.selected}
           inspect={inspect}
         />
       )}
-      {route && <button onClick={() => viewRoute(undefined)}>Clear candidate overlay</button>}
+      {run?.replans?.length && !active(status) ? (
+        <details className="payload">
+          <summary>Replanning history</summary>
+          {run.replans.map((entry, index) => (
+            <section key={index}>
+              <p>
+                {entry.edge} · {entry.reason}
+              </p>
+              {entry.comparison && (
+                <RouteComparison
+                  title={`Replan ${index + 1}`}
+                  comparison={entry.comparison}
+                  selected={entry.comparison.selected}
+                  inspect={inspect}
+                />
+              )}
+            </section>
+          ))}
+        </details>
+      ) : null}
       {run && (
         <section className="dispatch-card">
           <h2>AI decision timeline</h2>

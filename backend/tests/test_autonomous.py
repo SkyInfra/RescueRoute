@@ -164,3 +164,70 @@ def test_optimized_sequence_automatically_dispatches_next_visit(tmp_path, monkey
         await service.shutdown()
 
     asyncio.run(complete_sequence())
+
+
+def test_route_comparison_progress_groups_and_budget_are_real():
+    scenario = demo_scenario()
+    start, goal = scenario.units[1].node, scenario.emergencies[0].node
+    graph = scenario.conditions.network("time")
+    snapshots = []
+    result = compare_routes(graph, start, goal, "time", progress=snapshots.append)
+    assert {item["status"] for item in snapshots[0]["routes"]} == {"waiting"}
+    assert {
+        row["algorithm"]
+        for update in snapshots
+        for row in update["routes"]
+        if row["status"] == "computing"
+    } == {"bfs", "dfs", "ids", "ucs", "astar"}
+    assert snapshots[-1]["routes"] == result["routes"]
+    assert all(update["id"] == result["id"] for update in snapshots)
+    assert len(result["groups"]) == 2
+    assert set(result["ties"]) == {"bfs", "ids", "ucs", "astar"}
+    for group in result["groups"]:
+        for algorithm in group["algorithms"]:
+            row = next(route for route in result["routes"] if route["algorithm"] == algorithm)
+            assert row["valid"] and row["edge_ids"] == group["edge_ids"]
+    limited = compare_routes(graph, start, goal, "time", budget=0)
+    assert limited["selected"] is None and not limited["groups"]
+    assert all(row["status"] == "execution_limit" and not row["valid"] for row in limited["routes"])
+
+
+def test_disconnected_start_has_no_eligible_route_and_keeps_stage_evidence():
+    scenario = demo_scenario()
+    data = dataset()
+    start, goal = scenario.units[1].node, scenario.emergencies[0].node
+    blocked = data.view("time", closed=[segment.road.corridor for segment in data.adjacency[start]])
+    response = compare_routes(blocked, start, goal, "time")
+    assert response["selected"] is None
+    assert all(not row["valid"] for row in response["routes"])
+    assert not response["groups"]
+    assert not valid_route(
+        blocked, compare_routes(data.view("time"), start, goal, "time")["selected"], start, goal
+    )
+
+    run = Dispatch(EmergencyReport(demonstration=True))
+    run.prepare(set(), {})
+    old_stage = run.snapshot()["stages"]["response"]
+    run.mission.tick(1)
+    run.mission.disrupt("1674164806:5136463888:0", "close")
+    snapshot = run.snapshot()
+    replacement = snapshot["replans"][0]
+    assert snapshot["stages"]["response"] == old_stage
+    assert replacement["comparison"]["id"] != old_stage["id"]
+    assert replacement["comparison"]["prefix_edge"] == snapshot["motion"]["route"]["edge_ids"][0]
+    assert replacement["replacement"]["edge_ids"] == snapshot["motion"]["route"]["edge_ids"]
+
+
+def test_simulated_traffic_reprices_an_active_route_without_moving_the_vehicle():
+    run = Dispatch(EmergencyReport(demonstration=True))
+    run.prepare(set(), {})
+    motion = run.mission
+    motion.tick(1)
+    position = motion.position
+    edge = motion.remaining()["edge_ids"][10]
+    motion.disrupt(edge, "heavy")
+    replacement = run.snapshot()["replans"][-1]
+    assert motion.status == "moving" and motion.position == position
+    assert replacement["comparison"]["selected"]["valid"]
+    assert replacement["replacement"]["travel_seconds"] > replacement["previous"]["travel_seconds"]
+    assert replacement["comparison"]["prefix_edge"] == motion.remaining()["edge_ids"][0]

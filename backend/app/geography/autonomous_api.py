@@ -45,8 +45,24 @@ class DispatchEntry:
         self.lock = asyncio.Lock()
         self.job = Job(12)
         self.task = None
+        self.work_revision = 0
+
+    def observe(self):
+        loop = asyncio.get_running_loop()
+        revision = self.work_revision
+
+        def publish(stage, comparison):
+            if revision != self.work_revision:
+                return
+            self.view = self.view | {"progress": {"stage": stage, "comparison": comparison}}
+
+        self.dispatch.on_progress = lambda stage, comparison: loop.call_soon_threadsafe(
+            publish, stage, comparison
+        )
 
     def update(self):
+        self.work_revision += 1
+        self.dispatch.on_progress = None
         self.view = self.dispatch.snapshot()
         return self.view
 
@@ -106,6 +122,7 @@ class DispatchService:
 
     async def prepare(self, entry, reserved):
         async with entry.lock:
+            entry.observe()
             try:
                 async with worker(entry.job):
                     await run_in_threadpool(
@@ -177,6 +194,7 @@ class DispatchService:
             mission = dispatch.mission
             if dispatch.status != "moving" or not mission:
                 return
+            entry.observe()
             try:
                 async with worker(Job(10)):
                     await run_in_threadpool(mission.tick, 1.2 * mission.speed)
@@ -317,10 +335,12 @@ def mount_autonomous(router, legacy_missions, pack_jobs, legacy_lock):
             dispatch = entry.dispatch
             if not dispatch.mission or dispatch.status in TERMINAL:
                 raise HTTPException(409, "There is no active route to disrupt.")
+            entry.observe()
             try:
                 async with worker(Job(6)):
                     await run_in_threadpool(dispatch.mission.disrupt, request.edge, request.action)
             except ValueError as exc:
+                entry.update()
                 raise HTTPException(422, str(exc)) from exc
             except TimeoutError:
                 dispatch.mission.status = "unreachable"

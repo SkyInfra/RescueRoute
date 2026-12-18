@@ -94,7 +94,8 @@ import type {
   RunData,
 } from './model';
 import { MissionOutcome, outcomeName } from './Outcomes';
-import { AutonomousPanel, candidateOverlay, useAutonomous } from './Autonomous';
+import { AutonomousPanel, activeComparison, activeStage, useAutonomous } from './Autonomous';
+import { routeColors, routeGroups } from './AutonomousRoutes';
 import './geo.css';
 
 const tabs = [
@@ -315,10 +316,14 @@ function App() {
   const autonomous = useAutonomous(region, workspace === 'autonomous');
   const autonomousMotion = workspace === 'autonomous' ? autonomous.run?.motion : undefined;
   const [autonomousLocation, setAutonomousLocation] = useState<Position>();
-  const [candidate, setCandidate] = useState<Parameters<typeof candidateOverlay>[0]>();
+  const [showCandidates, setShowCandidates] = useState(true);
+  const [hiddenCandidates, setHiddenCandidates] = useState<string[]>([]);
+  const dispatchComparison = workspace === 'autonomous' ? activeComparison(autonomous.run) : undefined;
+  const dispatchGroups = useMemo(() => routeGroups(dispatchComparison), [dispatchComparison]);
+  useEffect(() => setHiddenCandidates([]), [dispatchComparison?.id, autonomous.run?.id]);
   useEffect(() => {
     setAutonomousLocation(undefined);
-    setCandidate(undefined);
+    setShowCandidates(true);
   }, [region]);
   const [data, setData] = useState<MapData>();
   const [setup, setSetup] = useState<Scenario>();
@@ -1232,7 +1237,7 @@ function App() {
     autonomousMotion?.route?.edge_ids.forEach((edge) => edges.add(edge));
     autonomousMotion?.previous_edges.forEach((edge) => edges.add(edge));
     autonomousMotion?.closures.forEach((edge) => edges.add(edge));
-    candidate?.edge_ids?.forEach((edge) => edges.add(edge));
+    for (const group of dispatchGroups) group.edge_ids.forEach((edge) => edges.add(edge));
     mission?.remaining.edge_ids.forEach((edge) => edges.add(edge));
     mission?.previous_edges.forEach((edge) => edges.add(edge));
     mission?.fleet?.forEach((unit) => unit.remaining.edge_ids.forEach((edge) => edges.add(edge)));
@@ -1256,7 +1261,24 @@ function App() {
         )
         .catch(() => batch.forEach((edge) => geometryCache.current.delete(edge)));
     }
-  }, [region, data, routes, mission, hospitalRoute, optimization, autonomousMotion, candidate]);
+  }, [region, data, routes, mission, hospitalRoute, optimization, autonomousMotion, dispatchGroups]);
+  const selectedDispatchRoute =
+    autonomousMotion?.status === 'unreachable' ? null : autonomousMotion?.route;
+  const fitRoute = useMemo(() => {
+    if (!selectedDispatchRoute || !data) return;
+    const edges = selectedDispatchRoute.edge_ids;
+    if (edges.some((edge) => !data.roads[edge])) return;
+    const points = edges.flatMap((edge) => data.roads[edge].shape);
+    const key = selectedDispatchRoute.run_id ?? JSON.stringify(edges);
+    return { key, points };
+  }, [selectedDispatchRoute, data]);
+  const [dispatchCamera, setDispatchCamera] = useState<Camera>();
+  const fittedRoute = useRef('');
+  useEffect(() => {
+    if (!fitRoute?.points.length || fittedRoute.current === fitRoute.key) return;
+    fittedRoute.current = fitRoute.key;
+    setDispatchCamera({ points: fitRoute.points, token: Date.now() });
+  }, [fitRoute]);
   function changeGuide(next: number) {
     if (next < 0 || next >= guides.length) {
       setGuide(null);
@@ -1366,7 +1388,7 @@ function App() {
     panel: panel && !sourceKey,
     preferRoute: tool === 'close',
     visibleLayers,
-    camera,
+    camera: workspace === 'autonomous' && autonomousMotion ? (dispatchCamera ?? camera) : camera,
     mode,
     location: workspace === 'autonomous' ? autonomousLocation : geoPosition,
     onRoads: (roads: Record<string, Road>) =>
@@ -1397,13 +1419,21 @@ function App() {
                 .map((frame) => frame.edge_id!)
             : undefined)
         }
-        reveal={workspace === 'autonomous' || reveal}
+        reveal={reveal}
+        autonomous={workspace === 'autonomous'}
+        dispatchGroups={
+          workspace === 'autonomous' && showCandidates
+            ? dispatchGroups.filter((group) => !hiddenCandidates.includes(group.algorithms[0]))
+            : undefined
+        }
+        dispatchPrefix={dispatchComparison?.prefix_edge}
+        dispatchSelection={selectedDispatchRoute}
         mission={large ? currentMission : null}
         trackedPosition={workspace === 'autonomous' ? undefined : focusedUnit?.position}
         start={workspace === 'compare' || workspace === 'search' ? start : undefined}
         goal={workspace === 'compare' || workspace === 'search' ? goal : undefined}
         overlay={
-          (workspace === 'autonomous' ? candidateOverlay(candidate) : overlay) ??
+          (workspace === 'autonomous' ? undefined : overlay) ??
           (workspace === 'operations' && hospitalRoute && hospitalRoute.path_cost !== null
             ? [{ edges: hospitalRoute.edge_ids, color: '#24786d' }]
             : undefined)
@@ -1829,15 +1859,29 @@ function App() {
                   {selectedPlace.kind}
                 </p>
                 <div className="actions">
-                  <button onClick={() => usePlace('start')}>Use as origin</button>
-                  <button onClick={() => usePlace('goal')}>Use as destination</button>
-                  {selectedPlace.facility &&
-                    mappedHospitals.some((item) => item.id === selectedPlace.facility) && (
-                      <button onClick={() => pickFacility(selectedPlace.facility!)}>
-                        Choose as mission hospital
-                      </button>
-                    )}
-                  <button onClick={() => usePlace('incident')}>Place incident here</button>
+                  {workspace === 'autonomous' ? (
+                    <button
+                      onClick={() => {
+                        setAutonomousLocation(selectedPlace.position);
+                        setSelectedPlace(undefined);
+                        setTool('inspect');
+                      }}
+                    >
+                      Use as emergency location
+                    </button>
+                  ) : (
+                    <>
+                      <button onClick={() => usePlace('start')}>Use as origin</button>
+                      <button onClick={() => usePlace('goal')}>Use as destination</button>
+                      {selectedPlace.facility &&
+                        mappedHospitals.some((item) => item.id === selectedPlace.facility) && (
+                          <button onClick={() => pickFacility(selectedPlace.facility!)}>
+                            Choose as mission hospital
+                          </button>
+                        )}
+                      <button onClick={() => usePlace('incident')}>Place incident here</button>
+                    </>
+                  )}
                 </div>
               </div>
             )}
@@ -1960,9 +2004,7 @@ function App() {
                     ? ` · ${algorithmName[mission && workspace === 'operations' ? mission.algorithm : algorithm]}`
                     : ''}
                 </small>
-                <strong>
-                  {workspace === 'autonomous' ? label(autonomous.run?.status ?? 'ready') : outcome}
-                </strong>
+                <strong>{workspace === 'autonomous' ? activeStage(autonomous.run) : outcome}</strong>
               </div>
               {(executionResult ||
                 failure?.workspace === workspace ||
@@ -2008,8 +2050,8 @@ function App() {
                   pick={() => setTool('incident')}
                   resetLocation={() => setAutonomousLocation(undefined)}
                   inspect={(key, frame) => openCode(key, frame)}
-                  route={candidate}
-                  viewRoute={setCandidate}
+                  visible={showCandidates}
+                  toggleRoutes={() => setShowCandidates(!showCandidates)}
                 />
               ) : (
                 <p className="subtitle">{descriptions[workspace]}</p>
@@ -3113,22 +3155,44 @@ function App() {
             <i className="legend-hospital" /> Hospitals
           </button>
           <span>
-            <i className="legend-route" />
-            Route
+            <i className={workspace === 'autonomous' ? 'legend-dispatch' : 'legend-route'} />
+            {workspace === 'autonomous' ? 'AI selected route' : 'Route'}
           </span>
-          <button
-            aria-pressed={visibleLayers.explored}
-            onClick={() => setVisibleLayers({ ...visibleLayers, explored: !visibleLayers.explored })}
-          >
-            <i className="legend-explore" /> Visited roads
-          </button>
-          <button
-            title="Intersections waiting to be explored"
-            aria-pressed={visibleLayers.frontier}
-            onClick={() => setVisibleLayers({ ...visibleLayers, frontier: !visibleLayers.frontier })}
-          >
-            <i className="legend-frontier" /> Waiting to explore
-          </button>
+          {workspace === 'autonomous' ? (
+            showCandidates &&
+            dispatchGroups.map((group) => (
+              <button
+                key={group.algorithms.join('+')}
+                aria-pressed={!hiddenCandidates.includes(group.algorithms[0])}
+                onClick={() =>
+                  setHiddenCandidates((previous) =>
+                    previous.includes(group.algorithms[0])
+                      ? previous.filter((entry) => entry !== group.algorithms[0])
+                      : [...previous, group.algorithms[0]],
+                  )
+                }
+              >
+                <i style={{ background: routeColors[group.algorithms[0]] }} />
+                {group.algorithms.map((name) => algorithmName[name]).join(' / ')}
+              </button>
+            ))
+          ) : (
+            <>
+              <button
+                aria-pressed={visibleLayers.explored}
+                onClick={() => setVisibleLayers({ ...visibleLayers, explored: !visibleLayers.explored })}
+              >
+                <i className="legend-explore" /> Visited roads
+              </button>
+              <button
+                title="Intersections waiting to be explored"
+                aria-pressed={visibleLayers.frontier}
+                onClick={() => setVisibleLayers({ ...visibleLayers, frontier: !visibleLayers.frontier })}
+              >
+                <i className="legend-frontier" /> Waiting to explore
+              </button>
+            </>
+          )}
           <span>
             <i className="legend-closed" />
             Closure

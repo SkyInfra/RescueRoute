@@ -93,3 +93,16 @@ The matrix above preserves V6 scope and its evidence. V7 adds a separate autonom
 | Operator-selected resource override | Supervise and hand over to manual Operations | Pause, resume and stop exist. Manual replacement of an individual decision during a live autonomous mission is unavailable. | Partially verified |
 
 Seven V7 rows have a verified result at the evidence scope shown, four have partial verification and one is blocked by an external dependency.
+
+## V8 autonomous route comparison
+
+| Workflow | Input and expected outcome | Evidence and status |
+| --- | --- | --- |
+| Automatic intake | Pick a mapped point and report once. An eligible ambulance starts without a second action. | Offline Chrome exported the selected coordinates and authoritative movement. Verified. |
+| Progress and bounded searches | Publish waiting, computing, completed and excluded searches against the same graph snapshot. | Python records all progress transitions with real searches. The frontend displays time limits, cancellations and no-route outcomes in its component test. Verified at these scopes. |
+| Route grouping and selection | Compare five candidates with one objective and draw one path per identical directed edge sequence. | Python verifies grouping and objective ties, plus a shortest-edge case won by BFS. Chrome shows the selected path and alternative groups, with edge IDs matching the report. Verified. |
+| Map and navigation | Draw the outlined green selection, fit the route and update the vehicle position from Python. | Chrome screenshots and recorded movement. Verified in the Park Road pack. |
+| Replanning | Recalculate when an affected closure changes the route. Preserve original stage results and publish a replacement comparison. | Chrome confirmed that the comparison ID and drawn route changed and navigation continued. Python checked the safe hold and reopening behavior when the current segment closes. Verified. |
+| Hospital pickup and final output | Revalidate the hospital, plan the second leg and report actual travel figures. | Chrome checked pickup, both separate comparisons, completion, and JSON export. Verified. |
+| Academic labs | Preserve the standalone search, optimization, allocation and reasoning workspaces. | Existing Python and Chrome suites, with any reruns recorded in the completion audit. |
+| Platform and regional scope | Use local cached data and retain the previous city features. | Chrome blocked external traffic. The complete V8 autonomous capture covers Park Road. See the V7 history for the ten-city backend sweep. |

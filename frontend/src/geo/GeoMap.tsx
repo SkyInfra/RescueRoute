@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import type { GeoJSONSource, StyleSpecification } from 'maplibre-gl';
+import { routeColors, type RouteGroup } from './AutonomousRoutes';
 import along from '@turf/along';
 import length from '@turf/length';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -33,6 +34,10 @@ type Props = {
   follow?: boolean;
   onPick?: (pick: MapPick) => void;
   overlay?: { edges: string[]; color: string }[];
+  autonomous?: boolean;
+  dispatchGroups?: RouteGroup[];
+  dispatchPrefix?: string;
+  dispatchSelection?: Route | null;
   highlight?: string[];
   fitToken: number;
   panel: boolean;
@@ -304,6 +309,47 @@ function addLayers(map: maplibregl.Map, data: MapData) {
       },
     });
   }
+  for (const [algorithm, color] of Object.entries(routeColors)) {
+    map.addLayer(
+      {
+        id: 'dispatch-' + algorithm,
+        type: 'line',
+        source: 'operation-lines',
+        filter: ['==', ['get', 'kind'], 'dispatch-' + algorithm],
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': color,
+          'line-width': 4,
+          'line-opacity': 0.58,
+          'line-dasharray':
+            algorithm === 'dfs'
+              ? [1.4, 1]
+              : algorithm === 'ucs'
+                ? [3, 1]
+                : algorithm === 'ids'
+                  ? [0.8, 1.3]
+                  : [4.5, 0.8],
+        },
+      },
+      'ops-closed',
+    );
+  }
+  for (const [id, color, width] of [
+    ['dispatch-outline', '#f9fff6', 11],
+    ['dispatch-selected', '#167047', 7],
+  ] as const) {
+    map.addLayer(
+      {
+        id,
+        type: 'line',
+        source: 'operation-lines',
+        filter: ['==', ['get', 'kind'], 'dispatch-selected'],
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': color, 'line-width': width },
+      },
+      'ops-closed',
+    );
+  }
   icon(map, 'incident', '!', '#fff', '#be3e41', true);
   icon(map, 'station', '+', '#fff', '#176377', true);
   icon(map, 'hospital', '+', '#176377', '#f6fff8', true);
@@ -343,7 +389,7 @@ function updateLayers(map: maplibregl.Map, props: Props) {
   const emit = (keys: string[], kind: string, color?: string) => {
     for (const key of keys) {
       const road = data.roads[key];
-      const token = kind + ':' + (road?.corridor ?? key);
+      const token = kind + ':' + (kind.startsWith('dispatch-') ? key : (road?.corridor ?? key));
       if (!road || used.has(token)) continue;
       used.add(token);
       lines.push({
@@ -375,8 +421,33 @@ function updateLayers(map: maplibregl.Map, props: Props) {
   props.mission?.fleet?.forEach((unit) => emit(unit.remaining.edge_ids, 'overlay', '#278b8a'));
   if (props.frame?.event === 'reject' && props.frame.edge_id) emit([props.frame.edge_id], 'closed');
   props.overlay?.forEach((layer) => emit(layer.edges, 'overlay', layer.color));
-  if (props.reveal) emit(props.route?.edge_ids ?? [], 'route');
-  if (props.mission && props.mission.status !== 'ready') emit(props.mission.remaining.edge_ids, 'route');
+  if (props.autonomous) {
+    for (const group of props.dispatchGroups ?? []) {
+      const prefix = props.dispatchPrefix ? [props.dispatchPrefix] : [];
+      emit([...prefix, ...group.edge_ids], 'dispatch-' + group.algorithms[0]);
+    }
+    emit(props.dispatchSelection?.edge_ids ?? [], 'dispatch-selected');
+    const selected = lines.filter((feature) => feature.properties?.kind === 'dispatch-selected');
+    map.getContainer().dataset.selectedRouteEdges = selected
+      .map((feature) => feature.properties?.edge)
+      .join(',');
+    map.getContainer().dataset.candidateRouteGroups = String(
+      new Set(
+        lines
+          .filter(
+            (feature) =>
+              feature.properties?.kind.startsWith('dispatch-') &&
+              feature.properties.kind !== 'dispatch-selected',
+          )
+          .map((feature) => feature.properties?.kind),
+      ).size,
+    );
+    map.getContainer().dataset.simulatedPosition = props.mission?.position.join(',') ?? '';
+  } else {
+    if (props.reveal) emit(props.route?.edge_ids ?? [], 'route');
+    if (props.mission && props.mission.status !== 'ready')
+      emit(props.mission.remaining.edge_ids, 'route');
+  }
   emit(
     [
       ...Object.keys(props.scenario.conditions.hazards),

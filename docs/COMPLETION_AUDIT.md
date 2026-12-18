@@ -1,42 +1,41 @@
-# RescueRoute V7 completion audit
+# RescueRoute V8 completion audit
 
-The V6 baseline is `b2e95a2`, preserved by the local tag `rescueroute-v6-checkpoint`. V7 opens in Autonomous Emergency Response. The manual Operations workspace, geographical labs, ten-city pack catalogue and archived grid lab remain available. [V6 audit](V6_COMPLETION_AUDIT.md)
+V8 starts from V7 commit `4fee8ac`, preserved at `rescueroute-v7-checkpoint`. It reuses the original Python search algorithms, CSP allocation, SWI-Prolog hospital selection, Python road interpolation and the MapLibre map. [V7 audit](V7_COMPLETION_AUDIT.md)
 
-## Verified flagship
+## Implementation and observed behavior
 
-At a 1280 × 800 Chrome viewport, the Islamabad preset produced an actual report, dispatched a simulated ambulance, showed all five measured response searches and opened a Python source line associated with a recorded expansion. A simulated closure changed the remaining route and the vehicle continued automatically. SWI-Prolog transport eligibility was revalidated at pickup. The vehicle reached the mapped hospital and Chrome exported the terminal report. The browser intercepted non-local traffic during the run. [Screenshots, recording and exported report](../artifacts/v7/README.md)
+- The operator entered a mapped Park Road emergency location and reported it once in Chrome. The application selected resources, calculated routes and dispatched without a second button.
+- The worker publishes the real status of each search. Results carry a comparison ID, shared start and goal, dataset version and road-condition evidence. The table shows the measured distance, travel estimate, objective, edge count, expanded nodes and computation time.
+- The map groups identical directed edge sequences. The active selection is green with a high-contrast outline. Alternatives retain their algorithm color and line style. The selected route fits automatically, and the map marker follows the authoritative Python coordinates.
+- The active comparison changes after a closure and at hospital pickup. The report preserves the original response and transport comparisons along with replans. A closure on an occupied segment keeps the same position until reopening.
+- Chrome checked automatic continuation, pickup, transport, final travel figures and report export with external requests blocked. The original course workspaces stay available. [Screenshots, recording and exported report](../artifacts/v8/README.md)
 
-## Verification boundaries
+## Verification scope
 
-- The autonomous educational rules choose estimated time or hazard-adjusted time. Distance and edge-count experiments are available through the laboratory or direct comparison checks. The five response searches use a bounded sequential comparison before dispatch. Each search has its own deadline. The UI shows pending analysis before comparison results arrive.
-- Hospital discovery settles up to twelve named road access points in increasing estimated travel time. The teaching roster and hospital capability, capacity and availability values are simulated. The same simulated capability and capacity profile applies to each mapped hospital per incident. The simulation has no shared bed occupancy model. Directed reachability and estimated travel costs vary with the actual road graph.
-- Dispatch supports simultaneous regional missions with separate compatible vehicles. The automatic sequence is restricted to equal moderate-priority, compatible on-site reports. It does not schedule transport across multiple stops.
-- Pause, resume and emergency stop supervise an active simulation. Selecting a specific vehicle, hospital or algorithm remains part of the separate manual workspace.
-- A disruption applies to the selected mission. A closed segment already occupied by the vehicle holds it in place. A unit stopped between intersections is reserved for the remainder of the process. Live simulations and their closures are process-scoped, and terminal reports persist in SQLite.
-- The browser verified the Islamabad workflow. Compatibility across the installed packs and prior map providers has separate evidence and remaining gaps in the functional audit. [Feature evidence](FUNCTIONAL_AUDIT.md)
+Searches run in a bounded sequence in a background worker. The simulator selects after that sequence completes, with a 650 ms budget per search and an overall mission planning deadline. Fast transitions can occur between browser polling intervals. Selection minimizes the configured objective. Equal objective costs use estimated time, distance, edge count and stable algorithm name in that order. A comparison that returns no valid candidate produces a failed intake or holds the vehicle during a live mission.
 
-## Demonstration measurements
+Replanning from inside an open segment preserves movement along that segment. The replacement candidates share the next intersection as their search origin. The selected-route readout measures the remaining prefix and the chosen replacement together. Travel time is modeled from the installed geographic data and simulated conditions.
 
-The response comparison found a 2,075.85 m route with a 194.40 s estimated travel time. The transport comparison found a 2,114.84 m route with a 183.52 s estimate. Both stages used actual directed road sequences. DFS returned a longer estimated journey on both stages. The vehicle finished the mission at Islamabad Medical Complex with 4,308.10 m travelled over 408.92 simulated seconds. The original per-leg estimates sum to 377.92 s. The closure changed the remaining response estimate from 180.01 s to 211.00 s and added a detour. [Mission report exported by Chrome](../artifacts/v7/islamabad-mission.json)
+The full recorded autonomous mission uses the Park Road pack. The regional geography regressions still exercise the offline nationwide map, the connected metro route and representative city switches. Capacity, traffic changes, dispatch and patient pickup are educational simulation values.
 
+## Recorded Park Road measurements
 
-## Regional backend audit
+| Result | Distance | Estimated travel |
+| --- | ---: | ---: |
+| Original response comparison, A* selected | 2,075.85 m | 194.40 s |
+| Transport comparison, A* selected | 2,114.84 m | 183.52 s |
+| Remaining response before and after the closure | See exported road sequences | 176.41 s → 207.40 s |
 
-With each dataset loaded as it is when the map opens, the autonomous backend successfully planned an incident, selected an eligible mapped hospital, ran all five searches and moved the vehicle in each of the ten installed cities. This was a local backend sample and did not complete ten browser missions. Before the bounded hospital shortlist was added, cold-start trials in Karachi and Faisalabad exceeded the analysis deadline. The rerun passed both. [Regional measurements](../artifacts/v7/region-dispatch.json)
-
-
-For the Park Road three-stop on-site example, the initial order cost 450.738026 s under the road-time model. The selected GA sequence cost 378.364857 s. The sequential-dispatch test verifies that the next visit starts automatically from the previous confirmed position with the same compatible vehicle. [Optimization results](../artifacts/v7/onsite-optimization.json)
-
+The completed mission travelled 2,193.26 m on the response leg and 2,114.84 m on the transport leg. Total simulated movement was 4,308.10 m in 408.92 simulated seconds. [Chrome export](../artifacts/v8/islamabad-mission.json)
 
 ## Automated checks
 
 | Check | Observed result |
 | --- | --- |
-| Python regression | 108 passed. The installed Starlette test client issued one deprecation warning. |
-| Chrome regression | The complete run passed 34 of 35 cases. An archived canvas screenshot detached from the DOM during replay. The test now retries that capture, and the archived replay passed in isolation. All 35 distinct cases passed across the two runs. |
-| Ruff, ESLint and Prettier | Lint and formatting passed. |
-| Frontend and build | One Vitest case passed. TypeScript and the Vite production build passed, with dependency directive and bundle-size warnings. |
-| Dependency advisories | npm reported zero known advisories. `pip-audit` reported zero across 64 Python packages. |
-| Local restart | The launcher shut down and restarted cleanly. The API health check reported SWI-Prolog available. |
+| Python | 111 passed, including progressive comparison, objective ties, unreachable routes, execution budgets, a closure on the occupied edge, traffic repricing and mission completion. One pre-existing Starlette TestClient deprecation warning. |
+| Chrome | 34 passed in the complete run. The archived editor saved with an unexpected name in that run and passed in isolation. All 35 distinct cases passed across the two runs. The recorded V8 flagship also passed separately. |
+| Frontend and production | Two Vitest tests passed. Ruff, ESLint and Prettier checks passed. TypeScript and the Vite production build passed with existing dependency directive and bundle-size warnings. |
+| Dependency advisories | npm and pip-audit reported zero known advisories. The Python scan covered 64 packages. |
+| Local startup | Stopped and restarted the normal localhost services. The API health check reported SWI-Prolog available. |
 
-[Recorded check excerpts](../artifacts/v7/verification.txt)
+[Recorded verification excerpts](../artifacts/v8/verification.txt)

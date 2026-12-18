@@ -1556,3 +1556,44 @@ thead {
     display: none;
   }
 }
+
+.selected-route-result {
+  display: grid;
+  gap: 4px;
+  padding: 9px 10px;
+  border: 1px solid #a9c9b6;
+  border-left: 4px solid #167047;
+  border-radius: 7px;
+  background: #edf7ef;
+  color: #153d2a;
+}
+.selected-route-result h3 {
+  margin: 0;
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+}
+.route-comparison table {
+  font-size: 0.72rem;
+}
+.route-comparison .result-table th,
+.route-comparison .result-table td {
+  padding: 4px 3px;
+  vertical-align: top;
+  white-space: nowrap;
+}
+.route-comparison .result-table th small {
+  display: block;
+  white-space: normal;
+  max-width: 7rem;
+  font-weight: 500;
+}
+.legend-dispatch {
+  background: #167047;
+}
+
+.route-comparison .result-table th:first-child {
+  min-width: 65px;
+}
+.route-comparison .result-table th small.route-valid {
+  display: inline;
+}

@@ -1,4 +1,4 @@
-# RescueRoute AI V7
+# RescueRoute AI V8
 
 **Intelligent Emergency Response and Geospatial Decision Support**
 
@@ -20,6 +20,8 @@ Install Python 3.12, Node.js with npm, and SWI-Prolog. On macOS use `brew instal
 Open [RescueRoute AI](http://127.0.0.1:5173), [backend health](http://127.0.0.1:8000/api/health), or [the API documentation](http://127.0.0.1:8000/docs). After setup, the bundled maps and academic workflows use local files and loopback. Use `./scripts/rescueroute status` to check the services or `./scripts/rescueroute stop` to stop them.
 
 The default workspace is **Autonomous Emergency Response**. Report a simulated incident or launch the Islamabad demonstration. Python applies educational incident rules, allocates a compatible simulated unit, compares five searches, selects a route and starts movement. Transport destinations use actual mapped hospitals and simulated capability and capacity. Introduce a simulated closure from the mission panel to observe automatic replanning.
+
+The active comparison shows all five search statuses and their actual distance, ETA, objective cost, edge count, expansions and compute time. The map draws every distinct candidate automatically and groups identical road sequences. A thick, outlined green line shows the route the simulator is following. The comparison updates after a disruption and at hospital pickup. [V8 demonstration](artifacts/v8/README.md)
 
 Use **Operations** for supervised dispatch or choose a laboratory workspace to run individual algorithms and inspect their recorded Python and Prolog execution. Autonomous and manual dispatch share a simulator resource boundary within a routing region.
 
@@ -44,5 +46,6 @@ The Search Lab and Compare workspaces replay recorded Python events on real road
 - [AI lab traceability](docs/AI_LAB_TRACEABILITY.md)
 - [Algorithm guide](docs/ALGORITHM_GUIDE.md)
 - [Viva preparation](docs/VIVA_PREPARATION.md)
+- [V8 specification](docs/V8_SPECIFICATION.md)
 - [V7 specification](docs/V7_SPECIFICATION.md)
 - [V5 scope](docs/V5_SPECIFICATION.md) and [execution requirements](docs/V5_EXECUTION_REQUIREMENTS.md)

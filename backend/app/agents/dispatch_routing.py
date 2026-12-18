@@ -2,8 +2,9 @@
 
 from math import isfinite
 from time import perf_counter
+from uuid import uuid4
 
-from ..algorithms.common import ACTIVE_JOB, Job, checkpoint
+from ..algorithms.common import ACTIVE_JOB, Job, JobCancelled, checkpoint
 from ..algorithms.search import SEARCH, search
 
 
@@ -32,13 +33,17 @@ def valid_route(graph, route, start, goal):
     return True
 
 
+def objective_value(route, objective):
+    return route["path_length"] if objective == "edges" else route["path_cost"]
+
+
 def choose_route(routes, objective):
-    """Pin the objective, then break ties by time, distance, edges and stable names."""
+    """Tie-break equal objective values by time, distance, edges and algorithm name."""
     valid = [route for route in routes if route["status"] == "found"]
     return min(
         valid,
         key=lambda route: (
-            route["path_length"] if objective == "edges" else route["path_cost"],
+            objective_value(route, objective),
             route["travel_seconds"],
             route["distance_m"],
             route["path_length"],
@@ -48,10 +53,44 @@ def choose_route(routes, objective):
     )
 
 
-def compare_routes(graph, start, goal, objective, budget=0.65):
+def summarize(routes, objective):
+    selected = choose_route(routes, objective)
+    groups = {}
+    for route in routes:
+        if route["status"] == "found":
+            groups.setdefault(tuple(route["edge_ids"]), []).append(route["algorithm"])
+    ties = [
+        route["algorithm"]
+        for route in routes
+        if selected
+        and route["status"] == "found"
+        and objective_value(route, objective) == objective_value(selected, objective)
+    ]
+    return {
+        "selected": selected,
+        "groups": [
+            {"edge_ids": list(edges), "algorithms": algorithms} for edges, algorithms in groups.items()
+        ],
+        "ties": ties,
+    }
+
+
+def compare_routes(graph, start, goal, objective, budget=0.65, progress=None):
+    identity = {"id": uuid4().hex, "start": start, "goal": goal, "objective": objective}
     results = []
+
+    def publish(current, status):
+        upcoming = [name for name in SEARCH if name not in {row["algorithm"] for row in results}]
+        rows = results + [
+            {"algorithm": name, "status": status if name == current else "waiting"} for name in upcoming
+        ]
+        if progress:
+            progress(identity | {"routes": rows, **summarize(rows, objective)})
+
+    publish(None, "waiting")
     for algorithm in SEARCH:
         checkpoint()
+        publish(algorithm, "computing")
         started = perf_counter()
         parent = ACTIVE_JOB.get()
         job = Job(budget)
@@ -61,12 +100,19 @@ def compare_routes(graph, start, goal, objective, budget=0.65):
         token = ACTIVE_JOB.set(job)
         try:
             route = search(graph, start, goal, algorithm, max_depth=16, trace_limit=12)
-        except TimeoutError:
+        except (TimeoutError, ValueError, RuntimeError, JobCancelled) as error:
+            status = (
+                "execution_limit"
+                if isinstance(error, TimeoutError)
+                else "cancelled"
+                if isinstance(error, JobCancelled)
+                else "failed"
+            )
             route = {
                 "algorithm": algorithm,
-                "status": "execution_limit",
+                "status": status,
                 "compute_ms": (perf_counter() - started) * 1000,
-                "termination": "Per-search computation limit reached.",
+                "termination": str(error),
                 "edge_ids": [],
                 "path": [],
                 "path_cost": None,
@@ -97,17 +143,25 @@ def compare_routes(graph, start, goal, objective, budget=0.65):
                 }
                 for frame in route["trace"]
             ]
+        route["valid"] = route["status"] == "found"
         results.append(route)
-    selected = choose_route(results, objective)
-    return {
-        "start": start,
-        "goal": goal,
-        "objective": objective,
+        publish(None, "waiting")
+        if route["status"] == "cancelled":
+            raise JobCancelled("The route comparison was cancelled.")
+    decision = summarize(results, objective)
+    selected = decision["selected"]
+    weights = {
+        "time": "estimated travel time",
+        "distance": "distance",
+        "hazard": "hazard-adjusted cost",
+        "edges": "road-edge count",
+    }
+    return identity | {
         "routes": results,
-        "selected": selected,
+        **decision,
         "reason": (
-            f"{selected['algorithm'].upper()} had the best {objective} objective. "
-            "Ties use travel time, distance, road count, then stable algorithm name."
+            f"{selected['algorithm'].upper()} minimized {weights[objective]} among valid routes. "
+            "Equal objectives are compared by travel time, distance, road count and algorithm name."
             if selected
             else "No completed search returned a valid open directed route."
         ),
