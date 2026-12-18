@@ -54,3 +54,18 @@ The implementation builds on local commit `e2af653`. Each allocated responder au
 | Bounded recording | Chrome can observe live waiting and computing states when a poll catches them. Map animation replays recorded events. Each trace retains up to 96 initial events. IDS also retains up to 34 later depth iterations and their first available cutoffs. Full search metrics and selected route geometry remain available when the trace is truncated. |
 
 [Chrome evidence and regression logs](../artifacts/live-exploration/README.md) · [Completion audit](COMPLETION_AUDIT.md)
+
+## University submission refinement
+
+The map-first command workspace now uses the Deep Navy and Rescue Orange presentation theme. The command bar reports regional active incidents and simulated responder availability from the same reservation state used by dispatch. The incident briefing reads the backend’s observed facts, inferred capabilities and assigned resources. Map responder symbols identify resource type, show heading, and can select a responder’s comparison. The Reports workspace opens saved autonomous outcomes and downloads their original JSON.
+
+| Module group | Final verification scope |
+| --- | --- |
+| Intake, analysis and allocation | Typed incident report, valid and missing capability outputs, separate medical, fire and rescue roles, and concurrent regional reservations. |
+| Search, comparison and best route | Five genuine searches, snapshot-specific metrics, directed route geometry, bounded replay, source lines and deterministic tie handling. |
+| Navigation, replanning and transport | Automatic scene and hospital navigation, independent replacement routes, road status and historical measurements. |
+| Optimization, laboratory and reporting | Both visit-order optimizers, CSP, recursive Prolog, forward/backward reasoning, local archive and report export. |
+
+The application remains a classroom simulation with limited installed map coverage, regional reservations, bounded replay, modelled ETAs and no system-wide priority queue or automatic retry.
+
+[Final screenshot and measurement evidence](../artifacts/final-report/evidence-manifest.md) · [A4 submission PDF](../deliverables/SP25-BSE-024_SP25-BSE-025_RescueRoute_AI_Final_Project_Report.pdf)

@@ -73,3 +73,9 @@ With domain Accident={Rescue}, Medical={Ambulance, Rescue}, battery/time budget 
 - **How does the simulator handle a missing engine?** The CSP reserves the largest feasible set of distinct vehicles. It reports the uncovered firefighting capability. A feasible ambulance can complete its own task while the incident remains a partial response.
 - **What is protected during concurrent dispatch?** Active vehicles and the optimized sequence's assigned unit remain reserved. Independent reports can use other available vehicles. Global preemption and a priority retry queue remain outside the implementation.
 - **What does a nonmedical arrival mean?** The simulated vehicle follows a mapped road route. Its fire or rescue operation is a symbolic event, while only the ambulance can enter the hospital-transport lifecycle.
+
+## Submission discussion
+
+Explain how the command bar counts regionally free simulated units before a report runs, then explain why the CSP may still rule out a free unit for a specific incident. In the combined case, contrast a response capability inferred from observations with a resource allocated from a constraint domain. Show the route decision, then move the playback clock without changing the vehicle clock. For replanning, compare the previous and replacement estimates at the moment the closure was reported.
+
+[Final report and evidence](../artifacts/final-report/evidence-manifest.md)

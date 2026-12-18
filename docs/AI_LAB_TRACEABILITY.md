@@ -119,3 +119,9 @@ The rows below were matched against the final Chrome runs and the Python regress
 | Comparing searches | All five rows for one responder share endpoints, constraints and road conditions. Compare route costs and estimated vehicle travel time separately from computation time. The selected route identifies its objective, ties and road sequence. |
 
 The autonomous view uses the existing Python search files. Opening the source links the selected event to its recorded line. [Chrome proof and exported traces](../artifacts/live-exploration/README.md)
+
+## CSC262 final submission
+
+The academic submission identifies the course as **Artificial Intelligence (CSC262)** for Fall 2026. The inherited lab numbering above is retained as topic traceability. The final submission’s Chapter 12 covers the thirteen instructional topics and cross-references the final screenshots and exported execution measures.
+
+[Submission evidence](../artifacts/final-report/evidence-manifest.md)

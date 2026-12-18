@@ -108,3 +108,25 @@ The medical mission traveled 4,190.69 m across response and hospital transport. 
 Map exploration uses bounded playback of recorded events. Live waiting and computing labels depend on polling and may pass between refreshes. The recorded steps and real computation times use separate clocks. Side-by-side inspection shows a pair of algorithms at the same recorded playback position.
 
 [Recordings, screenshots, metrics and verification logs](../artifacts/live-exploration/README.md)
+
+## Final university GUI and report
+
+The submission starts from baseline `d5ed6b0` and preserves its teaching workspaces and emergency behaviours. The final application revision is `d3cc1e9`. The command bar, responder typography and form controls now use the RescueRoute theme. The incident briefing reads the backend’s actual facts, required capabilities, allocations and decision reasons. The map distinguishes ambulance, fire brigade and specialized rescue and indicates heading from simulated motion. Selecting the map symbol or its keyboard-accessible responder tab opens the corresponding information. The Reports workspace displays saved autonomous outcomes and keeps their JSON downloads.
+
+The GUI inspection covered all nine geographical workspaces and all ten archived screens at 1280 × 800, 1440 × 900 and 1920 × 1080. The shorter condition label fixes clipping in the original two-column intake layout. A regional status integration check observed the Park Road command counts change from 0 active and 5 available to 1 active and 4 available after automatic reservation. The endpoint rejected an unsupported region. An isolated offline Chrome run exercised all seven classroom shortcuts against actual services.
+
+The browser evidence includes automatic five-search planning, individual and synchronized inspection, independent vehicle movement, replan histories, simulated hospital arrival, both optimizers, CSP, actual SWI-Prolog, forward and backward inference, partial response and report download. The application preserves operational limits described in the acceptance report.
+
+[Final screenshot manifest](../artifacts/final-report/evidence-manifest.md) · [Viewport inspection](../artifacts/final-report/layout/README.md) · [Verification transcripts](../artifacts/final-report/verification.txt)
+
+The submission’s combined accident closed road edge `1671450931:1671450922:0` while the ambulance was en route. Its remaining time estimate changed from 99.24 s to 214.06 s. The engine’s route did not change. The ambulance and engine both reached their incident-specific simulated outcomes.
+
+| Final submission check | Result |
+| --- | --- |
+| Complete Chrome regression | 41 passed in one isolated run. The additional focused verification passed all six cases. |
+| Python and frontend | 123 Python tests and two Vitest tests passed. Starlette reported one existing deprecation warning. |
+| Classroom mode | Seven genuine shortcuts passed in a separate isolated session with external requests blocked. |
+| Quality and security | Ruff, ESLint, Prettier, TypeScript and Vite production build passed. npm and pip-audit reported zero known advisories across their respective dependency sets. The 64-package Python scan was recorded. |
+| PDF and app | The report includes 44 A4 pages, 36 numbered figures, 14 tables, embedded fonts, both authors in metadata and clickable navigation. The loopback app restarted successfully with SWI-Prolog. |
+
+Earlier Chrome runs caught a cold-map timeout and scenario synchronization issues. The final checks wait for the selected method, keep the response phase stable during source inspection, and stage a future-edge closure while the simulation is paused. The separate combined demonstration exercises automatic replanning while moving. The transcripts retain the earlier failures and the final passing run.

@@ -69,3 +69,9 @@ In **Autonomous**, report an emergency to see the five Python searches for each 
 The outlined green route marks the AI's validated selection. The comparison table and charts separate geographical distance, estimated travel time, objective cost, search effort and computation time. Use the vehicle buttons to inspect a different responder while the simulation continues.
 
 [Offline Chrome recordings and exported measurements](artifacts/live-exploration/README.md) · [Instructor walkthrough](docs/DEMONSTRATION_GUIDE.md#live-geographical-exploration)
+
+## University submission
+
+The final report is prepared for Artificial Intelligence (CSC262), Fall 2026, at COMSATS University Islamabad. It accompanies the final GUI and verified offline evidence.
+
+[Final project report](deliverables/SP25-BSE-024_SP25-BSE-025_RescueRoute_AI_Final_Project_Report.pdf) · [Editable report source and build instructions](deliverables/report-source/README.md) · [Screenshot and test evidence](artifacts/final-report/evidence-manifest.md)

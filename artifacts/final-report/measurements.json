@@ -1,0 +1,605 @@
+{
+  "revision": "d3cc1e9",
+  "cases": {
+    "ambulance": {
+      "status": "complete",
+      "responders": [
+        {
+          "id": "medic_01",
+          "type": "ambulance",
+          "status": "complete",
+          "distance_traveled_m": 3836.46,
+          "hospital": {
+            "id": "w263922691",
+            "name": "Islamabad Medical Complex",
+            "node": "1671453445",
+            "capacity": 4,
+            "capabilities": [
+              "general",
+              "trauma"
+            ],
+            "eta_s": 183.52433385068224,
+            "reasons": []
+          },
+          "comparisons": [
+            {
+              "id": "854f8854242848999566fcf68bc8369a",
+              "phase": "response",
+              "start": "1671453445",
+              "goal": "6644698087",
+              "winner": "astar",
+              "routes": [
+                {
+                  "algorithm": "bfs",
+                  "status": "found",
+                  "distance_m": 1760.8,
+                  "travel_seconds": 163.83,
+                  "path_cost": 163.833048,
+                  "cost_unit": "s",
+                  "path_length": 14,
+                  "expanded": 255,
+                  "unique": 255,
+                  "max_frontier": 34,
+                  "compute_ms": 1.8732500029727817,
+                  "termination": "Reached the destination on an open directed path."
+                },
+                {
+                  "algorithm": "dfs",
+                  "status": "found",
+                  "distance_m": 6993.92,
+                  "travel_seconds": 962.38,
+                  "path_cost": 962.378849,
+                  "cost_unit": "s",
+                  "path_length": 75,
+                  "expanded": 988,
+                  "unique": 988,
+                  "max_frontier": 149,
+                  "compute_ms": 7.956000044941902,
+                  "termination": "Reached the destination on an open directed path."
+                },
+                {
+                  "algorithm": "ids",
+                  "status": "found",
+                  "distance_m": 1760.8,
+                  "travel_seconds": 163.83,
+                  "path_cost": 163.833048,
+                  "cost_unit": "s",
+                  "path_length": 14,
+                  "expanded": 2877,
+                  "unique": 255,
+                  "max_frontier": 15,
+                  "compute_ms": 17.504458082839847,
+                  "termination": "Reached the destination on an open directed path."
+                },
+                {
+                  "algorithm": "ucs",
+                  "status": "found",
+                  "distance_m": 1721.61,
+                  "travel_seconds": 117.23,
+                  "path_cost": 117.234219,
+                  "cost_unit": "s",
+                  "path_length": 19,
+                  "expanded": 300,
+                  "unique": 300,
+                  "max_frontier": 53,
+                  "compute_ms": 1.4440000522881746,
+                  "termination": "Reached the destination on an open directed path."
+                },
+                {
+                  "algorithm": "astar",
+                  "status": "found",
+                  "distance_m": 1721.61,
+                  "travel_seconds": 117.23,
+                  "path_cost": 117.234219,
+                  "cost_unit": "s",
+                  "path_length": 19,
+                  "expanded": 208,
+                  "unique": 208,
+                  "max_frontier": 63,
+                  "compute_ms": 2.012540935538709,
+                  "termination": "Reached the destination on an open directed path."
+                }
+              ]
+            },
+            {
+              "id": "aed1a071772b47799d97ebe19949c5a6",
+              "phase": "transport",
+              "start": "6644698087",
+              "goal": "1671453445",
+              "winner": "astar",
+              "routes": [
+                {
+                  "algorithm": "bfs",
+                  "status": "found",
+                  "distance_m": 2114.84,
+                  "travel_seconds": 183.52,
+                  "path_cost": 183.524334,
+                  "cost_unit": "s",
+                  "path_length": 12,
+                  "expanded": 106,
+                  "unique": 106,
+                  "max_frontier": 27,
+                  "compute_ms": 0.9687910787761211,
+                  "termination": "Reached the destination on an open directed path."
+                },
+                {
+                  "algorithm": "dfs",
+                  "status": "found",
+                  "distance_m": 7761.62,
+                  "travel_seconds": 925.54,
+                  "path_cost": 925.540004,
+                  "cost_unit": "s",
+                  "path_length": 88,
+                  "expanded": 178,
+                  "unique": 178,
+                  "max_frontier": 89,
+                  "compute_ms": 1.237542019225657,
+                  "termination": "Reached the destination on an open directed path."
+                },
+                {
+                  "algorithm": "ids",
+                  "status": "found",
+                  "distance_m": 2114.84,
+                  "travel_seconds": 183.52,
+                  "path_cost": 183.524334,
+                  "cost_unit": "s",
+                  "path_length": 12,
+                  "expanded": 726,
+                  "unique": 106,
+                  "max_frontier": 13,
+                  "compute_ms": 3.821833059191704,
+                  "termination": "Reached the destination on an open directed path."
+                },
+                {
+                  "algorithm": "ucs",
+                  "status": "found",
+                  "distance_m": 2114.84,
+                  "travel_seconds": 183.52,
+                  "path_cost": 183.524334,
+                  "cost_unit": "s",
+                  "path_length": 12,
+                  "expanded": 225,
+                  "unique": 225,
+                  "max_frontier": 49,
+                  "compute_ms": 1.2167500099167228,
+                  "termination": "Reached the destination on an open directed path."
+                },
+                {
+                  "algorithm": "astar",
+                  "status": "found",
+                  "distance_m": 2114.84,
+                  "travel_seconds": 183.52,
+                  "path_cost": 183.524334,
+                  "cost_unit": "s",
+                  "path_length": 12,
+                  "expanded": 107,
+                  "unique": 107,
+                  "max_frontier": 29,
+                  "compute_ms": 1.6055420273914933,
+                  "termination": "Reached the destination on an open directed path."
+                }
+              ]
+            }
+          ],
+          "replans": []
+        }
+      ]
+    },
+    "fire": {
+      "status": "complete",
+      "responders": [
+        {
+          "id": "engine_03",
+          "type": "firetruck",
+          "status": "complete",
+          "distance_traveled_m": 1351.75,
+          "hospital": null,
+          "comparisons": [
+            {
+              "id": "3455c69f3cec459490f46f28fd7f23f2",
+              "phase": "response",
+              "start": "9567197754",
+              "goal": "5136463868",
+              "winner": "astar",
+              "routes": [
+                {
+                  "algorithm": "bfs",
+                  "status": "found",
+                  "distance_m": 1854.59,
+                  "travel_seconds": 178.96,
+                  "path_cost": 178.958415,
+                  "cost_unit": "s",
+                  "path_length": 11,
+                  "expanded": 67,
+                  "unique": 67,
+                  "max_frontier": 14,
+                  "compute_ms": 0.5928329192101955,
+                  "termination": "Reached the destination on an open directed path."
+                },
+                {
+                  "algorithm": "dfs",
+                  "status": "found",
+                  "distance_m": 8688.49,
+                  "travel_seconds": 757.22,
+                  "path_cost": 757.219915,
+                  "cost_unit": "s",
+                  "path_length": 86,
+                  "expanded": 246,
+                  "unique": 246,
+                  "max_frontier": 104,
+                  "compute_ms": 1.5479999128729105,
+                  "termination": "Reached the destination on an open directed path."
+                },
+                {
+                  "algorithm": "ids",
+                  "status": "found",
+                  "distance_m": 1854.59,
+                  "travel_seconds": 178.96,
+                  "path_cost": 178.958415,
+                  "cost_unit": "s",
+                  "path_length": 11,
+                  "expanded": 481,
+                  "unique": 67,
+                  "max_frontier": 12,
+                  "compute_ms": 2.634792006574571,
+                  "termination": "Reached the destination on an open directed path."
+                },
+                {
+                  "algorithm": "ucs",
+                  "status": "found",
+                  "distance_m": 1351.75,
+                  "travel_seconds": 81.1,
+                  "path_cost": 81.104707,
+                  "cost_unit": "s",
+                  "path_length": 13,
+                  "expanded": 86,
+                  "unique": 86,
+                  "max_frontier": 17,
+                  "compute_ms": 1.0625839931890368,
+                  "termination": "Reached the destination on an open directed path."
+                },
+                {
+                  "algorithm": "astar",
+                  "status": "found",
+                  "distance_m": 1351.75,
+                  "travel_seconds": 81.1,
+                  "path_cost": 81.104707,
+                  "cost_unit": "s",
+                  "path_length": 13,
+                  "expanded": 39,
+                  "unique": 39,
+                  "max_frontier": 13,
+                  "compute_ms": 0.8806249825283885,
+                  "termination": "Reached the destination on an open directed path."
+                }
+              ]
+            }
+          ],
+          "replans": []
+        }
+      ]
+    },
+    "combined": {
+      "status": "complete",
+      "responders": [
+        {
+          "id": "medic_01",
+          "type": "ambulance",
+          "status": "complete",
+          "distance_traveled_m": 4411.07,
+          "hospital": {
+            "id": "w263922691",
+            "name": "Islamabad Medical Complex",
+            "node": "1671453445",
+            "capacity": 4,
+            "capabilities": [
+              "general",
+              "trauma"
+            ],
+            "eta_s": 183.52433385068224,
+            "reasons": []
+          },
+          "comparisons": [
+            {
+              "id": "bc9a46c0550549b8a44ad039f31b41bb",
+              "phase": "response",
+              "start": "1671453445",
+              "goal": "6644698087",
+              "winner": "astar",
+              "routes": [
+                {
+                  "algorithm": "bfs",
+                  "status": "found",
+                  "distance_m": 1760.8,
+                  "travel_seconds": 163.83,
+                  "path_cost": 163.833048,
+                  "cost_unit": "s",
+                  "path_length": 14,
+                  "expanded": 255,
+                  "unique": 255,
+                  "max_frontier": 34,
+                  "compute_ms": 2.4504169123247266,
+                  "termination": "Reached the destination on an open directed path."
+                },
+                {
+                  "algorithm": "dfs",
+                  "status": "found",
+                  "distance_m": 6993.92,
+                  "travel_seconds": 962.38,
+                  "path_cost": 962.378849,
+                  "cost_unit": "s",
+                  "path_length": 75,
+                  "expanded": 988,
+                  "unique": 988,
+                  "max_frontier": 149,
+                  "compute_ms": 5.027333041653037,
+                  "termination": "Reached the destination on an open directed path."
+                },
+                {
+                  "algorithm": "ids",
+                  "status": "found",
+                  "distance_m": 1760.8,
+                  "travel_seconds": 163.83,
+                  "path_cost": 163.833048,
+                  "cost_unit": "s",
+                  "path_length": 14,
+                  "expanded": 2877,
+                  "unique": 255,
+                  "max_frontier": 15,
+                  "compute_ms": 16.2645410746336,
+                  "termination": "Reached the destination on an open directed path."
+                },
+                {
+                  "algorithm": "ucs",
+                  "status": "found",
+                  "distance_m": 1721.61,
+                  "travel_seconds": 117.23,
+                  "path_cost": 117.234219,
+                  "cost_unit": "s",
+                  "path_length": 19,
+                  "expanded": 300,
+                  "unique": 300,
+                  "max_frontier": 53,
+                  "compute_ms": 1.833207905292511,
+                  "termination": "Reached the destination on an open directed path."
+                },
+                {
+                  "algorithm": "astar",
+                  "status": "found",
+                  "distance_m": 1721.61,
+                  "travel_seconds": 117.23,
+                  "path_cost": 117.234219,
+                  "cost_unit": "s",
+                  "path_length": 19,
+                  "expanded": 208,
+                  "unique": 208,
+                  "max_frontier": 63,
+                  "compute_ms": 1.6893340507522225,
+                  "termination": "Reached the destination on an open directed path."
+                }
+              ]
+            },
+            {
+              "id": "029c4049ec324c35b1c01c94e504ab36",
+              "phase": "transport",
+              "start": "6644698087",
+              "goal": "1671453445",
+              "winner": "astar",
+              "routes": [
+                {
+                  "algorithm": "bfs",
+                  "status": "found",
+                  "distance_m": 2114.84,
+                  "travel_seconds": 183.52,
+                  "path_cost": 183.524334,
+                  "cost_unit": "s",
+                  "path_length": 12,
+                  "expanded": 106,
+                  "unique": 106,
+                  "max_frontier": 27,
+                  "compute_ms": 2.245415933430195,
+                  "termination": "Reached the destination on an open directed path."
+                },
+                {
+                  "algorithm": "dfs",
+                  "status": "found",
+                  "distance_m": 7761.62,
+                  "travel_seconds": 925.54,
+                  "path_cost": 925.540004,
+                  "cost_unit": "s",
+                  "path_length": 88,
+                  "expanded": 178,
+                  "unique": 178,
+                  "max_frontier": 89,
+                  "compute_ms": 2.96141707804054,
+                  "termination": "Reached the destination on an open directed path."
+                },
+                {
+                  "algorithm": "ids",
+                  "status": "found",
+                  "distance_m": 2114.84,
+                  "travel_seconds": 183.52,
+                  "path_cost": 183.524334,
+                  "cost_unit": "s",
+                  "path_length": 12,
+                  "expanded": 726,
+                  "unique": 106,
+                  "max_frontier": 13,
+                  "compute_ms": 7.655874942429364,
+                  "termination": "Reached the destination on an open directed path."
+                },
+                {
+                  "algorithm": "ucs",
+                  "status": "found",
+                  "distance_m": 2114.84,
+                  "travel_seconds": 183.52,
+                  "path_cost": 183.524334,
+                  "cost_unit": "s",
+                  "path_length": 12,
+                  "expanded": 225,
+                  "unique": 225,
+                  "max_frontier": 49,
+                  "compute_ms": 1.2470419751480222,
+                  "termination": "Reached the destination on an open directed path."
+                },
+                {
+                  "algorithm": "astar",
+                  "status": "found",
+                  "distance_m": 2114.84,
+                  "travel_seconds": 183.52,
+                  "path_cost": 183.524334,
+                  "cost_unit": "s",
+                  "path_length": 12,
+                  "expanded": 107,
+                  "unique": 107,
+                  "max_frontier": 29,
+                  "compute_ms": 1.0940410429611802,
+                  "termination": "Reached the destination on an open directed path."
+                }
+              ]
+            }
+          ],
+          "replans": [
+            {
+              "edge": "1671450931:1671450922:0",
+              "comparison_id": "0faeac54cab941abb40e6ea807ff5229",
+              "old_remaining_s": 99.24,
+              "new_remaining_s": 214.06,
+              "old_remaining_m": 1421.61,
+              "new_remaining_m": 1996.23,
+              "old_remaining_cost": 99.234219,
+              "new_remaining_cost": 214.056514
+            }
+          ]
+        },
+        {
+          "id": "engine_03",
+          "type": "firetruck",
+          "status": "complete",
+          "distance_traveled_m": 1228.73,
+          "hospital": null,
+          "comparisons": [
+            {
+              "id": "caabc60a5788438d8317b3cd3065e44d",
+              "phase": "response",
+              "start": "5136463868",
+              "goal": "6644698087",
+              "winner": "astar",
+              "routes": [
+                {
+                  "algorithm": "bfs",
+                  "status": "found",
+                  "distance_m": 1228.73,
+                  "travel_seconds": 92.75,
+                  "path_cost": 92.748854,
+                  "cost_unit": "s",
+                  "path_length": 10,
+                  "expanded": 70,
+                  "unique": 70,
+                  "max_frontier": 14,
+                  "compute_ms": 0.763624906539917,
+                  "termination": "Reached the destination on an open directed path."
+                },
+                {
+                  "algorithm": "dfs",
+                  "status": "found",
+                  "distance_m": 5747.31,
+                  "travel_seconds": 546.43,
+                  "path_cost": 546.432485,
+                  "cost_unit": "s",
+                  "path_length": 56,
+                  "expanded": 266,
+                  "unique": 266,
+                  "max_frontier": 62,
+                  "compute_ms": 1.581458025611937,
+                  "termination": "Reached the destination on an open directed path."
+                },
+                {
+                  "algorithm": "ids",
+                  "status": "found",
+                  "distance_m": 1228.73,
+                  "travel_seconds": 92.75,
+                  "path_cost": 92.748854,
+                  "cost_unit": "s",
+                  "path_length": 10,
+                  "expanded": 476,
+                  "unique": 70,
+                  "max_frontier": 11,
+                  "compute_ms": 2.8209579177200794,
+                  "termination": "Reached the destination on an open directed path."
+                },
+                {
+                  "algorithm": "ucs",
+                  "status": "found",
+                  "distance_m": 1228.73,
+                  "travel_seconds": 92.75,
+                  "path_cost": 92.748854,
+                  "cost_unit": "s",
+                  "path_length": 10,
+                  "expanded": 68,
+                  "unique": 68,
+                  "max_frontier": 17,
+                  "compute_ms": 0.7047080434858799,
+                  "termination": "Reached the destination on an open directed path."
+                },
+                {
+                  "algorithm": "astar",
+                  "status": "found",
+                  "distance_m": 1228.73,
+                  "travel_seconds": 92.75,
+                  "path_cost": 92.748854,
+                  "cost_unit": "s",
+                  "path_length": 10,
+                  "expanded": 32,
+                  "unique": 32,
+                  "max_frontier": 13,
+                  "compute_ms": 0.6409159395843744,
+                  "termination": "Reached the destination on an open directed path."
+                }
+              ]
+            }
+          ],
+          "replans": []
+        }
+      ]
+    }
+  },
+  "optimization": {
+    "Hill Climbing": {
+      "initial_cost": 450.738026,
+      "best_cost": 378.364857,
+      "initial": [
+        "accident_01",
+        "medical_02",
+        "fire_03"
+      ],
+      "best": [
+        "medical_02",
+        "accident_01",
+        "fire_03"
+      ]
+    },
+    "Genetic Algorithm": {
+      "initial_cost": 450.738026,
+      "best_cost": 378.364857,
+      "initial": [
+        "accident_01",
+        "medical_02",
+        "fire_03"
+      ],
+      "best": [
+        "medical_02",
+        "accident_01",
+        "fire_03"
+      ]
+    }
+  },
+  "checks": {
+    "python": "123 passed, 1 warning in 43.32s",
+    "chrome": "41 passed (8.6m)",
+    "vitest": "Tests  2 passed (2)",
+    "build": "Ruff, ESLint, Prettier, TypeScript and Vite completed. ✓ built in 10.90s",
+    "audits": "npm reported 0 known advisories. pip-audit reported 0 known advisories across 64 packages.",
+    "layout": "Passed"
+  }
+}

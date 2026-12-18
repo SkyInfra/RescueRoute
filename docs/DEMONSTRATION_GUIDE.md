@@ -101,3 +101,11 @@ For a short presentation, use the combined case through closure, then show the m
 5. Let the responders complete and export the mission report. The browser can replay only the recorded events. The final rows report the measurements for the entire computation, including when an algorithm exhausts its search or reaches its limit.
 
 [Separate offline recordings for all three demonstrations](../artifacts/live-exploration/README.md)
+
+## Classroom shortcuts and report archive
+
+Enable **Presentation**, then open **Classroom scenarios** in Autonomous. The medical, building-fire and fire-and-injury presets send genuine incident reports in the Park Road pack. **Close road ahead** applies a closure to the inspected responder’s current route when enough road segments remain. **Test unavailable fire brigade** submits a second fire incident while a brigade is assigned, so availability depends on the first mission still holding the resource. Pause the simulation if the instructor needs both states on screen. The optimized-visits and expert-reasoning shortcuts invoke their normal backend workflows.
+
+In **Reports**, choose an item under **Autonomous mission reports** to show the actual classification, capability coverage and responder outcomes. Use **Download autonomous JSON** for the full decision and route evidence.
+
+[Final screenshot manifest](../artifacts/final-report/evidence-manifest.md)
