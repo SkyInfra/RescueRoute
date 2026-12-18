@@ -39,3 +39,31 @@ The completed mission travelled 2,193.26 m on the response leg and 2,114.84 m on
 | Local startup | Stopped and restarted the normal localhost services. The API health check reported SWI-Prolog available. |
 
 [Recorded verification excerpts](../artifacts/v8/verification.txt)
+
+## Final project acceptance
+
+The final audit started from V8 `a2c39b0`. It used the same stack and default Autonomous workspace. The optimized-visits display now follows each admitted stop automatically and preserves the operator’s speed setting. The final screen reports when the sequence completes. The archived editor test synchronizes on the named draft and checks the actual save request, addressing the V8 regression that had saved under an unexpected name in one run.
+
+| Measured result | Observed outcome |
+| --- | --- |
+| Autonomous Islamabad flagship | `medic_04` reached Islamabad Medical Complex. The closure changed the remaining estimate from 181.21 s to 212.20 s. The report measured 4,308.10 m in 408.92 simulated seconds. |
+| Compatible three-stop sequence | Initial order `stop_0 → stop_1 → stop_2`. Both optimizers found `stop_1 → stop_0 → stop_2` at 378.364857 s, down from 450.738026 s. All three visits completed automatically. |
+| Concurrent resource reservation | The moderate report retained `medic_04` while the critical report received `medic_01`. A mixed-priority on-site sequence returned HTTP 422. |
+| Academic runs | Actual search measures, cutoff, optimizer traces, CSP assignment, Prolog eligibility, recursive reachability, expert recommendation, forward facts and backward proof were captured in Chrome. |
+
+The [final matrix](FINAL_ACCEPTANCE_REPORT.md) records 11 verified modules and one partial. Regional on-site optimization reserves the admitted sequence and handles only compatible moderate-priority visits. The application classifies urgent requests, and its admission policies do not implement preemption or a system-wide priority queue.
+
+[Recordings, screenshots, and reported measures](../artifacts/acceptance/README.md)
+
+### Final verification results
+
+| Check | Observed result |
+| --- | --- |
+| Python regression | 111 passed. The installed Starlette test client reported one existing deprecation warning. |
+| Chrome end to end | 36 passed in one full run against a fresh isolated database. The previously intermittent archived editor test passed. Targeted recorded runs independently passed the flagship, batch and laboratory cases. |
+| Frontend and production build | Two Vitest tests passed. TypeScript and the Vite production build passed. Vite reported its existing dependency directive and bundle-size warnings. |
+| Lint and formatting | Ruff, ESLint and Prettier passed. |
+| Security checks | npm reported zero known advisories. `pip-audit` covered 64 installed Python packages and reported zero known advisories. Python exercised request size and input limits, WebSocket origin checks, source and Prolog allowlists, and cancellation. |
+| Offline execution and restart | Chrome blocked external browser traffic for the flagship. The application stopped and restarted cleanly on loopback with SWI-Prolog available. |
+
+[Check excerpts](../artifacts/acceptance/verification.txt)

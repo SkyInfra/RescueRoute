@@ -63,3 +63,15 @@ For fifteen minutes, add an incident set by clicking the map, unpack the CSP rej
 5. Let the vehicle reach the emergency, select speed **4×** if needed, and watch the transport stage. At completion review both measured travel legs and click **Export mission report**.
 
 In a longer demonstration, toggle a grouped route in the legend, open **Recorded search source**, and show the emitting Python line. Use Reasoning for SWI-Prolog and the lab workspaces to inspect the full queue, stack, priority heap and heuristic traces.
+
+## Final ten-minute presentation
+
+Run `./scripts/rescueroute verify` and `./scripts/rescueroute start`, then open [the local app](http://127.0.0.1:5173). Initial installation uses `./scripts/rescueroute setup`. Use the default Park Road pack. The flagship recording combines the first two demonstrations.
+
+| Time | Demonstration and exact actions | What to explain |
+| --- | --- | --- |
+| 0:00–3:00 | **Demo 1. Autonomous response.** Click **Autonomous AI Emergency Response — Islamabad**. Alternatively use **Find a mapped location**, enter `33.6501, 73.1579`, choose **Use as emergency location**, and press **Report Emergency**. Pause briefly for discussion if needed, then resume. | Point to the simulated resource allocation, the five measured results, the equivalent road sequences and the green selection. Distinguish travel estimate from Python compute time. |
+| 3:00–6:30 | **Demo 2. Closure and hospital transport.** Continue the same mission while closure edge `1674164806:5136463888:0` is still ahead. Use **Introduce a simulated road disruption** and **Close road**. After the replacement appears, select simulation speed **4×** and wait for the final report. | Compare the remaining cost, the changed line, automatic continuation, pickup and SWI-Prolog revalidation. Open and export the final report. If presenting Demo 2 separately, restart the local services to restore the simulated responder positions before starting a fresh mission. |
+| 6:30–10:00 | **Demo 3. Compatible multiple emergencies.** With the flagship complete, open **Report another emergency**, then **Run optimized on-site visits**. Set simulation speed **4×**. Open **Allocation** and run CSP to show the three-incident assignment. Open **Reasoning** and run **Prolog · recommendations**, then **Python · backward chaining** and **Why this decision?** | Compare initial and optimized order. Both optimizers measured the same improved cost. The dashboard follows the admitted visits automatically. Explain equipment and reservation constraints, a real Prolog binding and a Python proof. |
+
+The app uses real road geometry. The dispatch, hospital capabilities, road changes and patient transport are simulated. [Recorded demonstrations and exact results](../artifacts/acceptance/README.md)

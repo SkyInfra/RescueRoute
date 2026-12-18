@@ -55,6 +55,8 @@ export type AutonomousRun = {
   incident_position?: Position;
   stages: Record<string, Comparison>;
   batch?: {
+    id?: string;
+    stop?: number;
     selected: string;
     initial_cost: number;
     best_cost: number;
@@ -69,7 +71,9 @@ export type AutonomousRun = {
     }[];
   };
 };
-type Overview = Pick<AutonomousRun, 'id' | 'status' | 'report'>;
+type Overview = Pick<AutonomousRun, 'id' | 'status' | 'report'> & {
+  batch?: { id?: string; stop?: number } | null;
+};
 const active = (status?: string) =>
   ['analyzing', 'moving', 'paused', 'unreachable'].includes(status ?? '');
 const names: Record<string, string> = {
@@ -86,9 +90,12 @@ export function useAutonomous(region: string, enabled: boolean) {
   const [run, setRun] = useState<AutonomousRun>();
   const [fail, setFail] = useState('');
   const [busy, setBusy] = useState(false);
+  const [followSequence, setFollowSequence] = useState(true);
   const current = run?.report.region === region ? run : undefined;
   const identifier = current?.id;
-  const sequence = !!current?.batch;
+  const batchId = current?.batch?.id;
+  const batchStop = current?.batch?.stop;
+  const stopComplete = current?.status === 'complete';
 
   useEffect(() => {
     if (!enabled) return;
@@ -142,28 +149,44 @@ export function useAutonomous(region: string, enabled: boolean) {
   }, [region, enabled, identifier, current?.status]);
 
   useEffect(() => {
-    if (!enabled || !sequence) return;
+    if (!enabled || !batchId) return;
     let stale = false;
-    const timer = setInterval(() => {
-      void geoApi<Overview[]>(`autonomous?region=${region}`)
-        .then((entries) => {
-          if (!stale)
-            setRuns((previous) => [
-              ...entries,
-              ...previous.filter((item) => !entries.some((entry) => entry.id === item.id)),
-            ]);
-        })
-        .catch(() => {});
-    }, 2000);
+    let timer: ReturnType<typeof setTimeout>;
+    async function refreshSequence() {
+      try {
+        const entries = await geoApi<Overview[]>(`autonomous?region=${region}`);
+        if (stale) return;
+        setRuns((previous) => [
+          ...entries,
+          ...previous.filter((item) => !entries.some((entry) => entry.id === item.id)),
+        ]);
+        const next =
+          stopComplete &&
+          followSequence &&
+          batchStop != null &&
+          entries.find((entry) => entry.batch?.id === batchId && entry.batch?.stop === batchStop + 1);
+        if (next) {
+          const value = await geoApi<AutonomousRun>(`autonomous/${next.id}`);
+          if (!stale) setRun((current) => (current?.id === identifier ? value : current));
+          return;
+        }
+      } catch {
+        // The normal mission polling and reports remain available if this refresh fails.
+      }
+      if (!stale) timer = setTimeout(refreshSequence, 1200);
+    }
+    timer = setTimeout(refreshSequence, 400);
     return () => {
       stale = true;
-      clearInterval(timer);
+      clearTimeout(timer);
     };
-  }, [region, enabled, sequence]);
+  }, [region, enabled, batchId, batchStop, stopComplete, followSequence, identifier]);
 
   async function send(path: string, body?: unknown) {
     setBusy(true);
     setFail('');
+    if (path.endsWith('/on-site-sequence')) setFollowSequence(true);
+    if (body === undefined) setFollowSequence(false);
     try {
       const value = await geoApi<AutonomousRun>(path, body);
       setRun(value);
@@ -365,9 +388,15 @@ export function AutonomousPanel({
           {run.batch && (
             <section aria-label="Optimized visits">
               <h3>Optimized on-site visits</h3>
-              <p>
-                {run.batch.initial.join(' → ')} to {run.batch.sequence.join(' → ')}
-              </p>
+              {run.batch.stop != null && (
+                <p>
+                  {run.status === 'complete' && run.batch.stop === run.batch.sequence.length
+                    ? 'All optimized visits complete'
+                    : `Visit ${run.batch.stop} of ${run.batch.sequence.length}`}
+                </p>
+              )}
+              <p>Initial order {run.batch.initial.join(' → ')}</p>
+              <p>Optimized order {run.batch.sequence.join(' → ')}</p>
               <p>
                 {duration(run.batch.initial_cost)} to {duration(run.batch.best_cost)} estimated ·{' '}
                 {label(run.batch.selected)}

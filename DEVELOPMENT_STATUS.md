@@ -15,3 +15,7 @@ V6 adds a functional inventory with row-level evidence, automatic result visibil
 The default workspace reports an incident and follows autonomous analysis, allocation, comparable search, dispatch, transport revalidation and monitoring. Manual geographical workspaces and the archived grid lab remain available. Each automatic route decision uses the selected educational objective and validates the directed edge sequence.
 
 The V6 checkpoint is `rescueroute-v6-checkpoint`. The [V7 audit](docs/COMPLETION_AUDIT.md) distinguishes observed behavior from partial coverage. [V6 evidence](docs/V6_COMPLETION_AUDIT.md)
+
+## Final project acceptance
+
+The final review preserves the V8 map and technology stack. The optimized visits view now follows each admitted stop automatically, keeps the selected simulation speed and identifies when the sequence is complete. The audit exercised the autonomous flagship, optimized visits, concurrent resource reservations and the individual lab outputs in Chrome. The [acceptance matrix](docs/FINAL_ACCEPTANCE_REPORT.md) records 11 verified modules and one with a scope limitation in priority scheduling. [Final evidence](artifacts/acceptance/README.md)

@@ -106,3 +106,9 @@ Seven V7 rows have a verified result at the evidence scope shown, four have part
 | Hospital pickup and final output | Revalidate the hospital, plan the second leg and report actual travel figures. | Chrome checked pickup, both separate comparisons, completion, and JSON export. Verified. |
 | Academic labs | Preserve the standalone search, optimization, allocation and reasoning workspaces. | Existing Python and Chrome suites, with any reruns recorded in the completion audit. |
 | Platform and regional scope | Use local cached data and retain the previous city features. | Chrome blocked external traffic. The complete V8 autonomous capture covers Park Road. See the V7 history for the ten-city backend sweep. |
+
+## Final acceptance
+
+The [final 12-module matrix](FINAL_ACCEPTANCE_REPORT.md) records 11 verified modules and one partial scope. Chrome recorded the offline flagship, the automatically advancing optimized sequence and the standalone laboratory outputs. Acceptance fixed the stale visit display between stops and preserved the chosen simulation speed across the sequence. The archived editor test now waits for its named draft and checks the emitted save request.
+
+Regional on-site optimization admits compatible moderate-priority work. An urgent report receives its derived priority and a separate available resource when admitted. There is no system-wide preemption process for an already-admitted sequence. [Exact outputs and recordings](../artifacts/acceptance/README.md)

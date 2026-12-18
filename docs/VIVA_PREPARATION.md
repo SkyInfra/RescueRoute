@@ -56,3 +56,12 @@ With domain Accident={Rescue}, Medical={Ambulance, Rescue}, battery/time budget 
 - Use **Why this decision?** under the hospital step to show the actual `transport_eligibility` bindings. Hospital names and road access are mapped. The capabilities and capacity shown for them are simulation values.
 - Explain the difference between a road closure ahead and a closure on the vehicle's current segment. The first allows a new continuation. The second holds the same simulated position until the segment reopens.
 - Use the on-site sequence to discuss why Hill Climbing and GA can finish with the same measured cost. Compare the returned order and cost, then show GA generations and fitness in Optimization.
+
+## Final viva prompts
+
+- **Why was A* selected when several searches tied?** Four searches returned the same 15-edge road sequence. Selection first uses the configured travel objective, then time, distance, edge count and a stable name. A separate tested edge-count example selects BFS.
+- **Why do the two optimizers show the same answer?** Both returned the same valid order at 378.364857 s instead of the initial 450.738026 s. The deterministic tie-break selected the Genetic Algorithm output in this run. The trace exposes actual swaps, crossover and fitness.
+- **How is conflicting dispatch prevented?** The Python service reserves the unit for an active report. In the browser, one moderate report held `medic_04` and the critical report received `medic_01`. The on-site optimizer rejects mixed-priority work.
+- **What did the final emergency actually measure?** The simulated vehicle travelled 4,308.10 m and spent 408.92 simulated seconds. The reported hospital name and road geometry came from the mapped extract. Its capacity and the emergency outcome were simulated.
+
+[Final acceptance evidence](../artifacts/acceptance/README.md)

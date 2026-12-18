@@ -30,6 +30,7 @@ test('Islamabad offline flagship with geographical AI and all eight workspaces',
     }
     return route.continue();
   });
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/#operations');
   await expect(page.locator('[data-map-loaded=true]')).toBeVisible({ timeout: 18000 });
   await expect(page.getByText('Backend connected')).toBeVisible();

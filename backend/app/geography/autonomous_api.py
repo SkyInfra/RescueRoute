@@ -3,7 +3,7 @@
 import asyncio
 from contextlib import asynccontextmanager
 from typing import Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import HTTPException
 from pydantic import Field
@@ -45,6 +45,7 @@ class DispatchEntry:
         self.lock = asyncio.Lock()
         self.job = Job(12)
         self.task = None
+        self.speed = None
         self.work_revision = 0
 
     def observe(self):
@@ -115,6 +116,7 @@ class DispatchService:
             batch = self.batches.get(entry.region)
             if batch and dispatch.batch:
                 if dispatch.status == "complete" and batch["waiting"]:
+                    batch["speed"] = mission.speed
                     self.launch(batch["waiting"].pop(0), batch=batch)
                 else:
                     self.batches.pop(entry.region, None)
@@ -129,6 +131,8 @@ class DispatchService:
                         entry.dispatch.prepare, reserved, self.positions.get(entry.region, {}).copy()
                     )
                 entry.job.check()
+                if entry.speed is not None and entry.dispatch.mission:
+                    entry.dispatch.mission.speed = entry.speed
                 if entry.dispatch.status == "unreachable":
                     entry.dispatch.fail(
                         "No suitable response route completed within the configured limits."
@@ -164,7 +168,13 @@ class DispatchService:
         entry = DispatchEntry(report)
         if batch is not None:
             evidence = batch["evidence"]
-            entry.dispatch.batch = evidence
+            batch.setdefault("id", uuid4().hex)
+            entry.speed = batch.get("speed")
+            entry.dispatch.batch = {
+                **evidence,
+                "id": batch["id"],
+                "stop": len(evidence["sequence"]) - len(batch["waiting"]),
+            }
             entry.dispatch.event(
                 "Optimization",
                 "Hill Climbing and Genetic Algorithm",
@@ -283,7 +293,12 @@ def mount_autonomous(router, legacy_missions, pack_jobs, legacy_lock):
     @router.get("/autonomous")
     def list_emergencies(region: Region):
         return [
-            {key: entry.view[key] for key in ("id", "status", "report")}
+            {
+                **{key: entry.view[key] for key in ("id", "status", "report")},
+                "batch": {key: entry.view["batch"][key] for key in ("id", "stop")}
+                if entry.view["batch"]
+                else None,
+            }
             for entry in reversed(tuple(dispatch_service.entries.values()))
             if entry.region == region
         ]

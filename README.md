@@ -29,6 +29,10 @@ Use the city selector to browse Pakistan or activate an installed routing pack. 
 
 The Search Lab and Compare workspaces replay recorded Python events on real roads. Operations runs simulated dispatch and rerouting. Optimization, Allocation, and Reasoning show their own inputs, decisions, final results, and source. Reports can reopen recorded runs and export their data. Choose **Presentation** for larger result labels and **Guided demo** for the walkthrough.
 
+## Final presentation
+
+After setup, run `./scripts/rescueroute start` and open [RescueRoute](http://127.0.0.1:5173). The ten-minute presentation covers automatic dispatch, a simulated road closure and three optimized on-site visits. The [final acceptance report](docs/FINAL_ACCEPTANCE_REPORT.md) records the 12 module outcomes. The [recordings and actual outputs](artifacts/acceptance/README.md) include raw run evidence and screenshots.
+
 ## Verification and documentation
 
 ```bash

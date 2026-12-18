@@ -69,3 +69,27 @@ Use the [autonomous demonstration](DEMONSTRATION_GUIDE.md) for the integrated wo
 | Intelligent agents | Compare resource, hospital and route decisions, then observe simulated monitoring and rerouting. |
 
 The individual response uses five searches for comparison, CSP for assignment, and SWI-Prolog for transport eligibility. Route-order optimization runs for compatible on-site sequences.
+
+## Final acceptance runs
+
+The rows below were matched against the final Chrome runs and the Python regression suite. The local Park Road graph provides the search, optimization and reasoning inputs. Python source buttons expose the implementation, and exported HTTP results preserve the actual inputs, intermediate traces and final outputs. [Exact request and response evidence](../artifacts/acceptance/laboratory/laboratory-results.json.gz) · [Readable final measurements](../artifacts/acceptance/laboratory/measurements.json)
+
+| Topic | Implementation and use | Input exercised and final evidence |
+| --- | --- | --- |
+| Python revision | `geography/network.py::Dataset.snap`, `geography/mission.py::Mission.tick`, and `EmergencyReport` in `agents/emergency_orchestrator.py` apply typed coordinates, validation, loops and state changes. | Report the supplied Park Road coordinate pair. Chrome returned a snapped incident, mapped path, changing coordinates and a completed simulation. |
+| Python collections | `bfs`, `dfs`, `ucs` and `algorithms/common.py::SearchRun.expand` demonstrate a deque, stack, heap and visited set. | The same start and goal yielded distinct replay patterns. The archived Chrome replay checked the active queue or stack and highlighted source. |
+| BFS | `algorithms/bfs.py::bfs` explores by breadth. | Park Road returned 15 edges and 201 expansions. Chrome matched the final measures to Python and inspected the source. |
+| DFS | `algorithms/dfs.py::dfs` explores with a stack and backtracking. | The same road pair returned 59 edges and 396 expansions. The archived Chrome test checked backtracking. |
+| IDS | `algorithms/ids.py::ids` and `depth_limited` repeat bounded depth searches. | Park Road returned 15 edges with 1,778 cumulative expansions. Depth 1 returned a visible cutoff without a route. |
+| UCS | `algorithms/ucs.py::ucs` expands by accumulated cost. | The estimated-time objective returned 194.40 s, with 125 expansions. The source and heap were inspected. |
+| A* | `algorithms/astar.py::astar` combines path cost and the heuristic. | The same estimated-time optimum was 194.40 s, with 60 expansions. Chrome opened the actual A* source. The Python regression compares UCS and A* costs. |
+| Hill Climbing | `algorithms/hill_climbing.py::hill_climbing` scores local pair swaps on the road-cost matrix. | The Park Road three-stop example improved from 450.738026 s to 378.364857 s. Chrome captured candidate events and the before-and-after panel. |
+| Genetic Algorithm | `algorithms/genetic_algorithm.py::genetic_algorithm`, `order_crossover` and `swap_mutation` evolve permutations with selection and survival. | Seed 42 returned the same 378.364857 s cost. Chrome verified crossover in the exported trace and displayed both optimization methods in the sequence. |
+| CSP | `algorithms/csp.py::assign_domains` and `geography/scenario.py::allocate` assign compatible resources with forward checking. | The Park Road result assigned `rescue_02`, `medic_01` and `engine_03` to the three incidents. Chrome observed rejected candidates. The archived rollback fixture exercises backtracking. |
+| Introduction to Prolog | `knowledge_base/rules.pl::eligible/2` and `prolog_bridge.py::execute` query SWI-Prolog. | The eligibility query returned one binding for the primary incident and a compatible simulated rescue unit. Chrome inspected the bridge. |
+| Complex Knowledge Base | `knowledge_base/rules.pl::reachable/2` uses tabled recursion over the directed road facts. | The recursive reachability query returned 12 bindings for the preset. The archived Chrome test inspected the recursive predicates. |
+| Expert Systems | `knowledge_base/expert.pl::recommendation/4`, `forward_chaining` and `backward_chaining` derive recommendations and proofs. | SWI-Prolog returned one recommendation. Forward chaining derived a dispatch candidate and backward chaining proved it. Chrome showed both results and opened their source. |
+| Intelligent agents | `AutonomousMission.disrupt` and `Mission.tick` link perception, route planning, and movement. | The recorded closure produced a new route and continued to hospital arrival. |
+| First-order logic | `eligible_transport/2`, `eligible/2` and `reachable/2` use relations and bound variables. | Eligibility, transport bindings and recursive reachability show substitutions over a predefined predicate set. |
+| Forward chaining | `expert_system/forward_chaining.py::forward_chaining` applies policy rules to input facts. | The Park Road preset yielded a dispatch-candidate conclusion and an execution trace. |
+| Backward chaining | `expert_system/backward_chaining.py::backward_chaining` resolves premises for the requested goal. | The dispatch-candidate goal was proved. Chrome opened **Why this decision?** and the actual function. |

@@ -1,0 +1,189 @@
+{
+  "bfs": {
+    "status": "found",
+    "distance_m": 2075.85,
+    "travel_seconds": 194.4,
+    "path_length": 15,
+    "expanded": 201,
+    "compute_ms": 5.651999963447452,
+    "objective": "time"
+  },
+  "dfs": {
+    "status": "found",
+    "distance_m": 8364.24,
+    "travel_seconds": 951.28,
+    "path_length": 59,
+    "expanded": 396,
+    "compute_ms": 15.778459026478231,
+    "objective": "time"
+  },
+  "ids": {
+    "status": "found",
+    "distance_m": 2075.85,
+    "travel_seconds": 194.4,
+    "path_length": 15,
+    "expanded": 1778,
+    "compute_ms": 8.623791974969208,
+    "objective": "time"
+  },
+  "ucs": {
+    "status": "found",
+    "distance_m": 2075.85,
+    "travel_seconds": 194.4,
+    "path_length": 15,
+    "expanded": 125,
+    "compute_ms": 2.379957935772836,
+    "objective": "time"
+  },
+  "astar": {
+    "status": "found",
+    "distance_m": 2075.85,
+    "travel_seconds": 194.4,
+    "path_length": 15,
+    "expanded": 60,
+    "compute_ms": 1.1223339242860675,
+    "objective": "time"
+  },
+  "ids-depth-1": {
+    "status": "depth_limit",
+    "distance_m": 0,
+    "travel_seconds": 0,
+    "path_length": null,
+    "expanded": 3,
+    "compute_ms": 0.06791600026190281,
+    "objective": "time"
+  },
+  "hill_climbing": {
+    "status": "complete",
+    "compute_ms": 1.7484580166637897,
+    "best": [
+      "medical_02",
+      "accident_01",
+      "fire_03"
+    ],
+    "best_cost": 378.364857,
+    "initial": [
+      "accident_01",
+      "medical_02",
+      "fire_03"
+    ],
+    "initial_cost": 450.738026,
+    "objective": "time"
+  },
+  "genetic_algorithm": {
+    "status": "complete",
+    "compute_ms": 3.753791912458837,
+    "best": [
+      "medical_02",
+      "accident_01",
+      "fire_03"
+    ],
+    "best_cost": 378.364857,
+    "initial": [
+      "accident_01",
+      "medical_02",
+      "fire_03"
+    ],
+    "initial_cost": 450.738026,
+    "objective": "time"
+  },
+  "csp": {
+    "status": "solved",
+    "compute_ms": 1.7928750021383166,
+    "assignments": {
+      "accident_01": "rescue_02",
+      "fire_03": "engine_03",
+      "medical_02": "medic_01"
+    }
+  },
+  "eligibility": {
+    "status": "solutions",
+    "compute_ms": 84.47145891841501,
+    "bindings": [
+      {
+        "vehicle": "rescue_02",
+        "victim": "accident_01"
+      }
+    ],
+    "binding_count": 1
+  },
+  "reachable_locations": {
+    "status": "solutions",
+    "compute_ms": 75.46175003517419,
+    "bindings": [
+      {
+        "from": "accident_01",
+        "to": "medic_01"
+      },
+      {
+        "from": "accident_01",
+        "to": "rescue_02"
+      },
+      {
+        "from": "accident_01",
+        "to": "engine_03"
+      },
+      {
+        "from": "medic_01",
+        "to": "accident_01"
+      },
+      {
+        "from": "medic_01",
+        "to": "rescue_02"
+      }
+    ],
+    "binding_count": 12
+  },
+  "recommendations": {
+    "status": "solutions",
+    "compute_ms": 62.881291029043496,
+    "bindings": [
+      {
+        "priority": 1,
+        "reason": "eligible_route",
+        "vehicle": "rescue_02",
+        "victim": "accident_01"
+      }
+    ],
+    "binding_count": 1
+  },
+  "forward": {
+    "status": "complete",
+    "compute_ms": 1.2872910592705011,
+    "conclusions": [
+      "accident_01:dispatch_candidate",
+      "accident_01:priority_review",
+      "rescue_02:candidate"
+    ]
+  },
+  "backward": {
+    "status": "proved",
+    "compute_ms": 2.845834009349346,
+    "proof": {
+      "goal": "accident_01:dispatch_candidate",
+      "status": "proved",
+      "attempts": [
+        {
+          "rule": "candidate exists",
+          "children": [
+            {
+              "goal": "rescue_02:candidate",
+              "status": "proved",
+              "attempts": [
+                {
+                  "rule": "educational dispatch rule",
+                  "children": [
+                    {
+                      "goal": "rescue_02:passes_simulated_constraints",
+                      "status": "known"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

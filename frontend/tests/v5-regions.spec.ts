@@ -1,6 +1,9 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 
-test.use({ video: process.env.RESCUEROUTE_RECORD_GEO === '1' ? 'on' : 'off' });
+test.use({
+  viewport: { width: 1280, height: 800 },
+  video: process.env.RESCUEROUTE_RECORD_GEO === '1' ? 'on' : 'off',
+});
 
 async function work(page: Page, name: string) {
   await page
@@ -98,7 +101,12 @@ test('Pakistan offline overview, connected corridor and switching city packs', a
 });
 
 test('visible actual algorithm outputs, replay and exports', async ({ page }, info) => {
-  test.setTimeout(115_000);
+  test.setTimeout(150_000);
+  const { writeFile } = await import('node:fs/promises');
+  const results: Record<string, unknown> = {};
+  async function saveRun(key: string, response: import('@playwright/test').Response, output: unknown) {
+    results[key] = { input: response.request().postDataJSON(), output };
+  }
   await page.goto('/#operations');
   await expect(page.locator('[data-map-loaded=true]')).toBeVisible();
   await work(page, 'Search Lab');
@@ -107,7 +115,9 @@ test('visible actual algorithm outputs, replay and exports', async ({ page }, in
     await page.getByLabel('Algorithm', { exact: true }).selectOption(algorithm);
     const response = page.waitForResponse('**/api/geo/search*');
     await page.getByRole('button', { name: 'Run algorithm' }).click();
-    const [run] = await (await response).json();
+    const reply = await response;
+    const [run] = await reply.json();
+    await saveRun(algorithm, reply, run);
     expect(run.status).toBe('found');
     expect(run.trace.length).toBeGreaterThan(2);
     await expect(final).toContainText(`${run.path_length} road segments`);
@@ -130,30 +140,75 @@ test('visible actual algorithm outputs, replay and exports', async ({ page }, in
   expect((await download).suggestedFilename()).toBe('rescueroute-execution.json');
   await page.getByLabel('Algorithm', { exact: true }).selectOption('ids');
   await page.getByLabel('IDS depth limit').fill('1');
+  const cutoff = page.waitForResponse('**/api/geo/search*');
   await page.getByRole('button', { name: 'Run algorithm' }).click();
   await expect(final).toContainText('depth limit');
+  const cutoffReply = await cutoff;
+  const [cutoffResult] = await cutoffReply.json();
+  await saveRun('ids-depth-1', cutoffReply, cutoffResult);
+  await capture(page, info, 'ids-depth-1');
 
   await work(page, 'Optimization');
   for (const method of ['hill_climbing', 'genetic_algorithm']) {
     await page.getByLabel('Optimization method').selectOption(method);
     const response = page.waitForResponse('**/api/geo/optimize*');
     await page.getByRole('button', { name: 'Run optimization' }).click();
-    const result = await (await response).json();
+    const reply = await response;
+    const result = await reply.json();
+    await saveRun(method, reply, result);
     expect(result.best_cost).toBeLessThanOrEqual(result.initial_cost);
     await expect(final).toContainText('Measured change');
+    expect(
+      result.trace.some(
+        (frame: { event: string }) =>
+          frame.event === (method === 'genetic_algorithm' ? 'crossover' : 'candidate'),
+      ),
+    ).toBe(true);
+    await final.getByRole('button', { name: 'Inspect source' }).click();
+    await expect(page.locator('.source-lines')).toContainText(`def ${method}`);
+    await page.getByRole('button', { name: 'Close AI source' }).click();
     await capture(page, info, method);
   }
   await work(page, 'Allocation');
+  const allocation = page.waitForResponse('**/api/geo/allocation*');
   await page.getByRole('button', { name: 'Run CSP' }).click();
+  const assigned = await allocation;
+  const assignment = await assigned.json();
+  await saveRun('csp', assigned, assignment);
+  expect(assignment.trace.some((frame: { event: string }) => frame.event === 'reject')).toBe(true);
   await expect(final).toContainText('rescue 02');
+  await final.getByRole('button', { name: 'Inspect source' }).click();
+  await expect(page.locator('.source-lines')).toContainText(/def (allocate|assign_domains)/);
+  await page.getByRole('button', { name: 'Close AI source' }).click();
   await capture(page, info, 'csp');
   await work(page, 'Reasoning');
-  for (const mode of ['eligibility', 'forward', 'backward']) {
+  for (const mode of ['eligibility', 'reachable_locations', 'recommendations', 'forward', 'backward']) {
     await page.getByLabel('Reasoning mode').selectOption(mode);
     const response = page.waitForResponse('**/api/geo/reason*');
     await page.getByRole('button', { name: 'Run reasoning' }).click();
-    expect((await response).ok()).toBeTruthy();
+    const reply = await response;
+    expect(reply.ok()).toBeTruthy();
+    const output = await reply.json();
+    await saveRun(mode, reply, output);
     await expect(final).toBeVisible();
+    if (mode === 'forward') {
+      expect(output.conclusions.length).toBeGreaterThan(0);
+      await expect(final).toContainText('dispatch candidate');
+    } else if (mode === 'backward') {
+      expect(output.proof.status).toBe('proved');
+    } else {
+      expect(output.bindings.length).toBeGreaterThan(0);
+      await expect(final).toContainText(`${output.bindings.length} returned solutions`);
+    }
+    await final.getByRole('button', { name: 'Inspect source' }).click();
+    await expect(page.locator('.source-lines')).toContainText(
+      mode === 'forward'
+        ? 'def forward_chaining'
+        : mode === 'backward'
+          ? 'def backward_chaining'
+          : 'def execute',
+    );
+    await page.getByRole('button', { name: 'Close AI source' }).click();
     if (mode === 'backward') await final.getByText('Why this decision?').click();
     await capture(page, info, mode);
   }
@@ -162,4 +217,5 @@ test('visible actual algorithm outputs, replay and exports', async ({ page }, in
   await page.locator('.history-list button').first().click();
   await expect(page.getByText('Selected execution', { exact: true })).toBeVisible();
   await capture(page, info, 'execution-history');
+  await writeFile(info.outputPath('laboratory-results.json'), JSON.stringify(results, null, 2));
 });

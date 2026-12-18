@@ -74,12 +74,20 @@ test('editor paints, undoes, saves and reloads a custom city', async ({ page }) 
   await page.goto('/legacy.html#editor');
   await expect(page.getByRole('region', { name: 'Interactive city map' })).toBeVisible();
   await page.getByRole('button', { name: 'New city' }).click();
-  await page.getByRole('textbox', { name: 'Scenario name' }).fill('Browser Verification City');
+  const name = page.getByRole('textbox', { name: 'Scenario name' });
+  await expect(name).toHaveValue('New City');
+  await name.fill('Browser Verification City');
+  await expect(name).toHaveValue('Browser Verification City');
   await page.getByLabel('Terrain', { exact: true }).selectOption('hospital');
   await page.getByRole('button', { name: 'Apply brush' }).click();
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await page.getByRole('button', { name: 'Redo', exact: true }).click();
+  await expect(name).toHaveValue('Browser Verification City');
+  const save = page.waitForResponse(
+    (response) => response.request().method() === 'POST' && response.url().endsWith('/api/scenarios'),
+  );
   await page.getByRole('button', { name: 'Save scenario' }).click();
+  expect((await save).request().postDataJSON().name).toBe('Browser Verification City');
   await expect(page.getByRole('status')).toContainText('Scenario saved');
   await expect(
     page.getByRole('combobox', { name: 'Scenario', exact: true }).locator('option:checked'),

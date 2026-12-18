@@ -136,3 +136,102 @@ test('offline autonomous Islamabad incident dispatches, replans and exports its 
   await page.screenshot({ path: info.outputPath('06-autonomous-prolog.png') });
   expect(outside).toEqual([]);
 });
+
+test('optimized emergency visits advance automatically and concurrent reports reserve different vehicles', async ({
+  page,
+}, info) => {
+  test.setTimeout(120_000);
+  await page.goto('/');
+  await expect(page.locator('[data-map-loaded=true]')).toBeVisible();
+  const intake = page.getByRole('button', { name: 'Report another emergency' });
+  const optimization = page.getByRole('button', { name: 'Run optimized on-site visits' });
+  await expect(intake.or(optimization)).toBeVisible();
+  if (await intake.isVisible()) await intake.click();
+  const submit = page.waitForResponse('**/autonomous/on-site-sequence');
+  await page.getByRole('button', { name: 'Run optimized on-site visits' }).click();
+  const accepted = await submit;
+  expect(accepted.status()).toBe(202);
+  const first = await accepted.json();
+  const optimized = page.getByLabel('Optimized visits', { exact: true });
+  const batch = first.batch;
+  expect(batch.sequence).toHaveLength(3);
+  expect(batch.best_cost).toBeLessThan(batch.initial_cost);
+  expect(batch.best_cost).toBe(
+    Math.min(...batch.results.map((row: { best_cost: number }) => row.best_cost)),
+  );
+  await expect(optimized).toContainText('Visit 1 of 3');
+  await expect(optimized).toContainText(/hill climbing/i);
+  await expect(optimized).toContainText(/genetic algorithm/i);
+  await expect(page.getByRole('heading', { name: 'Vehicle moving automatically' })).toBeVisible();
+  await optimized.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath('01-optimized-visits.png') });
+  await page.getByLabel('Simulation speed').selectOption('4');
+  await expect(optimized).toContainText('All optimized visits complete', { timeout: 55_000 });
+  const overview = await (await page.request.get('/api/geo/autonomous?region=park-road')).json();
+  const visits = overview
+    .filter((row: { batch?: { id: string } }) => row.batch?.id === batch.id)
+    .sort(
+      (a: { batch: { stop: number } }, b: { batch: { stop: number } }) => a.batch.stop - b.batch.stop,
+    );
+  expect(visits).toHaveLength(3);
+  const finished = await Promise.all(
+    visits.map(async (visit: { id: string }) =>
+      (await page.request.get(`/api/geo/autonomous/${visit.id}`)).json(),
+    ),
+  );
+  expect(finished.map((visit) => visit.status)).toEqual(['complete', 'complete', 'complete']);
+  expect(finished.map((visit) => visit.motion.vehicle)).toEqual(Array(3).fill(batch.unit));
+  expect(finished.every((visit) => visit.motion.traveled_m > 0)).toBe(true);
+  for (let index = 1; index < finished.length; index++) {
+    expect(finished[index].stages.response.position).toEqual(finished[index - 1].motion.position);
+  }
+  await optimized.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath('02-optimized-sequence-complete.png') });
+
+  const incompatible = await page.request.post('/api/geo/autonomous/on-site-sequence', {
+    data: {
+      reports: finished.slice(0, 2).map((visit, index) => ({
+        ...visit.report,
+        condition: index === 0 ? 'danger' : 'clear',
+      })),
+    },
+  });
+  expect(incompatible.status()).toBe(422);
+  expect((await incompatible.json()).detail).toContain('moderate-priority');
+
+  async function reportEmergency(note: string, condition: string) {
+    if (await intake.isVisible()) await intake.click();
+    await page.getByLabel('Incident details').fill(note);
+    await page.getByLabel('Observable condition').selectOption(condition);
+    const reply = page.waitForResponse(
+      (value) => value.request().method() === 'POST' && value.url().endsWith('/api/geo/autonomous'),
+    );
+    await page.getByRole('button', { name: 'Report Emergency', exact: true }).click();
+    const result = await reply;
+    expect(result.status()).toBe(202);
+    const entry = await result.json();
+    await expect(page.getByRole('heading', { name: 'Vehicle moving automatically' })).toBeVisible();
+    return entry.id as string;
+  }
+
+  const ordinary = await reportEmergency('Acceptance ordinary report', 'clear');
+  await page.getByRole('button', { name: 'Pause simulation' }).click();
+  await expect(page.getByRole('heading', { name: 'Paused by supervisor' })).toBeVisible();
+  const urgent = await reportEmergency('Acceptance urgent report', 'danger');
+  const current = await Promise.all(
+    [ordinary, urgent].map(async (id) => (await page.request.get(`/api/geo/autonomous/${id}`)).json()),
+  );
+  expect(current.map((run) => run.analysis.requirements.severity)).toEqual(['moderate', 'critical']);
+  expect(current[0].motion.vehicle).not.toBe(current[1].motion.vehicle);
+  const allocation = current[1].timeline.find(
+    (entry: { agent: string }) => entry.agent === 'Resource allocation',
+  );
+  expect(allocation.inputs.reserved).toContain(current[0].motion.vehicle);
+  await page.getByLabel('Autonomous mission status').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath('03-priority-and-reservation.png') });
+  const { writeFile } = await import('node:fs/promises');
+  await writeFile(
+    info.outputPath('optimized-visits.json'),
+    JSON.stringify({ finished, current }, null, 2),
+  );
+});
