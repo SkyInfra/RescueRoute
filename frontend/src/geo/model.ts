@@ -16,7 +16,16 @@ export type Workspace =
 export type Equipment = 'medical' | 'fire' | 'extrication' | 'water';
 export type UnitKind = 'ambulance' | 'firetruck' | 'rescue';
 export type Category =
-  'accident' | 'medical' | 'fire' | 'flood' | 'multiple' | 'infrastructure' | 'industrial';
+  | 'accident'
+  | 'medical'
+  | 'fire'
+  | 'vehicle_fire'
+  | 'collapse'
+  | 'flood'
+  | 'multiple'
+  | 'infrastructure'
+  | 'industrial'
+  | 'unknown';
 export type MapTool =
   'inspect' | 'incident' | 'start' | 'goal' | 'vehicle' | 'close' | 'hospital' | 'hazard' | 'traffic';
 export type Conditions = {
@@ -246,7 +255,10 @@ export const categories: Record<Category, string> = {
   accident: 'Road accident',
   medical: 'Medical emergency',
   fire: 'Building fire',
-  flood: 'Flood-related closure',
+  vehicle_fire: 'Vehicle fire',
+  collapse: 'Building collapse',
+  flood: 'Flood or natural disaster',
+  unknown: 'Uncertain emergency',
   multiple: 'Multiple-location emergency',
   industrial: 'Industrial accident',
   infrastructure: 'Infrastructure disruption',
@@ -357,4 +369,4 @@ export type HistoryRow = {
 };
 export type RunData = { input: Record<string, unknown>; output: Record<string, unknown> };
 export type MapMode = 'street' | 'dark' | 'analysis';
-export type Camera = { points: Position[]; token: number };
+export type Camera = { points: Position[]; token: number; avoidPanel?: boolean };

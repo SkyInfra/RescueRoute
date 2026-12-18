@@ -17,3 +17,7 @@ eligible_transport(Incident, Hospital) :-
     hospital_requirement(Incident, Capability),
     simulated_hospital(Hospital, Capability, available),
     transport_witness(Incident, Hospital).
+
+inferred_response(Capability, Rule) :-
+    response_rule(Rule, Capability),
+    forall(response_premise(Rule, Fact), reported_fact(Fact)).

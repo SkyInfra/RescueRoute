@@ -218,13 +218,7 @@ class Mission:
                     )
                     self.plan()
                 else:
-                    self.status = "complete"
-                    self.add_event(
-                        "arrival",
-                        "Simulated hospital transport complete."
-                        if self.phase == "transport"
-                        else "Reached the emergency. Simulated on-site response complete.",
-                    )
+                    self.finish()
                 continue
             segment = self.data.edges[self.route["edge_ids"][self.edge_index]]
             if not self.offset and may_enter and not may_enter(segment.road.corridor):
@@ -241,6 +235,15 @@ class Mission:
                 self.node = segment.road.v
                 self.edge_index += 1
                 self.offset = 0.0
+
+    def finish(self):
+        self.status = "complete"
+        self.add_event(
+            "arrival",
+            "Simulated hospital transport complete."
+            if self.phase == "transport"
+            else "Reached the emergency. Simulated on-site response complete.",
+        )
 
     def current_corridor(self):
         edges = self.route["edge_ids"] if self.route else ()

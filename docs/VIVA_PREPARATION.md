@@ -65,3 +65,11 @@ With domain Accident={Rescue}, Medical={Ambulance, Rescue}, battery/time budget 
 - **What did the final emergency actually measure?** The simulated vehicle travelled 4,308.10 m and spent 408.92 simulated seconds. The reported hospital name and road geometry came from the mapped extract. Its capacity and the emergency outcome were simulated.
 
 [Final acceptance evidence](../artifacts/acceptance/README.md)
+
+## Multi-resource response
+
+- **Why can one report dispatch two vehicles?** Observations add required capabilities. The forward engine derives each capability, backward chaining explains it, and the predefined SWI-Prolog predicate independently returns its rule bindings.
+- **How does a fire engine route differ?** The simulator excludes selected OSM road classes for the fire brigade. The five searches compare paths on that filtered graph, and route validation checks each selected edge against the same rule.
+- **How does the simulator handle a missing engine?** The CSP reserves the largest feasible set of distinct vehicles. It reports the uncovered firefighting capability. A feasible ambulance can complete its own task while the incident remains a partial response.
+- **What is protected during concurrent dispatch?** Active vehicles and the optimized sequence's assigned unit remain reserved. Independent reports can use other available vehicles. Global preemption and a priority retry queue remain outside the implementation.
+- **What does a nonmedical arrival mean?** The simulated vehicle follows a mapped road route. Its fire or rescue operation is a symbolic event, while only the ambulance can enter the hospital-transport lifecycle.

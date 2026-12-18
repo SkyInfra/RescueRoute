@@ -26,6 +26,8 @@ rows(recommendations, Rows) :-
     findall(_{victim:Victim,priority:Priority,vehicle:Vehicle,reason:Reason},
         recommendation(Victim, Priority, Vehicle, Reason), Results),
     sort(priority, @=<, Results, Rows).
+rows(response_requirements, Rows) :-
+    findall(_{capability:Capability,rule:Rule}, inferred_response(Capability, Rule), Rows).
 rows(transport_eligibility, Rows) :-
     findall(_{incident:Incident,hospital:Hospital}, eligible_transport(Incident, Hospital), Rows).
 rows(reasons, Rows) :-

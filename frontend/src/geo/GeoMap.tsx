@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import type { GeoJSONSource, StyleSpecification } from 'maplibre-gl';
 import { routeColors, type RouteGroup } from './AutonomousRoutes';
+import type { Responder } from './Autonomous';
 import along from '@turf/along';
 import length from '@turf/length';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -38,6 +39,7 @@ type Props = {
   dispatchGroups?: RouteGroup[];
   dispatchPrefix?: string;
   dispatchSelection?: Route | null;
+  dispatchFleet?: Responder[];
   highlight?: string[];
   fitToken: number;
   panel: boolean;
@@ -357,6 +359,9 @@ function addLayers(map: maplibregl.Map, data: MapData) {
   icon(map, 'destination', 'B', '#fff', '#1e7570', true);
   icon(map, 'current', '•', '#fff', '#ac741d', true);
   icon(map, 'vehicle', '➤', '#fff', '#1767bc', true);
+  icon(map, 'ambulance', '+', '#fff', '#1767bc', true);
+  icon(map, 'firetruck', 'F', '#fff', '#ad4116', true);
+  icon(map, 'rescue', 'R', '#fff', '#6c39a5', true);
   icon(map, 'private-location', '•', '#fff', '#7847a9', true);
   icon(map, 'unit', '•', '#fff', '#345e7e', true);
   icon(map, 'rejected', '×', '#fff', '#ae343b', true);
@@ -379,6 +384,34 @@ function addLayers(map: maplibregl.Map, data: MapData) {
       'icon-size': ['case', ['get', 'selected'], 1.16, 0.89],
       'icon-allow-overlap': true,
       'icon-rotate': ['coalesce', ['get', 'bearing'], 0],
+      'icon-offset': [
+        'match',
+        ['get', 'image'],
+        'firetruck',
+        ['literal', [13, -10]],
+        'rescue',
+        ['literal', [-13, 11]],
+        ['literal', [0, 0]],
+      ],
+    },
+  });
+  map.addLayer({
+    id: 'dispatch-vehicle-labels',
+    type: 'symbol',
+    source: 'operation-points',
+    filter: ['has', 'vehicleLabel'],
+    layout: {
+      'icon-image': ['get', 'vehicleLabel'],
+      'icon-offset': [
+        'match',
+        ['get', 'image'],
+        'firetruck',
+        ['literal', [29, -22]],
+        'rescue',
+        ['literal', [-30, 24]],
+        ['literal', [0, 22]],
+      ],
+      'icon-allow-overlap': true,
     },
   });
 }
@@ -406,18 +439,20 @@ function updateLayers(map: maplibregl.Map, props: Props) {
     selected = false,
     bearing?: number,
     facility?: string,
+    vehicleLabel?: string,
   ) => {
     if (coords)
       points.push({
         type: 'Feature',
         geometry: { type: 'Point', coordinates: coords },
-        properties: { image, selected, bearing, facility },
+        properties: { image, selected, bearing, facility, vehicleLabel },
       });
   };
   if (props.visibleLayers.explored) emit(props.explored ?? [], 'exploration');
   if (props.visibleLayers.frontier) emit(props.frame?.frontier_edges ?? [], 'frontier');
   if (typeof props.frame?.edge_id === 'string') emit([props.frame.edge_id], 'candidate');
   emit(props.mission?.previous_edges ?? [], 'old');
+  props.dispatchFleet?.forEach((entry) => emit(entry.motion.previous_edges, 'old'));
   props.mission?.fleet?.forEach((unit) => emit(unit.remaining.edge_ids, 'overlay', '#278b8a'));
   if (props.frame?.event === 'reject' && props.frame.edge_id) emit([props.frame.edge_id], 'closed');
   props.overlay?.forEach((layer) => emit(layer.edges, 'overlay', layer.color));
@@ -426,7 +461,22 @@ function updateLayers(map: maplibregl.Map, props: Props) {
       const prefix = props.dispatchPrefix ? [props.dispatchPrefix] : [];
       emit([...prefix, ...group.edge_ids], 'dispatch-' + group.algorithms[0]);
     }
-    emit(props.dispatchSelection?.edge_ids ?? [], 'dispatch-selected');
+    if (props.dispatchFleet && props.dispatchFleet.length > 1) {
+      for (const responder of props.dispatchFleet) {
+        if (responder.motion.status !== 'unreachable')
+          emit(responder.motion.route?.edge_ids ?? [], 'dispatch-selected');
+      }
+    } else {
+      emit(props.dispatchSelection?.edge_ids ?? [], 'dispatch-selected');
+    }
+    map.getContainer().dataset.dispatchVehicles = JSON.stringify(
+      (props.dispatchFleet ?? []).map((entry) => ({
+        id: entry.id,
+        type: entry.type,
+        position: entry.motion.position,
+        edges: entry.motion.status === 'unreachable' ? [] : (entry.motion.route?.edge_ids ?? []),
+      })),
+    );
     const selected = lines.filter((feature) => feature.properties?.kind === 'dispatch-selected');
     map.getContainer().dataset.selectedRouteEdges = selected
       .map((feature) => feature.properties?.edge)
@@ -456,6 +506,7 @@ function updateLayers(map: maplibregl.Map, props: Props) {
     'hazard',
   );
   emit(props.mission?.closures ?? props.scenario.conditions.closures, 'closed');
+  props.dispatchFleet?.forEach((entry) => emit(entry.motion.closures, 'closed'));
   props.scenario.emergencies.forEach((incident) =>
     point(data.nodes[incident.node], 'incident', props.highlight?.includes(incident.id)),
   );
@@ -463,6 +514,7 @@ function updateLayers(map: maplibregl.Map, props: Props) {
     .filter(
       (unit) =>
         unit.id !== props.mission?.vehicle &&
+        !props.dispatchFleet?.some((entry) => entry.id === unit.id) &&
         !props.mission?.fleet?.some((active) => active.vehicle === unit.id),
     )
     .forEach((unit) => {
@@ -489,8 +541,15 @@ function updateLayers(map: maplibregl.Map, props: Props) {
   props.mission?.fleet
     ?.filter((unit) => unit.vehicle !== props.mission?.vehicle)
     .forEach((unit) => point(unit.position, 'vehicle', true, unit.bearing - 90));
-  if (props.mission?.position)
+  if (props.dispatchFleet?.length) {
+    for (const entry of props.dispatchFleet) {
+      const label = 'dispatch-label-' + entry.id;
+      icon(map, label, entry.id.replaceAll('_', ' '), '#17314a', '#f9fff6');
+      point(entry.motion.position, entry.type, true, 0, undefined, label);
+    }
+  } else if (props.mission?.position) {
     point(props.mission.position, 'vehicle', true, props.mission.bearing - 90);
+  }
   (map.getSource('operation-lines') as GeoJSONSource | undefined)?.setData({
     type: 'FeatureCollection',
     features: lines,
@@ -530,8 +589,14 @@ function positionCamera(map: maplibregl.Map, camera?: Camera) {
   }
   const bounds = new maplibregl.LngLatBounds(camera.points[0], camera.points[0]);
   camera.points.forEach((point) => bounds.extend(point));
+  const host = map.getContainer();
+  const panel =
+    camera.avoidPanel && host.clientWidth > 650
+      ? host.closest('.geo-main')?.querySelector('.decision-panel')?.getBoundingClientRect()
+      : undefined;
+  const right = panel ? Math.max(105, host.getBoundingClientRect().right - panel.left + 28) : 105;
   map.fitBounds(bounds, {
-    padding: { top: 65, bottom: 100, left: 55, right: 105 },
+    padding: { top: 65, bottom: 100, left: 55, right },
     duration: 420,
     maxZoom: 17,
     bearing: 0,

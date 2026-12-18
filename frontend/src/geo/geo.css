@@ -1597,3 +1597,38 @@ thead {
 .route-comparison .result-table th small.route-valid {
   display: inline;
 }
+
+.dispatch-vehicle-tabs,
+.dispatch-observations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.dispatch-observations {
+  border: 1px solid #dce4eb;
+  padding: 6px 8px;
+}
+.dispatch-observations legend,
+.dispatch-vehicle-tabs button {
+  font-size: 0.78rem;
+}
+.dispatch-observations input[type='checkbox'] {
+  width: auto;
+}
+.dispatch-observations > label:first-of-type {
+  width: 100%;
+}
+.dispatch-team {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dispatch-team li,
+.dispatch-final-task {
+  padding: 5px 0;
+  border-top: 1px solid #dce4eb;
+}
+.dispatch-team li span {
+  display: block;
+  font-size: 0.79rem;
+}

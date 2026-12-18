@@ -20,6 +20,7 @@ export type Candidate = Partial<Route> & {
 export type RouteGroup = { algorithms: Algorithm[]; edge_ids: string[] };
 export type Comparison = {
   id?: string;
+  vehicle?: string;
   phase?: string;
   kind?: string;
   prefix_edge?: string;

@@ -25,7 +25,7 @@ def valid_route(graph, route, start, goal):
         road = edge.road
         if (
             (road.u, road.v) != (path[index], path[index + 1])
-            or road.corridor in graph.closed
+            or not graph.allows(edge)
             or len(road.shape) < 2
             or any(not isfinite(value) for point in road.shape for value in point)
         ):

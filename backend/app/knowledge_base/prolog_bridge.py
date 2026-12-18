@@ -17,6 +17,7 @@ QUERIES = (
     "capabilities",
     "reachable_locations",
     "transport_eligibility",
+    "response_requirements",
 )
 
 

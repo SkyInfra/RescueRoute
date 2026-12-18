@@ -1,0 +1,924 @@
+{
+  "medicalComplete": {
+    "status": "complete",
+    "category": "medical",
+    "position": [
+      73.1594,
+      33.6494
+    ],
+    "missing_capabilities": [],
+    "bindings": [
+      {
+        "capability": "medical",
+        "rule": "medical_category"
+      },
+      {
+        "capability": "medical",
+        "rule": "reported_injuries"
+      }
+    ],
+    "responders": [
+      {
+        "id": "medic_04",
+        "capability": "medical",
+        "status": "complete",
+        "phase": "transport",
+        "travelled_m": 3994.52,
+        "simulated_seconds": 338.69,
+        "hospital": "Islamabad Medical Complex",
+        "response_searches": [
+          {
+            "algorithm": "bfs",
+            "status": "found",
+            "distance_m": 1839.83,
+            "travel_seconds": 182.8,
+            "expanded": 279,
+            "compute_ms": 1.038457965478301,
+            "path_cost": 182.800488,
+            "termination": "found"
+          },
+          {
+            "algorithm": "dfs",
+            "status": "found",
+            "distance_m": 7072.95,
+            "travel_seconds": 981.35,
+            "expanded": 995,
+            "compute_ms": 8.31358297728002,
+            "path_cost": 981.346289,
+            "termination": "found"
+          },
+          {
+            "algorithm": "ids",
+            "status": "found",
+            "distance_m": 1839.83,
+            "travel_seconds": 182.8,
+            "expanded": 4175,
+            "compute_ms": 19.58020799793303,
+            "path_cost": 182.800488,
+            "termination": "found"
+          },
+          {
+            "algorithm": "ucs",
+            "status": "found",
+            "distance_m": 1800.65,
+            "travel_seconds": 136.2,
+            "expanded": 370,
+            "compute_ms": 1.8204170046374202,
+            "path_cost": 136.201659,
+            "termination": "found"
+          },
+          {
+            "algorithm": "astar",
+            "status": "found",
+            "distance_m": 1800.65,
+            "travel_seconds": 136.2,
+            "expanded": 279,
+            "compute_ms": 5.416500032879412,
+            "path_cost": 136.201659,
+            "termination": "found"
+          }
+        ],
+        "replans": []
+      }
+    ]
+  },
+  "fireComplete": {
+    "status": "complete",
+    "category": "fire",
+    "position": [
+      73.1633,
+      33.6462
+    ],
+    "missing_capabilities": [],
+    "bindings": [
+      {
+        "capability": "firefighting",
+        "rule": "building_fire"
+      }
+    ],
+    "responders": [
+      {
+        "id": "engine_03",
+        "capability": "firefighting",
+        "status": "complete",
+        "phase": "firefighting",
+        "travelled_m": 895.76,
+        "simulated_seconds": 107.49,
+        "hospital": null,
+        "response_searches": [
+          {
+            "algorithm": "bfs",
+            "status": "found",
+            "distance_m": 895.76,
+            "travel_seconds": 107.49,
+            "expanded": 13,
+            "compute_ms": 0.09820901323109865,
+            "path_cost": 107.49088,
+            "termination": "found"
+          },
+          {
+            "algorithm": "dfs",
+            "status": "found",
+            "distance_m": 1042.83,
+            "travel_seconds": 120.75,
+            "expanded": 6,
+            "compute_ms": 0.039624981582164764,
+            "path_cost": 120.754639,
+            "termination": "found"
+          },
+          {
+            "algorithm": "ids",
+            "status": "found",
+            "distance_m": 895.76,
+            "travel_seconds": 107.49,
+            "expanded": 27,
+            "compute_ms": 0.11408294085413218,
+            "path_cost": 107.49088,
+            "termination": "found"
+          },
+          {
+            "algorithm": "ucs",
+            "status": "found",
+            "distance_m": 895.76,
+            "travel_seconds": 107.49,
+            "expanded": 26,
+            "compute_ms": 0.14841696247458458,
+            "path_cost": 107.49088,
+            "termination": "found"
+          },
+          {
+            "algorithm": "astar",
+            "status": "found",
+            "distance_m": 895.76,
+            "travel_seconds": 107.49,
+            "expanded": 14,
+            "compute_ms": 0.1217500539496541,
+            "path_cost": 107.49088,
+            "termination": "found"
+          }
+        ],
+        "replans": []
+      }
+    ]
+  },
+  "accidentComplete": {
+    "status": "complete",
+    "category": "accident",
+    "position": [
+      73.1579,
+      33.6501
+    ],
+    "missing_capabilities": [],
+    "bindings": [
+      {
+        "capability": "medical",
+        "rule": "reported_injuries"
+      }
+    ],
+    "responders": [
+      {
+        "id": "medic_04",
+        "capability": "medical",
+        "status": "complete",
+        "phase": "transport",
+        "travelled_m": 3836.46,
+        "simulated_seconds": 300.76,
+        "hospital": "Islamabad Medical Complex",
+        "response_searches": [
+          {
+            "algorithm": "bfs",
+            "status": "found",
+            "distance_m": 1760.8,
+            "travel_seconds": 163.83,
+            "expanded": 255,
+            "compute_ms": 1.0260409908369184,
+            "path_cost": 163.833048,
+            "termination": "found"
+          },
+          {
+            "algorithm": "dfs",
+            "status": "found",
+            "distance_m": 6993.92,
+            "travel_seconds": 962.38,
+            "expanded": 988,
+            "compute_ms": 7.451958954334259,
+            "path_cost": 962.378849,
+            "termination": "found"
+          },
+          {
+            "algorithm": "ids",
+            "status": "found",
+            "distance_m": 1760.8,
+            "travel_seconds": 163.83,
+            "expanded": 2877,
+            "compute_ms": 17.299125087447464,
+            "path_cost": 163.833048,
+            "termination": "found"
+          },
+          {
+            "algorithm": "ucs",
+            "status": "found",
+            "distance_m": 1721.61,
+            "travel_seconds": 117.23,
+            "expanded": 300,
+            "compute_ms": 1.7466670833528042,
+            "path_cost": 117.234219,
+            "termination": "found"
+          },
+          {
+            "algorithm": "astar",
+            "status": "found",
+            "distance_m": 1721.61,
+            "travel_seconds": 117.23,
+            "expanded": 208,
+            "compute_ms": 2.5682500563561916,
+            "path_cost": 117.234219,
+            "termination": "found"
+          }
+        ],
+        "replans": []
+      }
+    ]
+  },
+  "combined": {
+    "status": "moving",
+    "category": "accident",
+    "position": [
+      73.1579,
+      33.6501
+    ],
+    "missing_capabilities": [],
+    "bindings": [
+      {
+        "capability": "medical",
+        "rule": "reported_injuries"
+      },
+      {
+        "capability": "firefighting",
+        "rule": "reported_fire"
+      }
+    ],
+    "responders": [
+      {
+        "id": "medic_04",
+        "capability": "medical",
+        "status": "moving",
+        "phase": "response",
+        "travelled_m": 10,
+        "simulated_seconds": 1.2,
+        "hospital": "Islamabad Medical Complex",
+        "response_searches": [
+          {
+            "algorithm": "bfs",
+            "status": "found",
+            "distance_m": 2075.85,
+            "travel_seconds": 194.4,
+            "expanded": 201,
+            "compute_ms": 2.166292048059404,
+            "path_cost": 194.402654,
+            "termination": "found"
+          },
+          {
+            "algorithm": "dfs",
+            "status": "found",
+            "distance_m": 8364.24,
+            "travel_seconds": 951.28,
+            "expanded": 396,
+            "compute_ms": 3.2145410077646375,
+            "path_cost": 951.280402,
+            "termination": "found"
+          },
+          {
+            "algorithm": "ids",
+            "status": "found",
+            "distance_m": 2075.85,
+            "travel_seconds": 194.4,
+            "expanded": 1778,
+            "compute_ms": 5.079084075987339,
+            "path_cost": 194.402654,
+            "termination": "found"
+          },
+          {
+            "algorithm": "ucs",
+            "status": "found",
+            "distance_m": 2075.85,
+            "travel_seconds": 194.4,
+            "expanded": 125,
+            "compute_ms": 1.0866669472306967,
+            "path_cost": 194.402654,
+            "termination": "found"
+          },
+          {
+            "algorithm": "astar",
+            "status": "found",
+            "distance_m": 2075.85,
+            "travel_seconds": 194.4,
+            "expanded": 60,
+            "compute_ms": 0.6964579224586487,
+            "path_cost": 194.402654,
+            "termination": "found"
+          }
+        ],
+        "replans": []
+      },
+      {
+        "id": "engine_03",
+        "capability": "firefighting",
+        "status": "moving",
+        "phase": "response",
+        "travelled_m": 20,
+        "simulated_seconds": 1.2,
+        "hospital": null,
+        "response_searches": [
+          {
+            "algorithm": "bfs",
+            "status": "found",
+            "distance_m": 895.76,
+            "travel_seconds": 107.49,
+            "expanded": 14,
+            "compute_ms": 0.10362500324845314,
+            "path_cost": 107.49088,
+            "termination": "found"
+          },
+          {
+            "algorithm": "dfs",
+            "status": "found",
+            "distance_m": 7729.65,
+            "travel_seconds": 685.75,
+            "expanded": 239,
+            "compute_ms": 1.7395829781889915,
+            "path_cost": 685.75238,
+            "termination": "found"
+          },
+          {
+            "algorithm": "ids",
+            "status": "found",
+            "distance_m": 895.76,
+            "travel_seconds": 107.49,
+            "expanded": 32,
+            "compute_ms": 0.147709040902555,
+            "path_cost": 107.49088,
+            "termination": "found"
+          },
+          {
+            "algorithm": "ucs",
+            "status": "found",
+            "distance_m": 857.49,
+            "travel_seconds": 65.39,
+            "expanded": 66,
+            "compute_ms": 0.3665830008685589,
+            "path_cost": 65.386532,
+            "termination": "found"
+          },
+          {
+            "algorithm": "astar",
+            "status": "found",
+            "distance_m": 857.49,
+            "travel_seconds": 65.39,
+            "expanded": 37,
+            "compute_ms": 0.26416697073727846,
+            "path_cost": 65.386532,
+            "termination": "found"
+          }
+        ],
+        "replans": []
+      }
+    ]
+  },
+  "replanned": {
+    "status": "moving",
+    "category": "accident",
+    "position": [
+      73.1579,
+      33.6501
+    ],
+    "missing_capabilities": [],
+    "bindings": [
+      {
+        "capability": "medical",
+        "rule": "reported_injuries"
+      },
+      {
+        "capability": "firefighting",
+        "rule": "reported_fire"
+      }
+    ],
+    "responders": [
+      {
+        "id": "medic_04",
+        "capability": "medical",
+        "status": "moving",
+        "phase": "response",
+        "travelled_m": 140,
+        "simulated_seconds": 16.8,
+        "hospital": "Islamabad Medical Complex",
+        "response_searches": [
+          {
+            "algorithm": "bfs",
+            "status": "found",
+            "distance_m": 2075.85,
+            "travel_seconds": 194.4,
+            "expanded": 201,
+            "compute_ms": 2.166292048059404,
+            "path_cost": 194.402654,
+            "termination": "found"
+          },
+          {
+            "algorithm": "dfs",
+            "status": "found",
+            "distance_m": 8364.24,
+            "travel_seconds": 951.28,
+            "expanded": 396,
+            "compute_ms": 3.2145410077646375,
+            "path_cost": 951.280402,
+            "termination": "found"
+          },
+          {
+            "algorithm": "ids",
+            "status": "found",
+            "distance_m": 2075.85,
+            "travel_seconds": 194.4,
+            "expanded": 1778,
+            "compute_ms": 5.079084075987339,
+            "path_cost": 194.402654,
+            "termination": "found"
+          },
+          {
+            "algorithm": "ucs",
+            "status": "found",
+            "distance_m": 2075.85,
+            "travel_seconds": 194.4,
+            "expanded": 125,
+            "compute_ms": 1.0866669472306967,
+            "path_cost": 194.402654,
+            "termination": "found"
+          },
+          {
+            "algorithm": "astar",
+            "status": "found",
+            "distance_m": 2075.85,
+            "travel_seconds": 194.4,
+            "expanded": 60,
+            "compute_ms": 0.6964579224586487,
+            "path_cost": 194.402654,
+            "termination": "found"
+          }
+        ],
+        "replans": [
+          {
+            "edge": "6644917098:6644917085:0",
+            "previous_s": 177.61,
+            "replacement_s": 631.99
+          }
+        ]
+      },
+      {
+        "id": "engine_03",
+        "capability": "firefighting",
+        "status": "moving",
+        "phase": "response",
+        "travelled_m": 280,
+        "simulated_seconds": 16.8,
+        "hospital": null,
+        "response_searches": [
+          {
+            "algorithm": "bfs",
+            "status": "found",
+            "distance_m": 895.76,
+            "travel_seconds": 107.49,
+            "expanded": 14,
+            "compute_ms": 0.10362500324845314,
+            "path_cost": 107.49088,
+            "termination": "found"
+          },
+          {
+            "algorithm": "dfs",
+            "status": "found",
+            "distance_m": 7729.65,
+            "travel_seconds": 685.75,
+            "expanded": 239,
+            "compute_ms": 1.7395829781889915,
+            "path_cost": 685.75238,
+            "termination": "found"
+          },
+          {
+            "algorithm": "ids",
+            "status": "found",
+            "distance_m": 895.76,
+            "travel_seconds": 107.49,
+            "expanded": 32,
+            "compute_ms": 0.147709040902555,
+            "path_cost": 107.49088,
+            "termination": "found"
+          },
+          {
+            "algorithm": "ucs",
+            "status": "found",
+            "distance_m": 857.49,
+            "travel_seconds": 65.39,
+            "expanded": 66,
+            "compute_ms": 0.3665830008685589,
+            "path_cost": 65.386532,
+            "termination": "found"
+          },
+          {
+            "algorithm": "astar",
+            "status": "found",
+            "distance_m": 857.49,
+            "travel_seconds": 65.39,
+            "expanded": 37,
+            "compute_ms": 0.26416697073727846,
+            "path_cost": 65.386532,
+            "termination": "found"
+          }
+        ],
+        "replans": []
+      }
+    ]
+  },
+  "afterClosure": {
+    "status": "complete",
+    "category": "accident",
+    "position": [
+      73.1579,
+      33.6501
+    ],
+    "missing_capabilities": [],
+    "bindings": [
+      {
+        "capability": "medical",
+        "rule": "reported_injuries"
+      },
+      {
+        "capability": "firefighting",
+        "rule": "reported_fire"
+      }
+    ],
+    "responders": [
+      {
+        "id": "medic_04",
+        "capability": "medical",
+        "status": "complete",
+        "phase": "transport",
+        "travelled_m": 8334,
+        "simulated_seconds": 832.31,
+        "hospital": "Islamabad Medical Complex",
+        "response_searches": [
+          {
+            "algorithm": "bfs",
+            "status": "found",
+            "distance_m": 2075.85,
+            "travel_seconds": 194.4,
+            "expanded": 201,
+            "compute_ms": 2.166292048059404,
+            "path_cost": 194.402654,
+            "termination": "found"
+          },
+          {
+            "algorithm": "dfs",
+            "status": "found",
+            "distance_m": 8364.24,
+            "travel_seconds": 951.28,
+            "expanded": 396,
+            "compute_ms": 3.2145410077646375,
+            "path_cost": 951.280402,
+            "termination": "found"
+          },
+          {
+            "algorithm": "ids",
+            "status": "found",
+            "distance_m": 2075.85,
+            "travel_seconds": 194.4,
+            "expanded": 1778,
+            "compute_ms": 5.079084075987339,
+            "path_cost": 194.402654,
+            "termination": "found"
+          },
+          {
+            "algorithm": "ucs",
+            "status": "found",
+            "distance_m": 2075.85,
+            "travel_seconds": 194.4,
+            "expanded": 125,
+            "compute_ms": 1.0866669472306967,
+            "path_cost": 194.402654,
+            "termination": "found"
+          },
+          {
+            "algorithm": "astar",
+            "status": "found",
+            "distance_m": 2075.85,
+            "travel_seconds": 194.4,
+            "expanded": 60,
+            "compute_ms": 0.6964579224586487,
+            "path_cost": 194.402654,
+            "termination": "found"
+          }
+        ],
+        "replans": [
+          {
+            "edge": "6644917098:6644917085:0",
+            "previous_s": 177.61,
+            "replacement_s": 631.99
+          }
+        ]
+      },
+      {
+        "id": "engine_03",
+        "capability": "firefighting",
+        "status": "complete",
+        "phase": "firefighting",
+        "travelled_m": 857.49,
+        "simulated_seconds": 65.39,
+        "hospital": null,
+        "response_searches": [
+          {
+            "algorithm": "bfs",
+            "status": "found",
+            "distance_m": 895.76,
+            "travel_seconds": 107.49,
+            "expanded": 14,
+            "compute_ms": 0.10362500324845314,
+            "path_cost": 107.49088,
+            "termination": "found"
+          },
+          {
+            "algorithm": "dfs",
+            "status": "found",
+            "distance_m": 7729.65,
+            "travel_seconds": 685.75,
+            "expanded": 239,
+            "compute_ms": 1.7395829781889915,
+            "path_cost": 685.75238,
+            "termination": "found"
+          },
+          {
+            "algorithm": "ids",
+            "status": "found",
+            "distance_m": 895.76,
+            "travel_seconds": 107.49,
+            "expanded": 32,
+            "compute_ms": 0.147709040902555,
+            "path_cost": 107.49088,
+            "termination": "found"
+          },
+          {
+            "algorithm": "ucs",
+            "status": "found",
+            "distance_m": 857.49,
+            "travel_seconds": 65.39,
+            "expanded": 66,
+            "compute_ms": 0.3665830008685589,
+            "path_cost": 65.386532,
+            "termination": "found"
+          },
+          {
+            "algorithm": "astar",
+            "status": "found",
+            "distance_m": 857.49,
+            "travel_seconds": 65.39,
+            "expanded": 37,
+            "compute_ms": 0.26416697073727846,
+            "path_cost": 65.386532,
+            "termination": "found"
+          }
+        ],
+        "replans": []
+      }
+    ]
+  },
+  "collapseComplete": {
+    "status": "complete",
+    "category": "collapse",
+    "position": [
+      73.1579,
+      33.6501
+    ],
+    "missing_capabilities": [],
+    "bindings": [
+      {
+        "capability": "medical",
+        "rule": "reported_injuries"
+      },
+      {
+        "capability": "extrication",
+        "rule": "reported_entrapment"
+      },
+      {
+        "capability": "extrication",
+        "rule": "building_collapse"
+      }
+    ],
+    "responders": [
+      {
+        "id": "medic_04",
+        "capability": "medical",
+        "status": "complete",
+        "phase": "transport",
+        "travelled_m": 3836.46,
+        "simulated_seconds": 300.76,
+        "hospital": "Islamabad Medical Complex",
+        "response_searches": [
+          {
+            "algorithm": "bfs",
+            "status": "found",
+            "distance_m": 1760.8,
+            "travel_seconds": 163.83,
+            "expanded": 255,
+            "compute_ms": 2.4641669588163495,
+            "path_cost": 163.833048,
+            "termination": "found"
+          },
+          {
+            "algorithm": "dfs",
+            "status": "found",
+            "distance_m": 6993.92,
+            "travel_seconds": 962.38,
+            "expanded": 988,
+            "compute_ms": 13.452582992613316,
+            "path_cost": 962.378849,
+            "termination": "found"
+          },
+          {
+            "algorithm": "ids",
+            "status": "found",
+            "distance_m": 1760.8,
+            "travel_seconds": 163.83,
+            "expanded": 2877,
+            "compute_ms": 21.914082928560674,
+            "path_cost": 163.833048,
+            "termination": "found"
+          },
+          {
+            "algorithm": "ucs",
+            "status": "found",
+            "distance_m": 1721.61,
+            "travel_seconds": 117.23,
+            "expanded": 300,
+            "compute_ms": 3.3945420291274786,
+            "path_cost": 117.234219,
+            "termination": "found"
+          },
+          {
+            "algorithm": "astar",
+            "status": "found",
+            "distance_m": 1721.61,
+            "travel_seconds": 117.23,
+            "expanded": 208,
+            "compute_ms": 1.1834580218419433,
+            "path_cost": 117.234219,
+            "termination": "found"
+          }
+        ],
+        "replans": []
+      },
+      {
+        "id": "rescue_02",
+        "capability": "extrication",
+        "status": "complete",
+        "phase": "extrication",
+        "travelled_m": 2075.85,
+        "simulated_seconds": 194.4,
+        "hospital": null,
+        "response_searches": [
+          {
+            "algorithm": "bfs",
+            "status": "found",
+            "distance_m": 2075.85,
+            "travel_seconds": 194.4,
+            "expanded": 201,
+            "compute_ms": 1.3767499476671219,
+            "path_cost": 194.402654,
+            "termination": "found"
+          },
+          {
+            "algorithm": "dfs",
+            "status": "found",
+            "distance_m": 8364.24,
+            "travel_seconds": 951.28,
+            "expanded": 396,
+            "compute_ms": 2.0565419690683484,
+            "path_cost": 951.280402,
+            "termination": "found"
+          },
+          {
+            "algorithm": "ids",
+            "status": "found",
+            "distance_m": 2075.85,
+            "travel_seconds": 194.4,
+            "expanded": 1778,
+            "compute_ms": 18.724124995060265,
+            "path_cost": 194.402654,
+            "termination": "found"
+          },
+          {
+            "algorithm": "ucs",
+            "status": "found",
+            "distance_m": 2075.85,
+            "travel_seconds": 194.4,
+            "expanded": 125,
+            "compute_ms": 1.1795409955084324,
+            "path_cost": 194.402654,
+            "termination": "found"
+          },
+          {
+            "algorithm": "astar",
+            "status": "found",
+            "distance_m": 2075.85,
+            "travel_seconds": 194.4,
+            "expanded": 60,
+            "compute_ms": 1.6522920923307538,
+            "path_cost": 194.402654,
+            "termination": "found"
+          }
+        ],
+        "replans": []
+      }
+    ]
+  },
+  "partial": {
+    "status": "partial",
+    "category": "accident",
+    "position": [
+      73.1594,
+      33.6494
+    ],
+    "missing_capabilities": [
+      "firefighting"
+    ],
+    "bindings": [
+      {
+        "capability": "medical",
+        "rule": "reported_injuries"
+      },
+      {
+        "capability": "firefighting",
+        "rule": "reported_fire"
+      }
+    ],
+    "responders": [
+      {
+        "id": "medic_04",
+        "capability": "medical",
+        "status": "complete",
+        "phase": "transport",
+        "travelled_m": 3994.52,
+        "simulated_seconds": 338.69,
+        "hospital": "Islamabad Medical Complex",
+        "response_searches": [
+          {
+            "algorithm": "bfs",
+            "status": "found",
+            "distance_m": 1839.83,
+            "travel_seconds": 182.8,
+            "expanded": 279,
+            "compute_ms": 1.0577499633654952,
+            "path_cost": 182.800488,
+            "termination": "found"
+          },
+          {
+            "algorithm": "dfs",
+            "status": "found",
+            "distance_m": 7072.95,
+            "travel_seconds": 981.35,
+            "expanded": 995,
+            "compute_ms": 7.793833035975695,
+            "path_cost": 981.346289,
+            "termination": "found"
+          },
+          {
+            "algorithm": "ids",
+            "status": "found",
+            "distance_m": 1839.83,
+            "travel_seconds": 182.8,
+            "expanded": 4175,
+            "compute_ms": 18.291458021849394,
+            "path_cost": 182.800488,
+            "termination": "found"
+          },
+          {
+            "algorithm": "ucs",
+            "status": "found",
+            "distance_m": 1800.65,
+            "travel_seconds": 136.2,
+            "expanded": 370,
+            "compute_ms": 1.9383749458938837,
+            "path_cost": 136.201659,
+            "termination": "found"
+          },
+          {
+            "algorithm": "astar",
+            "status": "found",
+            "distance_m": 1800.65,
+            "travel_seconds": 136.2,
+            "expanded": 279,
+            "compute_ms": 1.590500003658235,
+            "path_cost": 136.201659,
+            "termination": "found"
+          }
+        ],
+        "replans": []
+      }
+    ]
+  }
+}

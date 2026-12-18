@@ -67,3 +67,26 @@ The [final matrix](FINAL_ACCEPTANCE_REPORT.md) records 11 verified modules and o
 | Offline execution and restart | Chrome blocked external browser traffic for the flagship. The application stopped and restarted cleanly on loopback with SWI-Prolog available. |
 
 [Check excerpts](../artifacts/acceptance/verification.txt)
+
+## Multi-emergency recording
+
+The fresh 1280 × 800 offline Chrome run used the same form and Python services as the normal application. The recorded road accident with fire and injuries dispatched `medic_04` and `engine_03`. Both moved along their road geometry. Closing `6644917098:6644917085:0` changed the ambulance's remaining estimate from 177.61 s to 631.99 s. The fire brigade retained its route and completed its simulated firefighting response. The ambulance completed hospital transport.
+
+The separate building fire ran `engine_03` and recorded a symbolic firefighting operation. The collapse dispatched `medic_04` and `rescue_02`, with distinct carrier and rescue outcomes. With the fire brigade reserved by an earlier paused mission, the new combined report dispatched only the ambulance and exported `partial` with `firefighting` listed as missing. Medical and injury-only accident reports also completed hospital transport in the same walkthrough.
+
+The rules combine observed facts through Python forward chaining, produce a backward proof for each capability, and compare the result with the bindings returned by SWI-Prolog. The CSP reserves distinct vehicles. Responder road restrictions are educational rules over stored road classes. When a multi-vehicle incident is missing a capability the other selected tasks can still finish. The application keeps regional reservations and rejects concurrent intake during the short assignment window. There is no automatic priority retry queue or interruption of protected tasks.
+
+[Offline recording, screenshots and exported results](../artifacts/multi-response/README.md)
+
+### Enhancement verification
+
+| Check | Observed result |
+| --- | --- |
+| Python regression | 123 passed, including real SWI-Prolog inference and regional reservation checks. Starlette reported one existing test-client deprecation warning. |
+| Chrome regression | 37 passed in one complete run against an isolated database. |
+| Recorded Chrome walkthrough | All seven scenarios passed in one offline test. The export, screenshots and recording come from that run. |
+| Frontend checks | Two Vitest tests passed. Ruff lint and formatting, ESLint, Prettier, TypeScript and the Vite production build passed. Vite reported existing dependency directive and bundle-size warnings. |
+| Dependency advisories | npm and pip-audit reported zero known advisories. The Python audit covered 64 installed packages. |
+| Local restart | The normal loopback services stopped and restarted. The health endpoint confirmed SWI-Prolog was available. |
+
+[Regression and build excerpts](../artifacts/multi-response/verification.txt)

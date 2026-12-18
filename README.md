@@ -53,3 +53,11 @@ After setup, run `./scripts/rescueroute start` and open [RescueRoute](http://127
 - [V8 specification](docs/V8_SPECIFICATION.md)
 - [V7 specification](docs/V7_SPECIFICATION.md)
 - [V5 scope](docs/V5_SPECIFICATION.md) and [execution requirements](docs/V5_EXECUTION_REQUIREMENTS.md)
+
+## Multi-resource emergency response
+
+Report an emergency from **Autonomous** and add what the caller can observe. The workspace derives medical, firefighting, rescue, and water-rescue requirements using an educational rule table. It assigns compatible simulated vehicles and shows each vehicle's five search results, selected route, and current task. Only ambulances perform modeled hospital transport. A partial response lists missing capabilities and can coexist with a valid dispatched vehicle.
+
+The roster and its availability are simulated. A base assignment uses a mapped fire station when an eligible access point is available. Otherwise the displayed base is a simulation position. The existing [laboratory workspaces](docs/AI_LAB_TRACEABILITY.md) remain available.
+
+[Multi-emergency scenarios](docs/DEMONSTRATION_GUIDE.md) · [Latest verification evidence](artifacts/multi-response/README.md)

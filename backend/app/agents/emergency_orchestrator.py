@@ -8,12 +8,13 @@ from uuid import uuid4
 from pydantic import Field, model_validator
 
 from ..geography.mission import Mission
-from ..geography.network import Position, dataset
+from ..geography.network import EdgeId, Position, dataset
 from ..geography.registry import CITIES, Region
-from ..geography.scenario import Category
+from ..geography.scenario import Category, Emergency
 from ..models import Input
-from .dispatch_policy import allocate_unit, analyze, roster, select_hospital
+from .dispatch_policy import allocate_resources, analyze, dispatch_graph, roster, select_hospital
 from .dispatch_routing import compare_routes
+from .response_rules import ROAD_LIMITS
 
 
 class EmergencyReport(Input):
@@ -22,7 +23,12 @@ class EmergencyReport(Input):
     position: Position | None = None
     category: Category = "medical"
     details: str = Field(default="", max_length=400)
-    people: int = Field(default=1, ge=1, le=12)
+    people: int | None = Field(default=None, ge=1, le=12)
+    injured: bool | None = None
+    active_fire: bool | None = None
+    trapped: bool | None = None
+    flooded: bool | None = None
+    closed_edges: list[EdgeId] = Field(default_factory=list, max_length=25)
     condition: Literal["clear", "trapped", "danger", "hazard"] = "clear"
     on_site: bool = False
     demonstration: bool = False
@@ -40,10 +46,11 @@ class EmergencyReport(Input):
 class AutonomousMission(Mission):
     """Inherit geographical movement and substitute autonomous route decisions."""
 
-    def __init__(self, scenario, incident, objective, allocation, dispatch):
+    def __init__(self, scenario, incident, objective, allocation, dispatch, capability="medical"):
         self.dispatch = dispatch
+        self.capability = capability
         self.incident = incident
-        self.hospital = dispatch.hospital
+        self.hospital = dispatch.hospital if incident.transport else None
         self.stages = {}
         self.replans = []
         self.response_distance = None
@@ -56,9 +63,27 @@ class AutonomousMission(Mission):
                 "Mission monitoring",
                 "Python road following",
                 "The selected simulated vehicle was dispatched automatically.",
-                inputs={"origin": self.node, "goal": self.goal},
+                inputs={"origin": self.node, "goal": self.goal, "capability": capability},
                 selected=self.unit.id,
             )
+
+    def graph(self):
+        return dispatch_graph(self.scenario, self.objective, self.incident.vehicle_type)
+
+    def finish(self):
+        if self.capability == "medical" or self.phase == "transport":
+            super().finish()
+            return
+        operation = {
+            "firefighting": "firefighting response",
+            "extrication": "specialized rescue operation",
+            "water_rescue": "water rescue operation",
+        }[self.capability]
+        self.add_event("arrival", "Arrived at the mapped emergency location.")
+        self.phase = self.capability
+        self.add_event("on_site_response", f"Simulated {operation} recorded at the scene.")
+        self.status = "complete"
+        self.add_event("complete", f"Simulated {operation} complete.")
 
     def control(self, action):
         super().control(action)
@@ -87,6 +112,9 @@ class AutonomousMission(Mission):
         context = {
             "phase": self.phase,
             "kind": kind,
+            "vehicle": self.unit.id,
+            "capability": self.capability,
+            "restricted_highways": ROAD_LIMITS.get(self.unit.kind, ()),
             "position": self.position,
             "prefix_edge": prefix.road.id if prefix else None,
             "dataset_version": self.data.extract.metadata.get("version", "v4-park-road"),
@@ -97,6 +125,7 @@ class AutonomousMission(Mission):
                 start,
                 self.goal,
                 self.objective,
+                budget=0.45 if len(self.dispatch.analysis["tasks"]) > 1 else 0.65,
                 progress=lambda update: self.dispatch.progress("comparing", update | context),
             )
             | context
@@ -108,6 +137,7 @@ class AutonomousMission(Mission):
             comparison["reason"],
             inputs={
                 "stage": self.phase,
+                "vehicle": self.unit.id,
                 "start": start,
                 "goal": self.goal,
                 "conditions": self.scenario.conditions.model_dump(),
@@ -178,7 +208,7 @@ class AutonomousMission(Mission):
             "Mission monitoring",
             "Road corridor intersection",
             f"{name} {'affects' if affected else 'is outside'} the remaining route.",
-            inputs={"road": identifier, "disruption": kind},
+            inputs={"road": identifier, "disruption": kind, "vehicle": self.unit.id},
         )
         if not affected:
             return
@@ -240,7 +270,7 @@ class AutonomousMission(Mission):
             "Mission monitoring",
             "Automatic route comparison",
             reason,
-            inputs={"road": identifier},
+            inputs={"road": identifier, "vehicle": self.unit.id},
             selected=self.algorithm if replacement else None,
             output=self.replan,
             status="complete" if replacement else "held",
@@ -257,6 +287,8 @@ class Dispatch:
         self.status = "analyzing"
         self.error = None
         self.mission = None
+        self.responders = []
+        self.missing = []
         self.hospital = None
         self.allocation = None
         self.analysis = None
@@ -318,53 +350,149 @@ class Dispatch:
                 unit.available = False
         default_node = scenario.emergencies[0 if report.demonstration else 1].node
         node = data.snap(report.position, 250)[0] if report.position else default_node
-        incident, objective, self.analysis = analyze(report, node, "reported_incident")
-        scenario.emergencies = [incident]
+        scenario.conditions.closures = list(dict.fromkeys(report.closed_edges))
+        scenario.conditions.network("time", report.region)  # Validate every reported segment.
+        incident, objective, self.analysis = analyze(
+            report, node, "reported_incident", verify_logic=True
+        )
         self.scenario = scenario
         self.event(
             "Emergency analysis",
-            "Forward and backward chaining",
-            "Educational rules derived priority, equipment, vehicle type and routing objective.",
+            "Forward chaining, backward chaining and SWI-Prolog",
+            "Educational rules compared the reported observations and derived response capabilities.",
             inputs={"facts": self.analysis["facts"]},
-            selected=self.analysis["requirements"],
+            selected=self.analysis["tasks"],
             output=self.analysis,
         )
-        self.progress("selecting_hospital" if incident.transport else "selecting_ambulance")
-        if incident.transport:
-            self.hospital, evidence = select_hospital(scenario, incident)
+        if not incident:
+            self.fail(
+                "Report the emergency category or an observed injury, fire, entrapment or flood.",
+                "needs_information",
+            )
+            return
+        tasks = {name: Emergency.model_validate(value) for name, value in self.analysis["tasks"].items()}
+        scenario.emergencies = list(tasks.values())
+        transport = next((task for task in tasks.values() if task.transport), None)
+        if transport:
+            self.progress("selecting_hospital")
+            self.hospital, evidence = select_hospital(scenario, transport)
             self.event(
                 "Hospital selection",
                 "SWI-Prolog + uniform-cost traversal",
                 evidence["reason"],
-                inputs={"incident": incident.id, "stage": "response"},
+                inputs={"incident": transport.id, "stage": "response"},
                 selected=self.hospital,
                 output=evidence,
                 status="complete" if self.hospital else "failed",
             )
-            if not self.hospital:
-                raise ValueError("No mapped hospital meets the simulated transport constraints.")
-            scenario.facility = self.hospital["id"]
-        self.progress("selecting_ambulance")
-        self.allocation = allocate_unit(scenario, incident, reserved, self.hospital)
-        unit = self.allocation["assignments"].get(incident.id)
+            if self.hospital:
+                scenario.facility = self.hospital["id"]
+        self.progress("allocating_resources")
+        self.allocation = allocate_resources(scenario, tasks, reserved, self.hospital)
+        permissions = self.allocation["assignments"]
+        self.missing = self.allocation["missing_capabilities"][:]
         self.event(
             "Resource allocation",
             "Constraint satisfaction",
-            "Eligible units were ordered by estimated mission time, then by stable vehicle ID.",
+            "Maximize covered capabilities, then choose a compatible assignment with the lowest combined response time.",
             inputs={"reserved": sorted(reserved)},
-            selected=unit,
+            selected=permissions,
             output=self.allocation,
-            status="complete" if unit else "failed",
+            status="complete" if not self.missing else "partial",
         )
-        if not unit:
+        if not permissions:
+            if transport and not self.hospital and len(tasks) == 1:
+                raise ValueError("No mapped hospital meets the simulated transport constraints.")
             raise ValueError(
                 "No available simulated vehicle meets the requirements. Inspect the allocation rejections."
             )
-        self.mission = AutonomousMission(scenario, incident, objective, self.allocation, self)
-        self.status = self.mission.status
+        for capability, task in tasks.items():
+            if task.id not in permissions:
+                continue
+            member = AutonomousMission(
+                scenario.model_copy(deep=True),
+                task,
+                objective,
+                self.allocation,
+                self,
+                capability,
+            )
+            if member.status == "unreachable":
+                self.missing.append(capability)
+            else:
+                self.responders.append(member)
+        self.mission = next(iter(self.responders), None)
+        self.status = self.simulation_status()
+        if not self.mission:
+            self.fail("No selected responder found a route within the planning bounds.")
+
+    def simulation_status(self):
+        states = {member.status for member in self.responders}
+        for state in ("moving", "paused", "unreachable"):
+            if state in states:
+                return state
+        if "stopped" in states:
+            return "stopped"
+        if self.missing or "failed" in states:
+            return "partial" if "complete" in states else "failed"
+        return "complete" if states == {"complete"} else "failed"
+
+    def tick(self):
+        for member in self.responders:
+            if member.status != "moving":
+                continue
+            try:
+
+                def may_enter(corridor, responder=member):
+                    return all(
+                        other is responder or not other.offset or other.current_corridor() != corridor
+                        for other in self.responders
+                    )
+
+                member.tick(1.2 * member.speed, may_enter)
+            except (OSError, ValueError, RuntimeError) as error:
+                member.status = "failed"
+                member.add_event("failed", str(error))
+                self.missing.append(member.capability)
+            if member.status == "complete":
+                self.event(
+                    "Mission monitoring",
+                    "Python road following",
+                    "The simulated vehicle completed its assigned response.",
+                    selected=member.unit.id,
+                    output={
+                        "capability": member.capability,
+                        "distance_m": round(member.traversed, 2),
+                        "simulation_seconds": round(member.total, 2),
+                    },
+                )
+
+    def disrupt(self, edge, action):
+        for member in self.responders:
+            if member.status in {"moving", "paused", "unreachable"}:
+                member.disrupt(edge, action)
+
+    def control(self, action, speed=None):
+        handled = False
+        for member in self.responders:
+            if action == "speed":
+                member.speed = speed
+            elif action == "stop" and member.status in {"complete", "failed"}:
+                continue
+            else:
+                try:
+                    member.control(action)
+                except ValueError:
+                    continue
+            handled = True
+        if not handled:
+            raise ValueError(f"No active vehicle can {action} in the current mission state.")
 
     def fail(self, explanation, status="failed"):
         self.status, self.error = status, explanation
+        for member in self.responders:
+            if member.status in {"moving", "paused", "unreachable"}:
+                member.control("stop")
         if self.last_comparison:
             self.last_comparison = self.last_comparison | {
                 "routes": [
@@ -376,12 +504,35 @@ class Dispatch:
             }
         self.event("Mission monitoring", "Execution supervision", explanation, status=status)
 
+    @staticmethod
+    def responder_view(member):
+        motion = member.snapshot()
+        motion["closures"] = motion["closures"].copy()
+        motion["hospital_name"] = member.hospital["name"] if member.hospital else None
+        response = member.response_distance
+        return {
+            "id": member.unit.id,
+            "type": member.unit.kind,
+            "capability": member.capability,
+            "equipment": member.unit.equipment,
+            "capacity": member.unit.capacity,
+            "restricted_highways": ROAD_LIMITS.get(member.unit.kind, ()),
+            "station": member.unit.station,
+            "simulated_roster": True,
+            "stages": member.stages.copy(),
+            "replans": member.replans[:],
+            "hospital": member.hospital,
+            "motion": motion,
+            "leg_distance_m": (
+                {"response": round(response, 2), "transport": round(member.traversed - response, 2)}
+                if response is not None
+                else {"response": round(member.traversed, 2)}
+            ),
+        }
+
     def snapshot(self):
-        mission = self.mission
-        motion = mission.snapshot() if mission else None
-        if motion:
-            motion["closures"] = motion["closures"].copy()
-            motion["hospital_name"] = self.hospital["name"] if self.hospital else None
+        responders = [self.responder_view(member) for member in self.responders]
+        primary = responders[0] if responders else {}
         return {
             "id": self.id,
             "report": self.report.model_dump(mode="json"),
@@ -391,20 +542,15 @@ class Dispatch:
             "allocation": self.allocation,
             "hospital": self.hospital,
             "timeline": self.timeline[:],
-            "stages": mission.stages.copy() if mission else {},
-            "replans": mission.replans[:] if mission else [],
+            "responders": responders,
+            "missing_capabilities": self.missing[:],
+            "stages": primary.get("stages", {}),
+            "replans": primary.get("replans", []),
             "last_comparison": self.last_comparison,
-            "incident_position": mission.data.nodes[mission.incident.node] if mission else None,
-            "leg_distance_m": (
-                {
-                    "response": round(mission.response_distance, 2),
-                    "transport": round(mission.traversed - mission.response_distance, 2),
-                }
-                if mission and mission.response_distance is not None
-                else {"response": round(mission.traversed, 2)}
-                if mission
-                else {}
+            "incident_position": (
+                self.mission.data.nodes[self.mission.incident.node] if self.mission else None
             ),
-            "motion": motion,
+            "leg_distance_m": primary.get("leg_distance_m", {}),
+            "motion": primary.get("motion"),
             "batch": self.batch,
         }

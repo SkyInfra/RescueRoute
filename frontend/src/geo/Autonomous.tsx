@@ -14,10 +14,12 @@ import {
   type Mission,
   type Position,
   type Route,
+  type UnitKind,
 } from './model';
 
 type DecisionCandidate = {
   id: string;
+  capability?: string;
   name?: string;
   eta_s: number | null;
   reasons: string[];
@@ -31,26 +33,48 @@ type Decision = {
   output?: { candidates?: DecisionCandidate[]; bindings?: unknown[] };
   [key: string]: unknown;
 };
+type ResponseMotion = Mission & {
+  replan?: {
+    previous: Mission['remaining'];
+    replacement: Mission['remaining'] | null;
+    compute_ms: number;
+  };
+};
+type Hospital = { id: string; name: string; node: string; eta_s: number };
+type Replan = { phase: string; edge: string; reason: string; comparison?: Comparison | null };
+export type Responder = {
+  id: string;
+  type: UnitKind;
+  capability: string;
+  equipment: string[];
+  capacity: number;
+  restricted_highways: string[];
+  station: string | null;
+  stages: Record<string, Comparison>;
+  replans: Replan[];
+  hospital: Hospital | null;
+  leg_distance_m: Record<string, number>;
+  motion: ResponseMotion;
+};
+
 export type AutonomousRun = {
   id: string;
   status: string;
   error: string | null;
-  report: { region: string; category: string; details: string; people: number };
-  analysis: { requirements: { severity: string; equipment: string; vehicle_type: string } } | null;
-  hospital: { id: string; name: string; node: string; eta_s: number } | null;
-  motion:
-    | (Mission & {
-        replan?: {
-          previous: Mission['remaining'];
-          replacement: Mission['remaining'] | null;
-          compute_ms: number;
-        };
-      })
-    | null;
+  report: { region: string; category: Category; details: string; people: number | null };
+  analysis: {
+    requirements: { severity: string; equipment: string; vehicle_type: string } | null;
+    tasks?: Record<string, { vehicle_type: string; equipment: string }>;
+    population_assumed?: boolean;
+  } | null;
+  hospital: Hospital | null;
+  motion: ResponseMotion | null;
+  responders?: Responder[];
+  missing_capabilities?: string[];
   timeline: Decision[];
   progress?: { stage: string; comparison?: Comparison };
   last_comparison?: Comparison | null;
-  replans?: { phase: string; edge: string; reason: string; comparison?: Comparison | null }[];
+  replans?: Replan[];
   leg_distance_m?: Record<string, number>;
   incident_position?: Position;
   stages: Record<string, Comparison>;
@@ -83,6 +107,8 @@ const names: Record<string, string> = {
   unreachable: 'Vehicle safely held',
   complete: 'Mission complete',
   cancelled: 'Dispatch cancelled',
+  partial: 'Partial response complete',
+  needs_information: 'Clarification needed',
 };
 
 export function useAutonomous(region: string, enabled: boolean) {
@@ -220,13 +246,37 @@ type Props = ReturnType<typeof useAutonomous> & {
   inspect: (source: string, frame?: Event) => void;
   visible: boolean;
   toggleRoutes: () => void;
+  vehicle?: string;
+  selectVehicle: (id: string) => void;
+  focusDecisions: () => void;
 };
 
-export function activeComparison(run?: AutonomousRun) {
+export function watchedResponder(run?: AutonomousRun, vehicle?: string) {
+  return run?.responders?.find((entry) => entry.id === vehicle) ?? run?.responders?.[0];
+}
+
+export const capabilityName: Record<string, string> = {
+  medical: 'Medical response',
+  firefighting: 'Firefighting',
+  extrication: 'Specialized rescue',
+  water_rescue: 'Water rescue',
+};
+
+export const vehicleTypeName: Record<UnitKind, string> = {
+  ambulance: 'Ambulance',
+  firetruck: 'Fire brigade',
+  rescue: 'Specialized rescue',
+};
+
+export function activeComparison(run?: AutonomousRun, responder?: Responder) {
   if (!run) return undefined;
-  if (run.progress) return run.progress.comparison;
-  const previous = run.replans?.at(-1);
-  if (previous && previous.phase === run.motion?.phase) {
+  if (run.progress && (!responder || run.progress.comparison?.vehicle === responder.id)) {
+    return run.progress.comparison;
+  }
+  const motion = responder?.motion ?? run.motion;
+  const stages = responder?.stages ?? run.stages;
+  const previous = (responder?.replans ?? run.replans)?.at(-1);
+  if (previous && previous.phase === motion?.phase) {
     return (
       previous?.comparison ?? {
         kind: 'replan',
@@ -237,8 +287,8 @@ export function activeComparison(run?: AutonomousRun) {
       }
     );
   }
-  return run.motion
-    ? (run.stages[run.motion.phase] ?? run.last_comparison ?? undefined)
+  return motion
+    ? (stages[motion.phase] ?? stages.response ?? undefined)
     : (run.last_comparison ?? undefined);
 }
 
@@ -247,12 +297,13 @@ export function activeStage(run?: AutonomousRun) {
   const progress: Record<string, string> = {
     selecting_hospital: 'Checking eligible hospitals',
     selecting_ambulance: 'Selecting an eligible ambulance',
+    allocating_resources: 'Matching vehicles to required capabilities',
     comparing:
       run.progress?.comparison?.kind === 'replan'
         ? 'Replanning route'
         : 'Calculating and comparing routes',
     selecting_route: 'Selecting the best valid route',
-    dispatching: 'Ambulance dispatched',
+    dispatching: 'Dispatching simulated responders',
     revalidating_hospital: 'Pickup complete · revalidating hospital',
     transporting: 'Transporting patient',
     replanning: 'Replanning route',
@@ -278,16 +329,27 @@ export function AutonomousPanel({
   inspect,
   visible,
   toggleRoutes,
+  vehicle,
+  selectVehicle,
+  focusDecisions,
 }: Props) {
   const [category, setCategory] = useState<Category>('medical');
   const [condition, setCondition] = useState('clear');
   const [details, setDetails] = useState('');
-  const [people, setPeople] = useState(1);
+  const [people, setPeople] = useState<number | null>(null);
+  const [injured, setInjured] = useState('');
+  const [activeFire, setActiveFire] = useState(false);
+  const [trapped, setTrapped] = useState(false);
+  const [flooded, setFlooded] = useState(false);
   const [edge, setEdge] = useState('');
   const [showForm, setShowForm] = useState(false);
-  const motion = run?.motion;
+  const responder = watchedResponder(run, vehicle);
+  const motion = responder?.motion ?? run?.motion;
+  const stages = responder?.stages ?? run?.stages;
+  const replans = responder?.replans ?? run?.replans;
+  const fleet = run?.responders ?? [];
   const status = run?.status;
-  const comparison = activeComparison(run);
+  const comparison = activeComparison(run, responder);
   const livePhase =
     run?.progress?.stage === 'revalidating_hospital'
       ? 'transport'
@@ -327,7 +389,21 @@ export function AutonomousPanel({
           details:
             region === 'park-road' ? 'Park Road classroom emergency.' : 'Regional classroom emergency.',
         }
-      : { region, city: cityId, position, category, condition, details, people };
+      : {
+          region,
+          city: cityId,
+          position,
+          category,
+          condition,
+          details,
+          people,
+          injured: injured ? injured === 'yes' : null,
+          active_fire: activeFire || null,
+          trapped: trapped || null,
+          flooded: flooded || null,
+        };
+    setShowForm(false);
+    focusDecisions();
     void send('autonomous', inputs);
   };
   function supervise(action: string, speed?: number) {
@@ -339,6 +415,28 @@ export function AutonomousPanel({
         <p role="alert" className="dispatch-alert">
           {fail}
         </p>
+      )}
+      {!!run?.missing_capabilities?.length && (
+        <p role="alert">
+          {fleet.length ? 'Partial response.' : 'Required resource unavailable.'} Missing{' '}
+          {run?.missing_capabilities.map((name) => capabilityName[name] ?? label(name)).join(', ')}.
+        </p>
+      )}
+      {fleet.length > 1 && (
+        <div className="dispatch-vehicle-tabs" role="group" aria-label="Vehicle comparisons">
+          {fleet.map((entry) => (
+            <button
+              key={entry.id}
+              aria-pressed={entry.id === responder?.id}
+              onClick={() => {
+                setEdge('');
+                selectVehicle(entry.id);
+              }}
+            >
+              {vehicleTypeName[entry.type]} · {label(entry.id)}
+            </button>
+          ))}
+        </div>
       )}
       {run && active(status) && (
         <RouteComparison
@@ -354,7 +452,7 @@ export function AutonomousPanel({
         <section className="dispatch-card" aria-label="Autonomous mission status">
           <h2>{names[run.status] ?? label(run.status)}</h2>
           <p aria-live="polite">{activeStage(run)}</p>
-          {run.status === 'complete' && (
+          {['complete', 'partial'].includes(run.status) && (
             <section aria-label="Final mission outcome">
               <p>
                 Emergency {run.report.category} ·{' '}
@@ -363,27 +461,88 @@ export function AutonomousPanel({
                   : (motion?.incident_node ?? 'Mapped location')}
               </p>
               <p>Algorithms evaluated: BFS, DFS, IDS, UCS and A*.</p>
-              {Object.entries(run.stages).map(
-                ([phase, stage]) =>
-                  stage.selected && (
-                    <p key={phase}>
-                      {phase === 'response' ? 'Ambulance to emergency' : 'Emergency to hospital'} ·{' '}
-                      {algorithmName[stage.selected.algorithm]} ·{' '}
-                      {distance(run.leg_distance_m?.[phase] ?? stage.selected.distance_m)}
-                    </p>
-                  ),
-              )}
+              {fleet.length
+                ? fleet.map((entry) => (
+                    <section key={entry.id} className="dispatch-final-task">
+                      <strong>
+                        {capabilityName[entry.capability]} · {label(entry.id)}
+                      </strong>
+                      <p>
+                        {label(entry.motion.status)} · {distance(entry.motion.traveled_m)} ·{' '}
+                        {duration(entry.motion.seconds)} simulated
+                      </p>
+                      {entry.stages.response?.selected && (
+                        <p>
+                          {entry.type === 'ambulance'
+                            ? 'Ambulance to emergency'
+                            : 'Vehicle to emergency'}{' '}
+                          · {algorithmName[entry.stages.response.selected.algorithm]}
+                        </p>
+                      )}
+                      {entry.stages.transport?.selected && (
+                        <p>
+                          Emergency to hospital · {entry.hospital?.name} ·{' '}
+                          {algorithmName[entry.stages.transport.selected.algorithm]}
+                        </p>
+                      )}
+                      {entry.motion.events
+                        .filter((event) => event.event === 'on_site_response')
+                        .map((event) => (
+                          <p key={event.message}>{event.message}</p>
+                        ))}
+                    </section>
+                  ))
+                : Object.entries(run.stages).map(
+                    ([phase, stage]) =>
+                      stage.selected && (
+                        <p key={phase}>
+                          {phase === 'response' ? 'Ambulance to emergency' : 'Emergency to hospital'} ·{' '}
+                          {algorithmName[stage.selected.algorithm]} ·{' '}
+                          {distance(run.leg_distance_m?.[phase] ?? stage.selected.distance_m)}
+                        </p>
+                      ),
+                  )}
               <p>{motion?.replan_count ?? 0} replanning events.</p>
             </section>
           )}
           {run.error && <p role="alert">{run.error}</p>}
-          {run.analysis && (
+          {run.analysis?.requirements && (
             <p>
               {label(run.analysis.requirements.severity)} priority ·{' '}
               {label(run.analysis.requirements.vehicle_type)}
               {' · '}
               {label(run.analysis.requirements.equipment)} equipment
             </p>
+          )}
+          {run.analysis?.tasks && Object.keys(run.analysis.tasks).length > 0 && (
+            <p>
+              <strong>Required capabilities</strong> ·{' '}
+              {Object.keys(run.analysis.tasks)
+                .map((name) => capabilityName[name] ?? label(name))
+                .join(', ')}
+              .
+            </p>
+          )}
+          {run.analysis?.population_assumed && (
+            <p className="dispatch-muted">
+              Affected count unreported. One simulated person is used for capacity planning.
+            </p>
+          )}
+          {fleet.length > 1 && (
+            <ul className="dispatch-team" aria-label="Responder status">
+              {fleet.map((entry) => (
+                <li key={entry.id}>
+                  <strong>
+                    {vehicleTypeName[entry.type]} · {label(entry.id)}
+                  </strong>
+                  <span>
+                    {label(entry.motion.status)} · {algorithmName[entry.motion.algorithm]} ·{' '}
+                    {distance(entry.motion.remaining.distance_m)} ·{' '}
+                    {duration(entry.motion.remaining.travel_seconds)} ETA
+                  </span>
+                </li>
+              ))}
+            </ul>
           )}
           {run.batch && (
             <section aria-label="Optimized visits">
@@ -424,12 +583,20 @@ export function AutonomousPanel({
               </div>
               <div>
                 <dt>Hospital</dt>
-                <dd>{run.hospital?.name ?? 'On-site response'}</dd>
+                <dd>{(responder ? responder.hospital : run.hospital)?.name ?? 'On-site response'}</dd>
               </div>
               <div>
                 <dt>Remaining</dt>
                 <dd>
                   {distance(motion.remaining.distance_m)} · {duration(motion.remaining.travel_seconds)}
+                </dd>
+              </div>
+              <div>
+                <dt>Destination</dt>
+                <dd>
+                  {motion.phase === 'transport'
+                    ? (responder?.hospital?.name ?? run.hospital?.name)
+                    : 'Reported emergency'}
                 </dd>
               </div>
               <div>
@@ -453,6 +620,15 @@ export function AutonomousPanel({
                 </dd>
               </div>
             </dl>
+          )}
+          {responder && (
+            <p className="dispatch-muted">
+              {responder.station
+                ? `Simulated base assignment at mapped ${responder.station}.`
+                : 'Simulated vehicle base.'}
+              {responder.restricted_highways.length > 0 &&
+                ` Road classes excluded: ${responder.restricted_highways.join(', ')}.`}
+            </p>
           )}
           {active(status) && (
             <div className="actions">
@@ -493,6 +669,7 @@ export function AutonomousPanel({
                   {[
                     ...new Set([
                       ...motion.remaining.edge_ids,
+                      ...fleet.flatMap((entry) => entry.motion.remaining.edge_ids),
                       ...motion.closures,
                       ...(edge ? [edge] : []),
                     ]),
@@ -546,7 +723,7 @@ export function AutonomousPanel({
           )}
         </section>
       )}
-      {(!run || showForm) && (
+      {(!run || showForm || status === 'needs_information') && (
         <form className="dispatch-card dispatch-form" onSubmit={report}>
           <h2>Report a simulated emergency</h2>
           <p className="dispatch-muted">
@@ -573,17 +750,35 @@ export function AutonomousPanel({
           <div className="field-grid">
             <label>
               Category{' '}
-              <select value={category} onChange={(event) => setCategory(event.target.value as Category)}>
-                {Object.entries(categories).map(([item, name]) => (
+              <select
+                aria-label="Category"
+                value={category}
+                onChange={(event) => setCategory(event.target.value as Category)}
+              >
+                {(
+                  [
+                    'medical',
+                    'accident',
+                    'fire',
+                    'vehicle_fire',
+                    'collapse',
+                    'flood',
+                    'unknown',
+                  ] as const
+                ).map((item) => (
                   <option key={item} value={item}>
-                    {name}
+                    {categories[item]}
                   </option>
                 ))}
               </select>
             </label>
             <label>
               Observable condition{' '}
-              <select value={condition} onChange={(event) => setCondition(event.target.value)}>
+              <select
+                aria-label="Observable condition"
+                value={condition}
+                onChange={(event) => setCondition(event.target.value)}
+              >
                 <option value="clear">No reported obstruction</option>
                 <option value="trapped">Person trapped</option>
                 <option value="danger">Immediate danger</option>
@@ -591,14 +786,54 @@ export function AutonomousPanel({
               </select>
             </label>
           </div>
+          <fieldset className="dispatch-observations">
+            <legend>Reported observations</legend>
+            <label>
+              Injured people
+              <select
+                aria-label="Injured people"
+                value={injured}
+                onChange={(event) => setInjured(event.target.value)}
+              >
+                <option value="">Unknown</option>
+                <option value="yes">Reported</option>
+                <option value="no">None reported by caller</option>
+              </select>
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={activeFire}
+                onChange={(event) => setActiveFire(event.target.checked)}
+              />{' '}
+              Active fire
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={trapped}
+                onChange={(event) => setTrapped(event.target.checked)}
+              />{' '}
+              Trapped people
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={flooded}
+                onChange={(event) => setFlooded(event.target.checked)}
+              />{' '}
+              Flooded roads
+            </label>
+          </fieldset>
           <label>
             Simulated victims{' '}
             <input
               type="number"
               min="1"
               max="12"
-              value={people}
-              onChange={(event) => setPeople(event.target.valueAsNumber || 1)}
+              value={people ?? ''}
+              placeholder="Unknown"
+              onChange={(event) => setPeople(event.target.valueAsNumber || null)}
             />
           </label>
           <label>
@@ -625,6 +860,8 @@ export function AutonomousPanel({
               type="button"
               disabled={busy}
               onClick={() => {
+                setShowForm(false);
+                focusDecisions();
                 void send('autonomous/on-site-sequence', {
                   reports: sequencePoints.map((point) => ({
                     region,
@@ -665,30 +902,30 @@ export function AutonomousPanel({
           </select>
         </label>
       )}
-      {run && !active(status) && !run.stages.response && comparison && (
+      {run && !active(status) && !stages?.response && comparison && (
         <RouteComparison title={comparisonTitle} comparison={comparison} inspect={inspect} />
       )}
-      {run?.stages.response &&
+      {stages?.response &&
         (!active(status) || livePhase !== 'response' || comparison?.kind === 'replan') && (
           <RouteComparison
             title="Emergency response searches"
-            comparison={run.stages.response}
-            selected={run.stages.response.selected}
+            comparison={stages.response}
+            selected={stages.response.selected}
             inspect={inspect}
           />
         )}
-      {run?.stages.transport && (!active(status) || comparison?.kind === 'replan') && (
+      {stages?.transport && (!active(status) || comparison?.kind === 'replan') && (
         <RouteComparison
           title="Hospital transport searches"
-          comparison={run.stages.transport}
-          selected={run.stages.transport.selected}
+          comparison={stages.transport}
+          selected={stages.transport.selected}
           inspect={inspect}
         />
       )}
-      {run?.replans?.length && !active(status) ? (
+      {replans?.length && !active(status) ? (
         <details className="payload">
           <summary>Replanning history</summary>
-          {run.replans.map((entry, index) => (
+          {replans.map((entry, index) => (
             <section key={index}>
               <p>
                 {entry.edge} · {entry.reason}
@@ -717,8 +954,9 @@ export function AutonomousPanel({
               {decision.output?.candidates && (
                 <ul className="dispatch-candidates">
                   {decision.output.candidates.slice(0, 8).map((option) => (
-                    <li key={option.id}>
+                    <li key={option.id + (option.capability ?? '')}>
                       <strong>{option.name ?? label(option.id)}</strong>
+                      {option.capability && ` · ${capabilityName[option.capability]}`}
                       {' · '}
                       {option.reasons.length ? option.reasons.join(' ') : 'Eligible'}
                       {option.eta_s != null && ` · ${duration(option.eta_s)} estimated`}

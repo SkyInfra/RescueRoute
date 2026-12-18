@@ -93,3 +93,16 @@ The rows below were matched against the final Chrome runs and the Python regress
 | First-order logic | `eligible_transport/2`, `eligible/2` and `reachable/2` use relations and bound variables. | Eligibility, transport bindings and recursive reachability show substitutions over a predefined predicate set. |
 | Forward chaining | `expert_system/forward_chaining.py::forward_chaining` applies policy rules to input facts. | The Park Road preset yielded a dispatch-candidate conclusion and an execution trace. |
 | Backward chaining | `expert_system/backward_chaining.py::backward_chaining` resolves premises for the requested goal. | The dispatch-candidate goal was proved. Chrome opened **Why this decision?** and the actual function. |
+
+## Multi-resource response extension
+
+| Lab connection | Implementation and live example |
+| --- | --- |
+| Python revision and collections | `EmergencyReport` validates structured caller observations. Per-vehicle maps and reservation sets identify simultaneous assignments and keep geographically derived travel values separate. |
+| BFS, DFS, IDS, UCS and A* | `AutonomousMission.evaluate` runs the original searches. Compare the ambulance and fire brigade tabs for the same incident. Their start locations and simulated road constraints can differ. |
+| CSP | `dispatch_policy.allocate_resources` builds the domains. `assign_domains(..., exclusive=True)` performs forward checking and enforces a unique vehicle for each simultaneous task. The missing-engine example keeps only the feasible medical task. |
+| Prolog, FOL and expert systems | `inferred_response/2` binds capabilities to satisfied configured premises. Python forward chaining derives the response set and backward chaining produces a proof per capability. The configured rules are available in `agents/response_rules.py`. |
+| Intelligent agent | A corridor closure exercises perception, constrained replanning and continued vehicle movement. The timeline and export identify which vehicle was affected. |
+| Hill Climbing and Genetic Algorithm | Compatible on-site visit optimization remains distinct from allocating multiple vehicles to one emergency. The accepted laboratory and sequence demonstrations still show both optimizers. |
+
+[Multi-emergency Chrome recording and exported evidence](../artifacts/multi-response/README.md)

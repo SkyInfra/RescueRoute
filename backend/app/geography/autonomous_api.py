@@ -20,7 +20,16 @@ from .registry import Region
 WORKERS = asyncio.Semaphore(2)
 
 ACTIVE = {"analyzing", "moving", "paused", "unreachable"}
-TERMINAL = {"complete", "failed", "stopped", "cancelled", "execution_limit", "unassigned"}
+TERMINAL = {
+    "complete",
+    "partial",
+    "failed",
+    "stopped",
+    "cancelled",
+    "execution_limit",
+    "unassigned",
+    "needs_information",
+}
 
 
 class Supervise(Input):
@@ -47,6 +56,7 @@ class DispatchEntry:
         self.task = None
         self.speed = None
         self.work_revision = 0
+        self.released = set()
 
     def observe(self):
         loop = asyncio.get_running_loop()
@@ -100,26 +110,28 @@ class DispatchService:
 
     async def publish(self, entry):
         dispatch = entry.dispatch
-        mission = dispatch.mission
-        if mission and dispatch.status not in TERMINAL:
-            dispatch.status = mission.status
+        if dispatch.responders and dispatch.status not in TERMINAL:
+            dispatch.status = dispatch.simulation_status()
+        for member in dispatch.responders:
+            key = member.unit.id
+            if key in entry.released or member.status not in TERMINAL:
+                continue
+            entry.released.add(key)
+            if member.offset:
+                self.parked.setdefault(entry.region, set()).add(key)
+            else:
+                self.positions.setdefault(entry.region, {})[key] = member.node
         view = entry.update()
         if dispatch.status in TERMINAL and not dispatch.persisted:
-            if mission and mission.unit:
-                # A unit stopped between intersections stays parked for this application session.
-                if mission.offset:
-                    self.parked.setdefault(entry.region, set()).add(mission.unit.id)
-                else:
-                    self.positions.setdefault(entry.region, {})[mission.unit.id] = mission.node
-            await run_in_threadpool(storage.record_report, "autonomous_mission", view)
-            dispatch.persisted = True
             batch = self.batches.get(entry.region)
             if batch and dispatch.batch:
                 if dispatch.status == "complete" and batch["waiting"]:
-                    batch["speed"] = mission.speed
-                    self.launch(batch["waiting"].pop(0), batch=batch)
+                    batch["speed"] = dispatch.mission.speed
+                    self.launch(batch["waiting"].pop(0), batch=batch, continuation=True)
                 else:
                     self.batches.pop(entry.region, None)
+            await run_in_threadpool(storage.record_report, "autonomous_mission", view)
+            dispatch.persisted = True
         return view
 
     async def prepare(self, entry, reserved):
@@ -131,8 +143,8 @@ class DispatchService:
                         entry.dispatch.prepare, reserved, self.positions.get(entry.region, {}).copy()
                     )
                 entry.job.check()
-                if entry.speed is not None and entry.dispatch.mission:
-                    entry.dispatch.mission.speed = entry.speed
+                if entry.speed is not None and entry.dispatch.responders:
+                    entry.dispatch.control("speed", entry.speed)
                 if entry.dispatch.status == "unreachable":
                     entry.dispatch.fail(
                         "No suitable response route completed within the configured limits."
@@ -147,24 +159,32 @@ class DispatchService:
                 entry.dispatch.fail(str(exc))
             await self.publish(entry)
 
-    def launch(self, report, batch=None):
-        if report.region in self.batches and batch is None:
-            raise HTTPException(409, "An optimized on-site sequence already occupies this region.")
+    def launch(self, report, batch=None, continuation=False):
+        regional_batch = self.batches.get(report.region)
+        if regional_batch is not None and batch is None and "unit" not in regional_batch:
+            raise HTTPException(409, "Wait for the on-site optimization to reserve its vehicle.")
         if sum(entry.view["status"] in ACTIVE for entry in self.entries.values()) >= 4:
             raise HTTPException(409, "Four active simulations are already running.")
-        if sum(entry.view["status"] == "analyzing" for entry in self.entries.values()) >= 2:
+        if (
+            not continuation
+            and sum(entry.view["status"] == "analyzing" for entry in self.entries.values()) >= 2
+        ):
             raise HTTPException(429, "Two reports are already being analyzed. Try again shortly.")
-        if any(
+        if not continuation and any(
             entry.region == report.region and entry.view["status"] == "analyzing"
             for entry in self.entries.values()
         ):
             raise HTTPException(409, "Wait for the current report to finish assigning its resource.")
         reserved = {
-            entry.view["motion"]["vehicle"]
+            responder["id"]
             for entry in self.entries.values()
-            if entry.region == report.region and entry.view["status"] in ACTIVE and entry.view["motion"]
+            if entry.region == report.region and entry.view["status"] in ACTIVE
+            for responder in entry.view["responders"]
+            if responder["motion"]["status"] in ACTIVE
         }
         reserved.update(self.parked.get(report.region, ()))
+        if regional_batch and batch is None:
+            reserved.add(regional_batch["unit"])
         entry = DispatchEntry(report)
         if batch is not None:
             evidence = batch["evidence"]
@@ -201,24 +221,12 @@ class DispatchService:
     async def tick(self, entry):
         async with entry.lock:
             dispatch = entry.dispatch
-            mission = dispatch.mission
-            if dispatch.status != "moving" or not mission:
+            if dispatch.status != "moving":
                 return
             entry.observe()
             try:
                 async with worker(Job(10)):
-                    await run_in_threadpool(mission.tick, 1.2 * mission.speed)
-                if mission.status == "complete":
-                    dispatch.event(
-                        "Mission monitoring",
-                        "Python road following",
-                        "The simulated mission completed and its measured report was stored.",
-                        output={
-                            "distance_m": round(mission.traversed, 2),
-                            "simulation_seconds": round(mission.total, 2),
-                            "travel_estimate_seconds": sum(mission.leg_estimates.values()),
-                        },
-                    )
+                    await run_in_threadpool(dispatch.tick)
             except (OSError, ValueError, RuntimeError, TimeoutError) as exc:
                 dispatch.fail(str(exc), "execution_limit" if isinstance(exc, TimeoutError) else "failed")
             await self.publish(entry)
@@ -325,19 +333,17 @@ def mount_autonomous(router, legacy_missions, pack_jobs, legacy_lock):
             return entry.view
         async with entry.lock:
             dispatch = entry.dispatch
-            mission = dispatch.mission
-            if not mission or dispatch.status in TERMINAL:
+            if not dispatch.responders or dispatch.status in TERMINAL:
                 raise HTTPException(409, "There is no running mission to supervise.")
             try:
-                if request.action == "speed":
-                    mission.speed = request.speed
-                else:
-                    mission.control("start" if request.action == "resume" else request.action)
+                action = "start" if request.action == "resume" else request.action
+                dispatch.control(action, request.speed)
+                if action != "speed":
                     dispatch.event(
                         "Mission monitoring",
                         "Operator supervision",
                         f"Supervisor requested {request.action}.",
-                        status=mission.status,
+                        status=dispatch.simulation_status(),
                     )
             except ValueError as exc:
                 raise HTTPException(409, str(exc)) from exc
@@ -352,13 +358,18 @@ def mount_autonomous(router, legacy_missions, pack_jobs, legacy_lock):
                 raise HTTPException(409, "There is no active route to disrupt.")
             entry.observe()
             try:
-                async with worker(Job(6)):
-                    await run_in_threadpool(dispatch.mission.disrupt, request.edge, request.action)
+                async with worker(Job(11)):
+                    await run_in_threadpool(dispatch.disrupt, request.edge, request.action)
             except ValueError as exc:
                 entry.update()
                 raise HTTPException(422, str(exc)) from exc
             except TimeoutError:
-                dispatch.mission.status = "unreachable"
+                for member in dispatch.responders:
+                    if member.status == "moving" and any(
+                        not member.graph().allows(member.data.edges[edge])
+                        for edge in member.remaining()["edge_ids"]
+                    ):
+                        member.status = "unreachable"
                 dispatch.event(
                     "Mission monitoring",
                     "Execution budget",

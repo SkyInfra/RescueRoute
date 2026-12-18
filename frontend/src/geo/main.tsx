@@ -94,7 +94,13 @@ import type {
   RunData,
 } from './model';
 import { MissionOutcome, outcomeName } from './Outcomes';
-import { AutonomousPanel, activeComparison, activeStage, useAutonomous } from './Autonomous';
+import {
+  AutonomousPanel,
+  activeComparison,
+  activeStage,
+  useAutonomous,
+  watchedResponder,
+} from './Autonomous';
 import { routeColors, routeGroups } from './AutonomousRoutes';
 import './geo.css';
 
@@ -314,12 +320,28 @@ function App() {
   }
   const [workspace, setWorkspace] = useState<Workspace>(initialWorkspace);
   const autonomous = useAutonomous(region, workspace === 'autonomous');
-  const autonomousMotion = workspace === 'autonomous' ? autonomous.run?.motion : undefined;
+  const [autonomousVehicle, setAutonomousVehicle] = useState<string>();
+  const selectedResponder = watchedResponder(autonomous.run, autonomousVehicle);
+  const autonomousMotion =
+    workspace === 'autonomous' ? (selectedResponder?.motion ?? autonomous.run?.motion) : undefined;
+  const autonomousFleet = workspace === 'autonomous' ? autonomous.run?.responders : undefined;
+  useEffect(() => setAutonomousVehicle(undefined), [autonomous.run?.id]);
   const [autonomousLocation, setAutonomousLocation] = useState<Position>();
   const [showCandidates, setShowCandidates] = useState(true);
   const [hiddenCandidates, setHiddenCandidates] = useState<string[]>([]);
-  const dispatchComparison = workspace === 'autonomous' ? activeComparison(autonomous.run) : undefined;
+  const dispatchComparison =
+    workspace === 'autonomous' ? activeComparison(autonomous.run, selectedResponder) : undefined;
   const dispatchGroups = useMemo(() => routeGroups(dispatchComparison), [dispatchComparison]);
+  const fleetGroups = useMemo(() => {
+    if (!autonomousFleet || autonomousFleet.length < 2) return dispatchGroups;
+    return autonomousFleet.flatMap((responder) => {
+      const comparison = activeComparison(autonomous.run, responder);
+      return routeGroups(comparison).map((group) => ({
+        ...group,
+        edge_ids: comparison?.prefix_edge ? [comparison.prefix_edge, ...group.edge_ids] : group.edge_ids,
+      }));
+    });
+  }, [autonomousFleet, autonomous.run, dispatchGroups]);
   useEffect(() => setHiddenCandidates([]), [dispatchComparison?.id, autonomous.run?.id]);
   useEffect(() => {
     setAutonomousLocation(undefined);
@@ -1237,7 +1259,15 @@ function App() {
     autonomousMotion?.route?.edge_ids.forEach((edge) => edges.add(edge));
     autonomousMotion?.previous_edges.forEach((edge) => edges.add(edge));
     autonomousMotion?.closures.forEach((edge) => edges.add(edge));
-    for (const group of dispatchGroups) group.edge_ids.forEach((edge) => edges.add(edge));
+    for (const member of autonomousFleet ?? []) {
+      for (const edge of [
+        ...(member.motion.route?.edge_ids ?? []),
+        ...member.motion.closures,
+        ...member.motion.previous_edges,
+      ])
+        edges.add(edge);
+    }
+    for (const group of fleetGroups) group.edge_ids.forEach((edge) => edges.add(edge));
     mission?.remaining.edge_ids.forEach((edge) => edges.add(edge));
     mission?.previous_edges.forEach((edge) => edges.add(edge));
     mission?.fleet?.forEach((unit) => unit.remaining.edge_ids.forEach((edge) => edges.add(edge)));
@@ -1261,23 +1291,40 @@ function App() {
         )
         .catch(() => batch.forEach((edge) => geometryCache.current.delete(edge)));
     }
-  }, [region, data, routes, mission, hospitalRoute, optimization, autonomousMotion, dispatchGroups]);
+  }, [
+    region,
+    data,
+    routes,
+    mission,
+    hospitalRoute,
+    optimization,
+    autonomousMotion,
+    autonomousFleet,
+    fleetGroups,
+  ]);
   const selectedDispatchRoute =
     autonomousMotion?.status === 'unreachable' ? null : autonomousMotion?.route;
   const fitRoute = useMemo(() => {
     if (!selectedDispatchRoute || !data) return;
-    const edges = selectedDispatchRoute.edge_ids;
+    const members = (autonomousFleet ?? []).filter((entry) => entry.motion.status !== 'unreachable');
+    const edges =
+      members.length > 1
+        ? members.flatMap((entry) => entry.motion.route?.edge_ids ?? [])
+        : selectedDispatchRoute.edge_ids;
     if (edges.some((edge) => !data.roads[edge])) return;
     const points = edges.flatMap((edge) => data.roads[edge].shape);
-    const key = selectedDispatchRoute.run_id ?? JSON.stringify(edges);
+    const key =
+      members.length > 1
+        ? members.map((entry) => entry.motion.route?.run_id).join('/')
+        : (selectedDispatchRoute.run_id ?? JSON.stringify(edges));
     return { key, points };
-  }, [selectedDispatchRoute, data]);
+  }, [selectedDispatchRoute, autonomousFleet, data]);
   const [dispatchCamera, setDispatchCamera] = useState<Camera>();
   const fittedRoute = useRef('');
   useEffect(() => {
     if (!fitRoute?.points.length || fittedRoute.current === fitRoute.key) return;
     fittedRoute.current = fitRoute.key;
-    setDispatchCamera({ points: fitRoute.points, token: Date.now() });
+    setDispatchCamera({ points: fitRoute.points, token: Date.now(), avoidPanel: true });
   }, [fitRoute]);
   function changeGuide(next: number) {
     if (next < 0 || next >= guides.length) {
@@ -1423,10 +1470,11 @@ function App() {
         autonomous={workspace === 'autonomous'}
         dispatchGroups={
           workspace === 'autonomous' && showCandidates
-            ? dispatchGroups.filter((group) => !hiddenCandidates.includes(group.algorithms[0]))
+            ? fleetGroups.filter((group) => !hiddenCandidates.includes(group.algorithms[0]))
             : undefined
         }
-        dispatchPrefix={dispatchComparison?.prefix_edge}
+        dispatchPrefix={(autonomousFleet?.length ?? 0) < 2 ? dispatchComparison?.prefix_edge : undefined}
+        dispatchFleet={autonomousFleet}
         dispatchSelection={selectedDispatchRoute}
         mission={large ? currentMission : null}
         trackedPosition={workspace === 'autonomous' ? undefined : focusedUnit?.position}
@@ -2052,6 +2100,9 @@ function App() {
                   inspect={(key, frame) => openCode(key, frame)}
                   visible={showCandidates}
                   toggleRoutes={() => setShowCandidates(!showCandidates)}
+                  vehicle={autonomousVehicle}
+                  selectVehicle={setAutonomousVehicle}
+                  focusDecisions={() => panelScroll.current?.scrollTo({ top: 0 })}
                 />
               ) : (
                 <p className="subtitle">{descriptions[workspace]}</p>

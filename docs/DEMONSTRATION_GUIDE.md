@@ -75,3 +75,19 @@ Run `./scripts/rescueroute verify` and `./scripts/rescueroute start`, then open 
 | 6:30–10:00 | **Demo 3. Compatible multiple emergencies.** With the flagship complete, open **Report another emergency**, then **Run optimized on-site visits**. Set simulation speed **4×**. Open **Allocation** and run CSP to show the three-incident assignment. Open **Reasoning** and run **Prolog · recommendations**, then **Python · backward chaining** and **Why this decision?** | Compare initial and optimized order. Both optimizers measured the same improved cost. The dashboard follows the admitted visits automatically. Explain equipment and reservation constraints, a real Prolog binding and a Python proof. |
 
 The app uses real road geometry. The dispatch, hospital capabilities, road changes and patient transport are simulated. [Recorded demonstrations and exact results](../artifacts/acceptance/README.md)
+
+## Multi-emergency scenarios
+
+Open **Autonomous** and start with the COMSATS / Park Road pack. Use a mapped location or enter the latitude and longitude in **Find a mapped location** then choose **Use as emergency location**. On a fresh local session the Park Road field example near `33.6501, 73.1579` can reproduce the closure. Use **4×** after showing the planning output if presentation time is limited.
+
+| Scenario | Report and what to inspect |
+| --- | --- |
+| Medical emergency | Select **Medical emergency**. An ambulance plans both response and hospital transport. Open the final report to inspect pickup and arrival. |
+| Building fire | Select **Building fire** and mark **None reported by caller** in **Injured people**. The fire brigade route and its symbolic on-site completion appear. |
+| Road accident with injuries | Select **Road accident** and mark injuries **Reported**. The response requires an ambulance. |
+| Road accident with fire and injuries | Select **Road accident**, mark injuries **Reported**, and check **Active fire**. The map draws both vehicles' routes. Use each vehicle comparison button to show its five searches. |
+| Building collapse with trapped injured people | Select **Building collapse**, mark injuries **Reported**, and check **Trapped people**. Inspect the separate ambulance and rescue responses and completion. |
+| Combined event and closure | Start the combined road accident on Park Road before responders pass the affected segment. Under **Introduce a simulated road disruption**, close `1674164806:5136463888:0` if it is present and ahead. The ambulance replans while the fire brigade retains its route. If previous missions changed vehicle positions, restart the local services to return to the staged roster. |
+| Missing vehicle | Report a building fire and pause its simulated fire brigade. Open **Report another emergency**, then report a road accident with injuries and active fire. The new report displays missing firefighting and dispatches an eligible ambulance. Finish or stop the first simulation afterward. |
+
+For a short presentation, use the combined case through closure, then show the missing-engine report. Expand the analysis event to compare actual Prolog bindings with the Python proofs. All on-site operations are symbolic educational outcomes.

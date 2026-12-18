@@ -50,7 +50,15 @@ def solve_csp(city, vehicles, victims, hospital_capacity, priority=None):
 
 
 def assign_domains(
-    domains, costs, vehicles, victims, hospital_capacity, trace, priority=None, started=None
+    domains,
+    costs,
+    vehicles,
+    victims,
+    hospital_capacity,
+    trace,
+    priority=None,
+    started=None,
+    exclusive=False,
 ):
     """Solve validated domains with MRV, resource accounting and forward checking."""
     started = perf_counter() if started is None else started
@@ -64,6 +72,8 @@ def assign_domains(
     rank = {victim: i for i, victim in enumerate(priority or [])}
 
     def rejection(victim, vehicle, beds):
+        if exclusive and loads[vehicle]:
+            return "vehicle already assigned to a simultaneous task"
         if (
             loads[vehicle] + getattr(victims_by_id[victim], "people", 1)
             > vehicle_by_id[vehicle].capacity

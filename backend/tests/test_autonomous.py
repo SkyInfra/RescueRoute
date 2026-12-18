@@ -149,10 +149,19 @@ def test_optimized_sequence_automatically_dispatches_next_visit(tmp_path, monkey
         first = service.entries[first_view["id"]]
         await first.task
         assert first.view["motion"]["vehicle"] == unit
+        urgent_view = service.launch(EmergencyReport(condition="danger", demonstration=True))
+        urgent = service.entries[urgent_view["id"]]
+        await urgent.task
+        assert urgent.view["analysis"]["requirements"]["severity"] == "critical"
+        assert urgent.view["motion"]["vehicle"] != unit
         first.dispatch.mission.speed = 10000
         await service.tick(first)
         assert first.view["status"] == "complete"
-        second = next(entry for key, entry in service.entries.items() if key != first_view["id"])
+        second = next(
+            entry
+            for key, entry in service.entries.items()
+            if key not in (first_view["id"], urgent_view["id"])
+        )
         await second.task
         assert second.view["status"] == "moving"
         assert second.view["motion"]["vehicle"] == unit

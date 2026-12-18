@@ -5,71 +5,83 @@ from ..algorithms.csp import assign_domains
 from ..expert_system.backward_chaining import backward_chaining
 from ..expert_system.forward_chaining import forward_chaining
 from ..geography.discovery import costs
-from ..geography.network import dataset
+from ..geography.network import dataset, degrees_distance
 from ..geography.scenario import Emergency, demo_scenario, facility_access
 from ..knowledge_base.prolog_bridge import execute
-
-PROFILES = {
-    "medical": ("ambulance", "medical"),
-    "accident": ("ambulance", "medical"),
-    "multiple": ("ambulance", "medical"),
-    "fire": ("firetruck", "fire"),
-    "flood": ("rescue", "water"),
-    "infrastructure": ("rescue", "extrication"),
-    "industrial": ("rescue", "extrication"),
-}
+from .response_rules import CAPABILITIES, PRIORITY_RULES, RESPONSE_RULES, ROAD_LIMITS
 
 
-def analyze(report, node, identifier):
+def analyze(report, node, identifier, verify_logic=False):
     facts = {f"category:{report.category}", f"condition:{report.condition}"}
-    if report.people > 2:
+    observations = {
+        "injured": report.injured,
+        "active_fire": report.active_fire,
+        "trapped": report.trapped or report.condition == "trapped",
+        "flooded": report.flooded,
+    }
+    facts.update(name for name, observed in observations.items() if observed)
+    if report.people and report.people > 2:
         facts.add("multiple_victims")
+    if report.category == "accident" and report.injured is None:
+        facts.add("accident_assessment")
     rules = [
-        (f"category {category}", {f"category:{category}"}, f"respond:{kind}:{gear}")
-        for category, (kind, gear) in PROFILES.items()
-    ] + [
-        ("reported entrapment", {"condition:trapped"}, "respond:rescue:extrication"),
-        ("reported immediate danger", {"condition:danger"}, "priority:critical"),
-        ("reported entrapment priority", {"condition:trapped"}, "priority:critical"),
-        ("multiple simulated victims", {"multiple_victims"}, "priority:severe"),
-        ("fire priority", {"category:fire"}, "priority:severe"),
-        ("ordinary road objective", {"condition:clear"}, "objective:time"),
-        ("obstruction routing policy", {"condition:hazard"}, "objective:hazard"),
-    ]
+        (name, premises, f"respond:{capability}") for name, premises, capability in RESPONSE_RULES
+    ] + list(PRIORITY_RULES)
     known, forward = forward_chaining(facts, rules)
-    response = (
-        "respond:rescue:extrication"
-        if "condition:trapped" in facts
-        else ("respond:" + ":".join(PROFILES[report.category]))
-    )
-    _, kind, equipment = response.split(":")
+    capabilities = [name for name in CAPABILITIES if f"respond:{name}" in known]
     priority = next((name for name in ("critical", "severe") if f"priority:{name}" in known), "moderate")
     objective = "hazard" if "objective:hazard" in known else "time"
-    proof, backward = backward_chaining(response, facts, rules)
-    incident = Emergency(
-        id=identifier,
-        node=node,
-        category=report.category,
-        severity=priority,
-        equipment=equipment,
-        vehicle_type=kind,
-        people=report.people,
-        transport=kind != "firetruck" and not report.on_site,
-    )
+    tasks = {}
+    proofs, backward = {}, []
+    for index, capability in enumerate(capabilities):
+        target = f"respond:{capability}"
+        proofs[capability], events = backward_chaining(target, facts, rules)
+        backward.extend(events)
+        kind, equipment = CAPABILITIES[capability]
+        tasks[capability] = Emergency(
+            id=identifier if index == 0 else f"response_{capability}",
+            node=node,
+            category=report.category,
+            severity=priority,
+            equipment=equipment,
+            vehicle_type=kind,
+            people=report.people or 1,
+            transport=kind == "ambulance" and not report.on_site,
+        )
+    bindings = []
+    if verify_logic:
+        logic_facts = [["reported_fact", fact] for fact in sorted(facts)]
+        for rule, premises, capability in RESPONSE_RULES:
+            logic_facts.append(["response_rule", rule, capability])
+            logic_facts.extend(["response_premise", rule, premise] for premise in sorted(premises))
+        bindings = execute("response_requirements", logic_facts)
+        if {row["capability"] for row in bindings} != set(capabilities):
+            raise RuntimeError(
+                "Python and SWI-Prolog disagreed on the educational response requirements."
+            )
+    first = next(iter(tasks.values()), None)
     return (
-        incident,
+        first,
         objective,
         {
             "facts": sorted(facts),
             "rules": [(name, sorted(premises), conclusion) for name, premises, conclusion in rules],
             "forward": forward,
             "backward": backward,
-            "proof": proof,
+            "proof": proofs[capabilities[0]] if capabilities else None,
+            "proofs": proofs,
             "conclusions": sorted(known - facts),
-            "requirements": incident.model_dump(),
+            "requirements": first.model_dump() if first else None,
+            "tasks": {capability: task.model_dump() for capability, task in tasks.items()},
+            "prolog": {"query": "response_requirements", "bindings": bindings} if verify_logic else None,
+            "population_assumed": report.people is None,
             "objective": objective,
         },
     )
+
+
+def dispatch_graph(scenario, objective, kind):
+    return scenario.conditions.network(objective, scenario.region, ROAD_LIMITS.get(kind, ()))
 
 
 def roster(region, center):
@@ -93,6 +105,23 @@ def roster(region, center):
             ),
         ]
     )
+    data = dataset(region)
+    target = scenario.emergencies[0].node
+    origin = data.nodes[target]
+    engine = next(unit for unit in scenario.units if unit.kind == "firetruck")
+    graph = dispatch_graph(scenario, "time", engine.kind)
+    stations = sorted(
+        (item for item in data.facilities.values() if item.kind == "fire_station" and item.name),
+        key=lambda item: (degrees_distance(item.position, origin), item.id),
+    )
+    for station in stations[:5]:
+        try:
+            candidate, _ = data.snap(station.position, 200)
+        except ValueError:
+            continue
+        if target in costs(graph, candidate, [target]):
+            engine.node, engine.station = candidate, station.name[:200]
+            break
     return scenario
 
 
@@ -159,42 +188,71 @@ def select_hospital(scenario, incident):
     }
 
 
-def allocate_unit(scenario, incident, reserved, hospital):
-    graph = scenario.conditions.network("time", scenario.region)
-    prices = {}
-    rows = []
+def allocate_resources(scenario, tasks, reserved, hospital):
+    domains, prices, rows = {}, {}, []
     trace = Trace("csp")
-    for unit in scenario.units:
-        reasons = []
-        if not unit.available or unit.id in reserved:
-            reasons.append("Already assigned or unavailable.")
-        if unit.kind != incident.vehicle_type:
-            reasons.append(f"Requires a {incident.vehicle_type}.")
-        if incident.equipment not in unit.equipment:
-            reasons.append(f"Missing {incident.equipment} equipment.")
-        if unit.capacity < incident.people:
-            reasons.append("Insufficient simulated vehicle capacity.")
-        eta = None
-        if not reasons:
-            candidates = costs(graph, unit.node, [incident.node])
-            eta = candidates.get(incident.node)
-            if eta is None:
-                reasons.append("No open directed route to the incident.")
-            elif eta + (hospital["eta_s"] if hospital else 0) > unit.fuel:
-                reasons.append("Exceeds the simulated vehicle time budget.")
-        if reasons:
-            trace.emit("reject", victim=incident.id, vehicle=unit.id, reason=" ".join(reasons))
-        else:
-            prices[incident.id, unit.id] = eta + (hospital["eta_s"] if hospital else 0)
-        rows.append({"id": unit.id, "eta_s": eta, "reasons": reasons})
-    eligible = sorted((unit for _, unit in prices), key=lambda unit: (prices[incident.id, unit], unit))
-    result = assign_domains(
-        {incident.id: eligible},
-        prices,
-        scenario.units,
-        [incident],
-        hospital["capacity"] if hospital else 0,
-        trace,
-        [incident.id],
-    )
-    return result | {"candidates": rows}
+    for capability, incident in tasks.items():
+        graph = dispatch_graph(scenario, "time", incident.vehicle_type)
+        domains[incident.id] = []
+        for unit in scenario.units:
+            reasons = []
+            if not unit.available or unit.id in reserved:
+                reasons.append("Already assigned or unavailable.")
+            if unit.kind != incident.vehicle_type:
+                reasons.append(f"Requires a {incident.vehicle_type}.")
+            if incident.equipment not in unit.equipment:
+                reasons.append(f"Missing {incident.equipment} equipment.")
+            if unit.capacity < incident.people:
+                reasons.append("Insufficient simulated vehicle capacity.")
+            if incident.transport and hospital is None:
+                reasons.append("No eligible simulated hospital destination.")
+            eta = None
+            if not reasons:
+                eta = costs(graph, unit.node, [incident.node]).get(incident.node)
+                if eta is None:
+                    reasons.append("No directed route meeting this vehicle’s road restrictions.")
+                elif eta + (hospital["eta_s"] if incident.transport else 0) > unit.fuel:
+                    reasons.append("Exceeds the simulated vehicle time budget.")
+            if reasons:
+                trace.emit("reject", victim=incident.id, vehicle=unit.id, reason=" ".join(reasons))
+            else:
+                prices[incident.id, unit.id] = eta
+                domains[incident.id].append(unit.id)
+            rows.append({"id": unit.id, "capability": capability, "eta_s": eta, "reasons": reasons})
+        domains[incident.id].sort(key=lambda unit: (prices[incident.id, unit], unit))
+
+    # Each capability has a different vehicle class except dry and water rescue. They share
+    # the rescue domain and the exclusive CSP constraint handles assignments within it.
+    from itertools import combinations
+
+    best = None
+    ordered = list(tasks.items())
+    for count in range(len(ordered), 0, -1):
+        for group in combinations(ordered, count):
+            if any(not domains[task.id] for _, task in group):
+                continue
+            result = assign_domains(
+                {task.id: domains[task.id] for _, task in group},
+                prices,
+                scenario.units,
+                [task for _, task in group],
+                hospital["capacity"] if hospital else 0,
+                trace,
+                exclusive=True,
+            )
+            if result["status"] != "solved":
+                continue
+            key = sum(prices[item] for item in result["assignments"].items())
+            if best is None or key < best[0]:
+                best = key, result
+        if best:
+            break
+    result = best[1] if best else {"assignments": {}, "status": "unsatisfiable"}
+    missing = [name for name, item in ordered if item.id not in result["assignments"]]
+    return result | {
+        "domains": domains,
+        "candidates": rows,
+        "missing_capabilities": missing,
+        "status": "partial" if missing and best else result["status"],
+        "trace": trace.events,
+    }

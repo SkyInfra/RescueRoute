@@ -28,3 +28,16 @@ The matrix covers the 12 requested modules and representative valid and invalid 
 ## Presentation and verification
 
 Use the [ten-minute walkthrough](DEMONSTRATION_GUIDE.md) and [viva notes](VIVA_PREPARATION.md). The [completion audit](COMPLETION_AUDIT.md) has the command results and timing. The [functional audit](FUNCTIONAL_AUDIT.md) retains the wider control inventory and prior gaps.
+
+## Multi-emergency enhancement
+
+The acceptance baseline `f94fcb0` is preserved at `rescueroute-acceptance-checkpoint`. The original matrix remains an audit of that baseline. The enhancement extends reporting, rules, CSP allocation, per-vehicle routing, simulation, and the incident report.
+
+| Area | Implementation and evidence | Status |
+| --- | --- | --- |
+| Classification and clarification | `response_rules.py` defines educational observations and policy rules shared by forward and backward chaining and the allowlisted SWI-Prolog `inferred_response/2` predicate. Python tests cover all supported categories and clarification when the facts provide no applicable response. | VERIFIED |
+| Multi-resource assignment and partial status | `allocate_resources` builds per-task domains using availability, equipment, capacity, reachability, road class and response time. The exclusive CSP keeps simultaneous tasks from sharing vehicles. Chrome exercises fire plus medical, collapse plus rescue, and an unavailable fire engine. | VERIFIED |
+| Vehicle routes and incident outcomes | `AutonomousMission` reuses the five searches and road-following simulator for each responder. Chrome checks separate route views, simultaneous movement, an independent replan, hospital arrival, and symbolic fire and rescue completion. | VERIFIED |
+| Regional scheduling | The service serializes assignment in a region, reserves all active responders, and protects the on-site sequence's vehicle. An independent report can use another compatible vehicle while an on-site sequence runs. The application derives priorities and uses explicit admission limits. Global preemption and an automatic retry queue remain outside the implementation. | PARTIALLY VERIFIED |
+
+See the [multi-emergency evidence](../artifacts/multi-response/README.md) and [functional audit](FUNCTIONAL_AUDIT.md) for observed scenarios and check results.

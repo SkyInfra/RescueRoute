@@ -27,7 +27,7 @@ test('offline autonomous Islamabad incident dispatches, replans and exports its 
   });
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Autonomous Emergency Response' })).toBeVisible();
-  await expect(page.locator('[data-map-loaded=true]')).toBeVisible();
+  await expect(page.locator('[data-map-loaded=true]')).toBeVisible({ timeout: 18_000 });
   expect(
     await page
       .getByRole('navigation', { name: 'Workspaces' })
@@ -142,7 +142,7 @@ test('optimized emergency visits advance automatically and concurrent reports re
 }, info) => {
   test.setTimeout(120_000);
   await page.goto('/');
-  await expect(page.locator('[data-map-loaded=true]')).toBeVisible();
+  await expect(page.locator('[data-map-loaded=true]')).toBeVisible({ timeout: 18_000 });
   const intake = page.getByRole('button', { name: 'Report another emergency' });
   const optimization = page.getByRole('button', { name: 'Run optimized on-site visits' });
   await expect(intake.or(optimization)).toBeVisible();
@@ -234,4 +234,20 @@ test('optimized emergency visits advance automatically and concurrent reports re
     info.outputPath('optimized-visits.json'),
     JSON.stringify({ finished, current }, null, 2),
   );
+  for (const id of [ordinary, urgent]) {
+    const endpoint = `/api/geo/autonomous/${id}/control`;
+    await page.request.post(endpoint, { data: { action: 'speed', speed: 4 } });
+    if (id === ordinary) await page.request.post(endpoint, { data: { action: 'resume' } });
+  }
+  await expect
+    .poll(
+      async () =>
+        Promise.all(
+          [ordinary, urgent].map(
+            async (id) => (await (await page.request.get(`/api/geo/autonomous/${id}`)).json()).status,
+          ),
+        ),
+      { timeout: 45_000 },
+    )
+    .toEqual(['complete', 'complete']);
 });

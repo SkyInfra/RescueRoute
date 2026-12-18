@@ -173,8 +173,10 @@ class Dataset:
                     if west <= lon <= east and south <= lat <= north:
                         yield node
 
-    def view(self, objective: Objective, closed=(), penalties=None, traffic=None):
-        return RoadNetwork(self, objective, frozenset(closed), penalties or {}, traffic or {})
+    def view(self, objective: Objective, closed=(), penalties=None, traffic=None, restricted=()):
+        return RoadNetwork(
+            self, objective, frozenset(closed), penalties or {}, traffic or {}, frozenset(restricted)
+        )
 
 
 def read_pack(path, region):
@@ -219,9 +221,10 @@ def cached_dataset(region, path, _version):
 
 
 class RoadNetwork:
-    def __init__(self, data, objective, closed, penalties, traffic):
+    def __init__(self, data, objective, closed, penalties, traffic, restricted=()):
         self.data, self.objective, self.closed, self.penalties = data, objective, closed, penalties
         self.traffic = traffic
+        self.restricted = restricted
 
     def contains(self, node):
         return node in self.data.nodes
@@ -239,9 +242,12 @@ class RoadNetwork:
     def travel_time(self, edge):
         return edge.seconds * self.traffic.get(edge.road.corridor, 1)
 
+    def allows(self, edge):
+        return edge.road.corridor not in self.closed and edge.road.highway not in self.restricted
+
     def outgoing(self, source):
         for edge in self.data.adjacency[source]:
-            if edge.road.corridor not in self.closed:
+            if self.allows(edge):
                 yield edge.road.v, edge.road.id, self.price(edge)
 
     def heuristic(self, source, target):

@@ -22,7 +22,18 @@ from .registry import COVERAGE, DEFAULT_REGION, Region
 
 Label = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,23}$")]
 Kind = Literal["ambulance", "firetruck", "rescue"]
-Category = Literal["accident", "medical", "fire", "flood", "multiple", "infrastructure", "industrial"]
+Category = Literal[
+    "accident",
+    "medical",
+    "fire",
+    "vehicle_fire",
+    "collapse",
+    "flood",
+    "multiple",
+    "infrastructure",
+    "industrial",
+    "unknown",
+]
 
 
 class Emergency(Input):
@@ -48,6 +59,7 @@ class Resource(Input):
     available: bool = True
     capacity: int = Field(default=2, ge=1, le=12)
     fuel: float = Field(default=3600, gt=0, le=7200)
+    station: str | None = Field(default=None, max_length=200)
 
 
 class Conditions(Input):
@@ -60,7 +72,7 @@ class Conditions(Input):
         default_factory=dict, max_length=100
     )
 
-    def network(self, objective: Objective, region: Region = DEFAULT_REGION):
+    def network(self, objective: Objective, region: Region = DEFAULT_REGION, restricted=()):
         data = dataset(region)
         for key in (*self.closures, *self.hazards, *self.traffic):
             if key not in data.edges:
@@ -75,7 +87,11 @@ class Conditions(Input):
             corridor = data.edges[key].road.corridor
             traffic[corridor] = max(factors[condition], traffic.get(corridor, 1))
         return data.view(
-            objective, [data.edges[key].road.corridor for key in self.closures], penalties, traffic
+            objective,
+            [data.edges[key].road.corridor for key in self.closures],
+            penalties,
+            traffic,
+            restricted,
         )
 
 

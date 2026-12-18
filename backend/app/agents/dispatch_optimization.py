@@ -12,7 +12,9 @@ def optimize_dispatch(reports, positions):
     incidents = []
     for index, report in enumerate(reports):
         node = data.snap(report.position, 250)[0]
-        incident, _, _ = analyze(report, node, f"stop_{index}")
+        incident, _, analysis = analyze(report, node, f"stop_{index}")
+        if not incident or len(analysis["tasks"]) != 1:
+            raise ValueError("Optimization requires compatible, moderate-priority on-site reports.")
         incidents.append(incident)
     profiles = {(item.severity, item.vehicle_type, item.equipment) for item in incidents}
     if (

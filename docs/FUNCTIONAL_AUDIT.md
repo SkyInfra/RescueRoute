@@ -112,3 +112,13 @@ Seven V7 rows have a verified result at the evidence scope shown, four have part
 The [final 12-module matrix](FINAL_ACCEPTANCE_REPORT.md) records 11 verified modules and one partial scope. Chrome recorded the offline flagship, the automatically advancing optimized sequence and the standalone laboratory outputs. Acceptance fixed the stale visit display between stops and preserved the chosen simulation speed across the sequence. The archived editor test now waits for its named draft and checks the emitted save request.
 
 Regional on-site optimization admits compatible moderate-priority work. An urgent report receives its derived priority and a separate available resource when admitted. There is no system-wide preemption process for an already-admitted sequence. [Exact outputs and recordings](../artifacts/acceptance/README.md)
+
+## Multi-emergency functional extension
+
+- **Classification.** Medical emergency, road accident, building fire, vehicle fire, building collapse, and flood or natural disaster use declarative simulated rules. Observed injuries, flames, entrapment, flooding and road hazards can add capabilities or affect the objective. An uncertain report with insufficient facts requests clarification. If the affected count is unknown, the UI labels the one-person simulation default.
+- **Allocation.** An exclusive CSP selects the largest feasible set of capabilities and then minimizes combined estimated response time. Each domain checks availability, reservation, equipment, modeled capacity and directed access. The named fire-station base can be used when reachable. A missing resource is listed explicitly in the incident and export.
+- **Per-vehicle planning.** Each responder compares BFS, DFS, IDS, UCS and A* against the same vehicle-specific graph and inputs. The fire brigade has an educational exclusion for service roads and small road classes. Closure and replan evidence identifies the affected vehicle. Unaffected vehicles retain their selected routes.
+- **Lifecycle.** Ambulances can continue to a revalidated hospital. Firefighting and rescue record distinct symbolic on-site outcomes. An incident remains active while a required dispatched responder is moving or held. A finished incident with missing tasks is a partial response.
+- **Scheduling.** Separate incidents and optimized visits share regional resource reservations. Active transport is protected from automatic preemption. Admission limits can require a retry. The simulator has no global priority queue, shared hospital bed model or physical emergency-operation model.
+
+[Scenario evidence and recorded checks](../artifacts/multi-response/README.md)
