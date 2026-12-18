@@ -33,8 +33,8 @@ def astar(city, start, goal, run, **_):
                 best[neighbor], parent[neighbor] = candidate, node
                 run.remember(neighbor, edge)
                 heappush(frontier, (f, h, next(order), candidate, neighbor))
-                if run.trace.enabled:
-                    run.trace.emit(
+                if run.trace.captures("relax"):
+                    run.operation(
                         "relax",
                         current_node=node,
                         neighbor=neighbor,
@@ -50,7 +50,7 @@ def astar(city, start, goal, run, **_):
             elif (
                 run.network is not None and run.trace.enabled and len(run.trace.events) < run.trace.limit
             ):
-                run.trace.emit(
+                run.operation(
                     "reject",
                     current_node=node,
                     neighbor=neighbor,
@@ -58,6 +58,7 @@ def astar(city, start, goal, run, **_):
                     movement_cost=movement_cost,
                     g=candidate,
                     previous_cost=incumbent,
+                    frontier_size=len(frontier),
                     reason="The existing path to this intersection costs less or the same.",
                     h=run.heuristic(neighbor, goal),
                     f=candidate + run.heuristic(neighbor, goal),

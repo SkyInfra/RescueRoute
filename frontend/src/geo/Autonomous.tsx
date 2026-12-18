@@ -1,4 +1,5 @@
 import { RouteComparison, type Comparison } from './AutonomousRoutes';
+import { AutonomousExploration, type Exploration } from './AutonomousExploration';
 import { useEffect, useState, type FormEvent } from 'react';
 import {
   algorithmName,
@@ -138,7 +139,7 @@ export function useAutonomous(region: string, enabled: boolean) {
         if (stale) return;
         setRuns(entries);
         if (entries[0]) {
-          const newest = await geoApi<AutonomousRun>(`autonomous/${entries[0].id}`);
+          const newest = await geoApi<AutonomousRun>(`autonomous/${entries[0].id}?traces=false`);
           if (!stale) setRun(newest);
         }
       })
@@ -156,7 +157,7 @@ export function useAutonomous(region: string, enabled: boolean) {
     let timer: ReturnType<typeof setTimeout>;
     async function poll() {
       try {
-        const value = await geoApi<AutonomousRun>(`autonomous/${identifier}`);
+        const value = await geoApi<AutonomousRun>(`autonomous/${identifier}?traces=false`);
         if (stale) return;
         setRun(value);
         setRuns((entries) => entries.map((entry) => (entry.id === value.id ? value : entry)));
@@ -192,7 +193,7 @@ export function useAutonomous(region: string, enabled: boolean) {
           batchStop != null &&
           entries.find((entry) => entry.batch?.id === batchId && entry.batch?.stop === batchStop + 1);
         if (next) {
-          const value = await geoApi<AutonomousRun>(`autonomous/${next.id}`);
+          const value = await geoApi<AutonomousRun>(`autonomous/${next.id}?traces=false`);
           if (!stale) setRun((current) => (current?.id === identifier ? value : current));
           return;
         }
@@ -214,7 +215,10 @@ export function useAutonomous(region: string, enabled: boolean) {
     if (path.endsWith('/on-site-sequence')) setFollowSequence(true);
     if (body === undefined) setFollowSequence(false);
     try {
-      const value = await geoApi<AutonomousRun>(path, body);
+      const value = await geoApi<AutonomousRun>(
+        body === undefined ? `${path}?traces=false` : path,
+        body,
+      );
       setRun(value);
       setRuns((entries) =>
         entries.some((entry) => entry.id === value.id)
@@ -227,12 +231,20 @@ export function useAutonomous(region: string, enabled: boolean) {
       setBusy(false);
     }
   }
+  async function exportReport(id: string) {
+    try {
+      file(`rescueroute-mission-${id}.json`, await geoApi<AutonomousRun>(`autonomous/${id}`));
+    } catch (error) {
+      setFail((error as Error).message);
+    }
+  }
   return {
     run: current,
     runs: runs.filter((entry) => entry.report.region === region),
     fail,
     busy,
     send,
+    exportReport,
   };
 }
 
@@ -249,6 +261,10 @@ type Props = ReturnType<typeof useAutonomous> & {
   vehicle?: string;
   selectVehicle: (id: string) => void;
   focusDecisions: () => void;
+  exploration: Exploration;
+  recordedPlan: string;
+  recordedOptions: { plan: Comparison; name: string }[];
+  selectRecordedPlan: (id: string) => void;
 };
 
 export function watchedResponder(run?: AutonomousRun, vehicle?: string) {
@@ -270,7 +286,7 @@ export const vehicleTypeName: Record<UnitKind, string> = {
 
 export function activeComparison(run?: AutonomousRun, responder?: Responder) {
   if (!run) return undefined;
-  if (run.progress && (!responder || run.progress.comparison?.vehicle === responder.id)) {
+  if (run.progress?.comparison && (!responder || run.progress.comparison.vehicle === responder.id)) {
     return run.progress.comparison;
   }
   const motion = responder?.motion ?? run.motion;
@@ -332,6 +348,11 @@ export function AutonomousPanel({
   vehicle,
   selectVehicle,
   focusDecisions,
+  exploration,
+  recordedPlan,
+  recordedOptions,
+  selectRecordedPlan,
+  exportReport,
 }: Props) {
   const [category, setCategory] = useState<Category>('medical');
   const [condition, setCondition] = useState('clear');
@@ -354,7 +375,12 @@ export function AutonomousPanel({
     run?.progress?.stage === 'revalidating_hospital'
       ? 'transport'
       : (comparison?.phase ?? motion?.phase ?? 'response');
-  const rawRoute = run?.progress || motion?.status === 'unreachable' ? undefined : motion?.route;
+  const rawRoute =
+    run?.progress?.comparison?.id === comparison?.id && run?.progress?.comparison
+      ? comparison?.selected
+      : motion?.status === 'unreachable'
+        ? undefined
+        : (motion?.route ?? comparison?.selected);
   const replacement = comparison?.kind === 'replan' ? motion?.replan?.replacement : undefined;
   const pickedRoute: Route | null | undefined =
     rawRoute && replacement
@@ -438,7 +464,7 @@ export function AutonomousPanel({
           ))}
         </div>
       )}
-      {run && active(status) && (
+      {run && (active(status) || comparison) && (
         <RouteComparison
           title={comparisonTitle}
           comparison={comparison}
@@ -446,6 +472,33 @@ export function AutonomousPanel({
           inspect={inspect}
           visible={visible}
           toggle={toggleRoutes}
+          navigation={motion?.status ?? 'route assessment'}
+          exploration={
+            <AutonomousExploration
+              state={exploration}
+              inspect={inspect}
+              archive={
+                recordedOptions.length > 1 && (
+                  <label>
+                    Recorded calculation
+                    <select
+                      value={recordedPlan}
+                      onChange={(event) => selectRecordedPlan(event.target.value)}
+                    >
+                      <option value="">Latest calculation</option>
+                      {recordedOptions
+                        .filter(({ plan }) => plan.id)
+                        .map(({ plan, name }) => (
+                          <option key={plan.id} value={plan.id}>
+                            {name}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                )
+              }
+            />
+          }
         />
       )}
       {run && (
@@ -717,9 +770,7 @@ export function AutonomousPanel({
             </p>
           )}
           {!active(status) && (
-            <button onClick={() => file(`rescueroute-mission-${run.id}.json`, run)}>
-              Export mission report
-            </button>
+            <button onClick={() => void exportReport(run.id)}>Export mission report</button>
           )}
         </section>
       )}
@@ -902,19 +953,15 @@ export function AutonomousPanel({
           </select>
         </label>
       )}
-      {run && !active(status) && !stages?.response && comparison && (
-        <RouteComparison title={comparisonTitle} comparison={comparison} inspect={inspect} />
+      {stages?.response && stages.response.id !== comparison?.id && (
+        <RouteComparison
+          title="Emergency response searches"
+          comparison={stages.response}
+          selected={stages.response.selected}
+          inspect={inspect}
+        />
       )}
-      {stages?.response &&
-        (!active(status) || livePhase !== 'response' || comparison?.kind === 'replan') && (
-          <RouteComparison
-            title="Emergency response searches"
-            comparison={stages.response}
-            selected={stages.response.selected}
-            inspect={inspect}
-          />
-        )}
-      {stages?.transport && (!active(status) || comparison?.kind === 'replan') && (
+      {stages?.transport && stages.transport.id !== comparison?.id && (
         <RouteComparison
           title="Hospital transport searches"
           comparison={stages.transport}

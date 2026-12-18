@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import type { GeoJSONSource, StyleSpecification } from 'maplibre-gl';
-import { routeColors, type RouteGroup } from './AutonomousRoutes';
+import { routeColors, routeDashes, type RouteGroup } from './AutonomousRoutes';
+import type { ExplorationLayer } from './AutonomousExploration';
 import type { Responder } from './Autonomous';
 import along from '@turf/along';
 import length from '@turf/length';
@@ -40,6 +41,8 @@ type Props = {
   dispatchPrefix?: string;
   dispatchSelection?: Route | null;
   dispatchFleet?: Responder[];
+  dispatchSearch?: ExplorationLayer[];
+  playbackRoutes?: boolean;
   highlight?: string[];
   fitToken: number;
   panel: boolean;
@@ -312,6 +315,33 @@ function addLayers(map: maplibregl.Map, data: MapData) {
     });
   }
   for (const [algorithm, color] of Object.entries(routeColors)) {
+    const dashes = routeDashes[algorithm as keyof typeof routeDashes];
+    const offset = { bfs: -5, dfs: -3, ids: 2, ucs: 4, astar: 6 }[algorithm];
+    for (const [part, tint, width, opacity, dash] of [
+      ['roads', color, 3.4, 0.77, dashes],
+      ['event', color, 6, 0.92, dashes],
+      ['frontier', color, 2.5, 0.8, [0.5, 1.6]],
+      ['rejected', '#ac2545', 4.5, 0.9, [0.6, 1.25]],
+    ] as const) {
+      const id = `search-${algorithm}-${part}`;
+      map.addLayer(
+        {
+          id,
+          type: 'line',
+          source: 'operation-lines',
+          filter: ['==', ['get', 'kind'], id],
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: {
+            'line-color': tint,
+            'line-width': width,
+            'line-opacity': opacity,
+            'line-dasharray': [...dash],
+            'line-offset': offset ?? 0,
+          },
+        },
+        'ops-old',
+      );
+    }
     map.addLayer(
       {
         id: 'dispatch-' + algorithm,
@@ -323,14 +353,7 @@ function addLayers(map: maplibregl.Map, data: MapData) {
           'line-color': color,
           'line-width': 4,
           'line-opacity': 0.58,
-          'line-dasharray':
-            algorithm === 'dfs'
-              ? [1.4, 1]
-              : algorithm === 'ucs'
-                ? [3, 1]
-                : algorithm === 'ids'
-                  ? [0.8, 1.3]
-                  : [4.5, 0.8],
+          'line-dasharray': dashes,
         },
       },
       'ops-closed',
@@ -368,6 +391,24 @@ function addLayers(map: maplibregl.Map, data: MapData) {
   icon(map, 'assigned', '✓', '#fff', '#25755f', true);
   map.addSource('operation-points', { type: 'geojson', data: empty });
   map.addLayer({
+    id: 'dispatch-search-nodes',
+    type: 'circle',
+    source: 'operation-points',
+    filter: ['has', 'searchNode'],
+    paint: {
+      'circle-radius': ['match', ['get', 'searchNode'], 'current', 7, 'frontier', 4, 2.5],
+      'circle-color': ['get', 'color'],
+      'circle-opacity': ['match', ['get', 'searchNode'], 'frontier', 0.28, 0.85],
+      'circle-stroke-width': ['match', ['get', 'searchNode'], 'current', 2, 'frontier', 1.2, 0],
+      'circle-stroke-color': [
+        'case',
+        ['==', ['get', 'searchNode'], 'current'],
+        '#fffefa',
+        ['get', 'color'],
+      ],
+    },
+  });
+  map.addLayer({
     id: 'hospital-points',
     type: 'symbol',
     source: 'operation-points',
@@ -378,7 +419,7 @@ function addLayers(map: maplibregl.Map, data: MapData) {
     id: 'operation-points',
     type: 'symbol',
     source: 'operation-points',
-    filter: ['!=', ['get', 'image'], 'hospital'],
+    filter: ['all', ['has', 'image'], ['!=', ['get', 'image'], 'hospital']],
     layout: {
       'icon-image': ['get', 'image'],
       'icon-size': ['case', ['get', 'selected'], 1.16, 0.89],
@@ -422,7 +463,10 @@ function updateLayers(map: maplibregl.Map, props: Props) {
   const emit = (keys: string[], kind: string, color?: string) => {
     for (const key of keys) {
       const road = data.roads[key];
-      const token = kind + ':' + (kind.startsWith('dispatch-') ? key : (road?.corridor ?? key));
+      const token =
+        kind +
+        ':' +
+        (kind.startsWith('dispatch-') || kind.startsWith('search-') ? key : (road?.corridor ?? key));
       if (!road || used.has(token)) continue;
       used.add(token);
       lines.push({
@@ -457,6 +501,32 @@ function updateLayers(map: maplibregl.Map, props: Props) {
   if (props.frame?.event === 'reject' && props.frame.edge_id) emit([props.frame.edge_id], 'closed');
   props.overlay?.forEach((layer) => emit(layer.edges, 'overlay', layer.color));
   if (props.autonomous) {
+    for (const layer of props.dispatchSearch ?? []) {
+      const kind = 'search-' + layer.algorithm;
+      if (props.visibleLayers.explored) emit(layer.roads, kind + '-roads');
+      if (props.visibleLayers.frontier) emit(layer.frame?.frontier_edges ?? [], kind + '-frontier');
+      if (layer.frame?.edge_id)
+        emit([layer.frame.edge_id], kind + (layer.frame.event === 'reject' ? '-rejected' : '-event'));
+      if (props.playbackRoutes) emit(layer.route, 'dispatch-' + layer.algorithm);
+      const addSearchNode = (id: string, searchNode: string) => {
+        const coordinates = data.nodes[id];
+        if (coordinates)
+          points.push({
+            type: 'Feature',
+            geometry: { type: 'Point', coordinates },
+            properties: { searchNode, color: routeColors[layer.algorithm] },
+          });
+      };
+      if (props.visibleLayers.explored) layer.visited.forEach((id) => addSearchNode(id, 'visited'));
+      if (props.visibleLayers.frontier) layer.frontier.forEach((id) => addSearchNode(id, 'frontier'));
+      if (layer.frame?.current_node) addSearchNode(layer.frame.current_node, 'current');
+    }
+    map.getContainer().dataset.searchRoads = JSON.stringify(
+      lines
+        .filter((feature) => feature.properties?.kind.startsWith('search-'))
+        .map((feature) => [feature.properties?.kind, feature.properties?.edge]),
+    );
+    map.getContainer().dataset.searchNodes = String(points.length);
     for (const group of props.dispatchGroups ?? []) {
       const prefix = props.dispatchPrefix ? [props.dispatchPrefix] : [];
       emit([...prefix, ...group.edge_ids], 'dispatch-' + group.algorithms[0]);

@@ -76,7 +76,17 @@ def summarize(routes, objective):
 
 
 def compare_routes(graph, start, goal, objective, budget=0.65, progress=None):
-    identity = {"id": uuid4().hex, "start": start, "goal": goal, "objective": objective}
+    identity = {
+        "id": uuid4().hex,
+        "start": start,
+        "goal": goal,
+        "objective": objective,
+        "conditions": {
+            "closed_corridors": sorted(graph.closed),
+            "traffic": graph.traffic.copy(),
+            "hazard_penalties": graph.penalties.copy(),
+        },
+    }
     results = []
 
     def publish(current, status):
@@ -85,7 +95,7 @@ def compare_routes(graph, start, goal, objective, budget=0.65, progress=None):
             {"algorithm": name, "status": status if name == current else "waiting"} for name in upcoming
         ]
         if progress:
-            progress(identity | {"routes": rows, **summarize(rows, objective)})
+            progress(identity | {"routes": rows, **summarize(rows, objective), "pending": True})
 
     publish(None, "waiting")
     for algorithm in SEARCH:
@@ -99,7 +109,7 @@ def compare_routes(graph, start, goal, objective, budget=0.65, progress=None):
             job.deadline = min(job.deadline, parent.deadline)
         token = ACTIVE_JOB.set(job)
         try:
-            route = search(graph, start, goal, algorithm, max_depth=16, trace_limit=12)
+            route = search(graph, start, goal, algorithm, max_depth=16, trace_limit=96, compact=True)
         except (TimeoutError, ValueError, RuntimeError, JobCancelled) as error:
             status = (
                 "execution_limit"
@@ -133,16 +143,18 @@ def compare_routes(graph, start, goal, objective, budget=0.65, progress=None):
                 )
             else:
                 route["status"] = "invalid"
-        route.setdefault("termination", route["status"].replace("_", " "))
-        if "trace" in route:
-            route["trace"] = [
-                {
-                    key: value
-                    for key, value in frame.items()
-                    if key not in {"visited", "frontier", "frontier_edges"}
-                }
-                for frame in route["trace"]
-            ]
+        route.setdefault(
+            "termination",
+            {
+                "found": "Reached the destination on an open directed path.",
+                "unreachable": "Exhausted reachable candidates.",
+                "depth_limit": "No path found within the configured depth limit.",
+                "budget": "Reached the IDS expansion limit.",
+                "invalid": "The returned road path failed directed accessibility checks.",
+            }.get(route["status"], route["status"].replace("_", " ")),
+        )
+        if route["status"] == "budget":
+            route["status"] = "execution_limit"
         route["valid"] = route["status"] == "found"
         results.append(route)
         publish(None, "waiting")

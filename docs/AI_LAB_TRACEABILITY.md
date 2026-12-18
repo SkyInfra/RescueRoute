@@ -106,3 +106,16 @@ The rows below were matched against the final Chrome runs and the Python regress
 | Hill Climbing and Genetic Algorithm | Compatible on-site visit optimization remains distinct from allocating multiple vehicles to one emergency. The accepted laboratory and sequence demonstrations still show both optimizers. |
 
 [Multi-emergency Chrome recording and exported evidence](../artifacts/multi-response/README.md)
+
+## Search concepts in Autonomous
+
+| CSC 462 search topic | Genuine runtime event and visible output |
+| --- | --- |
+| BFS | FIFO removal at `expand_node` and enqueue at `discover`. The record carries search level, parent and queue sample. The final row reports the minimum edge-count search result and the actual estimated travel time of that route. |
+| DFS | Branch-stack expansion and pop at `backtrack`. The expanded node carries parent and depth. The map shows the recorded branches and the final geographical route when found. |
+| IDS | `iteration` starts a fresh depth-limited pass. `cutoff` and `backtrack` explain where that pass stops. The result retains per-pass limits and expansion counts. |
+| UCS | The priority queue expands by cumulative `g`. A `relax` records the new cost and previous candidate cost. A rejection preserves the reason. |
+| A* | The priority queue orders by `f = g + h`. Each recorded expansion or candidate evaluation displays the actual accumulated cost, geographical lower bound and priority. |
+| Comparing searches | All five rows for one responder share endpoints, constraints and road conditions. Compare route costs and estimated vehicle travel time separately from computation time. The selected route identifies its objective, ties and road sequence. |
+
+The autonomous view uses the existing Python search files. Opening the source links the selected event to its recorded line. [Chrome proof and exported traces](../artifacts/live-exploration/README.md)

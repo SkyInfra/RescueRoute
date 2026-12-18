@@ -9,6 +9,7 @@ import {
   type Event,
   type Route,
 } from './model';
+import type { ReactNode } from 'react';
 
 export type Candidate = Partial<Route> & {
   run_id?: string;
@@ -23,6 +24,9 @@ export type Comparison = {
   vehicle?: string;
   phase?: string;
   kind?: string;
+  start?: string;
+  goal?: string;
+  pending?: boolean;
   prefix_edge?: string;
   withoutSearch?: boolean;
   routes: Candidate[];
@@ -37,6 +41,13 @@ export const routeColors = {
   ids: '#986306',
   ucs: '#008599',
   astar: '#cf4b14',
+};
+export const routeDashes: Record<Algorithm, number[]> = {
+  bfs: [6, 1],
+  dfs: [1.6, 1.1],
+  ids: [0.7, 1.2],
+  ucs: [3, 1.7],
+  astar: [5, 1, 1, 1],
 };
 
 export function routeGroups(comparison?: Comparison) {
@@ -74,9 +85,20 @@ type Props = {
   inspect: (source: string, frame?: Event) => void;
   visible?: boolean;
   toggle?: () => void;
+  navigation?: string;
+  exploration?: ReactNode;
 };
 
-export function RouteComparison({ title, comparison, selected, inspect, visible, toggle }: Props) {
+export function RouteComparison({
+  title,
+  comparison,
+  selected,
+  inspect,
+  visible,
+  toggle,
+  navigation,
+  exploration,
+}: Props) {
   const rows = algorithms.map(
     (algorithm) =>
       comparison?.routes.find((row) => row.algorithm === algorithm) ?? { algorithm, status: 'waiting' },
@@ -93,13 +115,26 @@ export function RouteComparison({ title, comparison, selected, inspect, visible,
           aria-label={toggle ? 'AI selected route' : 'Stage selection'}
           data-algorithm={selected.algorithm}
         >
-          <h3>{toggle ? 'AI SELECTED ROUTE' : 'Stage selection'}</h3>
-          <strong>{algorithmName[selected.algorithm]}</strong>
+          <h3>{toggle ? 'AI SELECTED BEST ROUTE' : 'Stage selection'}</h3>
+          <strong>
+            {comparison?.vehicle && `${label(comparison.vehicle)} · `}
+            {algorithmName[selected.algorithm]}
+          </strong>
+          {comparison?.pending && <p>Best currently verified candidate. Searches are still running.</p>}
           <p>
             {distance(selected.distance_m)} · {duration(selected.travel_seconds)} ETA ·{' '}
-            {metric(selected.path_cost ?? 0)} {selected.cost_unit} objective
+            {metric(selected.path_cost)} {selected.cost_unit} objective
           </p>
-          <p title={comparison?.reason}>{comparison?.reason?.split('. ')[0]}.</p>
+          <p>
+            {metric(selected.expanded)} expanded · {metric(selected.compute_ms)} ms compute
+            {navigation && ` · ${label(navigation)}`}
+          </p>
+          {comparison?.start && comparison.goal && (
+            <p className="route-node-pair">
+              {comparison.start} → {comparison.goal}
+            </p>
+          )}
+          {comparison?.reason && <p>{comparison.reason}</p>}
           {!!comparison?.ties && comparison.ties.length > 1 && (
             <p>Equal objective cost: {names(comparison.ties)}.</p>
           )}
@@ -117,7 +152,7 @@ export function RouteComparison({ title, comparison, selected, inspect, visible,
       {comparison?.prefix_edge && (
         <p>
           Search metrics start at the next intersection. The map also shows the open segment the
-          ambulance is finishing.
+          responder is finishing.
         </p>
       )}
       {!comparison?.withoutSearch && (
@@ -130,8 +165,11 @@ export function RouteComparison({ title, comparison, selected, inspect, visible,
                 <th>ETA</th>
                 <th>Cost</th>
                 <th>Edges</th>
-                <th>Nodes</th>
+                <th>Expanded</th>
+                <th>Visited</th>
+                <th>Peak frontier</th>
                 <th>Compute</th>
+                <th>Termination</th>
               </tr>
             </thead>
             <tbody>
@@ -169,9 +207,12 @@ export function RouteComparison({ title, comparison, selected, inspect, visible,
                         ? metric(row.path_cost) + ' ' + row.cost_unit
                         : '—'}
                     </td>
-                    <td>{row.path_length ?? '—'}</td>
+                    <td>{row.status === 'found' ? (row.path_length ?? '—') : '—'}</td>
                     <td>{row.expanded?.toLocaleString() ?? '—'}</td>
+                    <td>{row.unique?.toLocaleString() ?? '—'}</td>
+                    <td>{row.max_frontier?.toLocaleString() ?? '—'}</td>
                     <td>{row.compute_ms == null ? '—' : metric(row.compute_ms) + ' ms'}</td>
+                    <td>{row.termination ?? '—'}</td>
                   </tr>
                 );
               })}
@@ -179,6 +220,7 @@ export function RouteComparison({ title, comparison, selected, inspect, visible,
           </table>
         </div>
       )}
+      {exploration}
       {rejected.length > 0 && (
         <p>
           Excluded:{' '}
@@ -191,6 +233,7 @@ export function RouteComparison({ title, comparison, selected, inspect, visible,
           .
         </p>
       )}
+      {exploration && rows.some((row) => row.compute_ms != null) && <PerformanceCharts rows={rows} />}
       {rows.some((row) => row.trace?.length) && (
         <details className="payload">
           <summary>Recorded search source</summary>
@@ -213,6 +256,56 @@ export function RouteComparison({ title, comparison, selected, inspect, visible,
           </div>
         </details>
       )}
+    </section>
+  );
+}
+
+function PerformanceCharts({ rows }: { rows: Candidate[] }) {
+  const unit = rows.find((row) => row.cost_unit)?.cost_unit;
+  const charts = [
+    {
+      name: 'Route distance (m)',
+      get: (row: Candidate) => (row.status === 'found' ? row.distance_m : null),
+    },
+    {
+      name: 'Estimated travel time (s)',
+      get: (row: Candidate) => (row.status === 'found' ? row.travel_seconds : null),
+    },
+    {
+      name: unit ? `Objective cost (${unit})` : 'Objective cost',
+      get: (row: Candidate) => (row.status === 'found' ? row.path_cost : null),
+    },
+    { name: 'Nodes expanded', get: (row: Candidate) => row.expanded },
+    { name: 'Computation time (ms)', get: (row: Candidate) => row.compute_ms },
+  ];
+  return (
+    <section className="route-performance" aria-label="Algorithm performance charts">
+      <h3>Algorithm performance</h3>
+      {charts.map(({ name, get }) => {
+        const max = Math.max(0, ...rows.map((row) => get(row) ?? 0));
+        return (
+          <figure key={name}>
+            <figcaption>{name}</figcaption>
+            {rows.map((row) => {
+              const value = get(row);
+              return (
+                <div key={row.algorithm} className="performance-bar" data-value={value ?? undefined}>
+                  <span>{algorithmName[row.algorithm]}</span>
+                  <span aria-hidden="true">
+                    <i
+                      style={{
+                        background: routeColors[row.algorithm],
+                        width: value != null && max ? `${(100 * value) / max}%` : 0,
+                      }}
+                    />
+                  </span>
+                  <span>{metric(value)}</span>
+                </div>
+              );
+            })}
+          </figure>
+        );
+      })}
     </section>
   );
 }

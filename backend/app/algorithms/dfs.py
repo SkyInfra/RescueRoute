@@ -14,7 +14,14 @@ def dfs(city, start, goal, run, **_):
         transition = next(neighbors, None)
         if transition is None:
             stack.pop()
-            run.trace.emit("backtrack", current_node=node, frontier=[point for point, _ in stack][-40:])
+            if run.trace.captures("backtrack"):
+                run.operation(
+                    "backtrack",
+                    current_node=node,
+                    frontier=[point for point, _ in stack[-40:]],
+                    depth=len(stack),
+                    frontier_size=len(stack),
+                )
             continue
         neighbor, edge, _ = transition
         if neighbor not in parent:
@@ -22,4 +29,14 @@ def dfs(city, start, goal, run, **_):
             parent[neighbor] = node
             stack.append((neighbor, iter(run.transitions(neighbor))))
             run.expand(neighbor, [point for point, _ in stack], parent=node, depth=len(stack) - 1)
+        elif run.compact and run.trace.captures("reject"):
+            run.operation(
+                "reject",
+                current_node=node,
+                neighbor=neighbor,
+                edge_id=edge,
+                depth=len(stack) - 1,
+                frontier_size=len(stack),
+                reason="This branch already discovered the intersection.",
+            )
     return run.finish()

@@ -41,3 +41,16 @@ The acceptance baseline `f94fcb0` is preserved at `rescueroute-acceptance-checkp
 | Regional scheduling | The service serializes assignment in a region, reserves all active responders, and protects the on-site sequence's vehicle. An independent report can use another compatible vehicle while an on-site sequence runs. The application derives priorities and uses explicit admission limits. Global preemption and an automatic retry queue remain outside the implementation. | PARTIALLY VERIFIED |
 
 See the [multi-emergency evidence](../artifacts/multi-response/README.md) and [functional audit](FUNCTIONAL_AUDIT.md) for observed scenarios and check results.
+
+## Live geographical search enhancement
+
+The implementation builds on local commit `e2af653`. Each allocated responder automatically runs BFS, DFS, IDS, UCS and A* against one directed graph snapshot per calculation. The comparison records the vehicle, endpoints, dataset version, road restrictions, closures, traffic and penalties that were in effect.
+
+| Area | Implementation and check |
+| --- | --- |
+| Geographical replay | Source-linked Python events supply points, directed road IDs, frontier snapshots and costs. The browser draws the recorded events over the stored OpenStreetMap roads. Combined, individual and synchronized two-map inspection use the same playback clock. |
+| Decisions and outputs | The final table reports distance, travel estimate, cost, edge count, expanded and unique visited nodes, peak frontier, computation time and termination. The charts use the same values. The green selected route follows the existing objective and tie-breaking policy. |
+| Vehicle independence | The selected responder determines the visible trace and metrics. The dispatch and road-following simulation proceed while playback is paused. Road changes create separate comparison records for affected responders. |
+| Bounded recording | Chrome can observe live waiting and computing states when a poll catches them. Map animation replays recorded events. Each trace retains up to 96 initial events. IDS also retains up to 34 later depth iterations and their first available cutoffs. Full search metrics and selected route geometry remain available when the trace is truncated. |
+
+[Chrome evidence and regression logs](../artifacts/live-exploration/README.md) · [Completion audit](COMPLETION_AUDIT.md)

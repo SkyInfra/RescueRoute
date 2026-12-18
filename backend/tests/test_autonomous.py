@@ -117,6 +117,14 @@ def test_api_reserves_active_ambulance_and_resolves_failed_allocation():
         second_url, second = submit(client, demonstration=True)
         assert first["status"] == second["status"] == "moving"
         assert first["motion"]["vehicle"] != second["motion"]["vehicle"]
+        first_stage = first["stages"]["response"]
+        trace_url = f"/comparisons/{first_stage['id']}"
+        slim = client.get(first_url, params={"traces": False}).json()
+        assert slim["stages"]["response"]["id"] == first_stage["id"]
+        assert "trace" not in slim["stages"]["response"]["routes"][0]
+        saved_trace = client.get(first_url + trace_url).json()
+        assert saved_trace == {row["algorithm"]: row["trace"] for row in first_stage["routes"]}
+        assert client.get(second_url + trace_url).status_code == 404
         _, third = submit(client, demonstration=True)
         assert third["status"] == "failed"
         assert "No available simulated vehicle" in third["error"]
@@ -192,6 +200,18 @@ def test_route_comparison_progress_groups_and_budget_are_real():
     assert all(update["id"] == result["id"] for update in snapshots)
     assert len(result["groups"]) == 2
     assert set(result["ties"]) == {"bfs", "ids", "ucs", "astar"}
+    assert (result["start"], result["goal"]) == (start, goal)
+    traces = {route["algorithm"]: route["trace"] for route in result["routes"]}
+    for algorithm, events in traces.items():
+        assert len(events) <= 130
+        assert [event["step"] for event in events] == sorted({event["step"] for event in events})
+        assert all(event["file"] == f"{algorithm}.py" for event in events)
+        assert all(event.get("edge_id") in graph.data.edges for event in events if event.get("edge_id"))
+    assert any(event["event"] == "discover" and event["frontier"] for event in traces["bfs"])
+    assert any(event["event"] == "backtrack" for event in traces["dfs"])
+    assert any(event["event"] == "cutoff" and event["depth_limit"] == 0 for event in traces["ids"])
+    assert any(event["event"] == "relax" and event["g"] > 0 for event in traces["ucs"])
+    assert all(event["f"] == event["g"] + event["h"] for event in traces["astar"] if "f" in event)
     for group in result["groups"]:
         for algorithm in group["algorithms"]:
             row = next(route for route in result["routes"] if route["algorithm"] == algorithm)
@@ -199,6 +219,7 @@ def test_route_comparison_progress_groups_and_budget_are_real():
     limited = compare_routes(graph, start, goal, "time", budget=0)
     assert limited["selected"] is None and not limited["groups"]
     assert all(row["status"] == "execution_limit" and not row["valid"] for row in limited["routes"])
+    assert all(row["path_cost"] is None for row in limited["routes"])
 
 
 def test_disconnected_start_has_no_eligible_route_and_keeps_stage_evidence():

@@ -1,6 +1,7 @@
 """Find a minimum-edge path with a first-in, first-out queue."""
 
 from collections import deque
+from itertools import islice
 
 from .common import reconstruct
 
@@ -21,15 +22,26 @@ def bfs(city, start, goal, run, **_):
                 run.remember(neighbor, edge)
                 queue.append(neighbor)
                 depth[neighbor] = depth[node] + 1
-                if run.trace.enabled:
-                    run.trace.emit(
+                if run.trace.captures("discover"):
+                    run.operation(
                         "discover",
                         current_node=node,
                         neighbor=neighbor,
                         **({"edge_id": edge} if edge is not None else {}),
                         parent=node,
                         depth=depth[neighbor],
-                        frontier=list(queue)[:40],
+                        frontier=list(islice(queue, 10 if run.compact else 40)),
+                        frontier_size=len(queue),
                     )
+            elif run.compact and run.trace.captures("reject"):
+                run.operation(
+                    "reject",
+                    current_node=node,
+                    neighbor=neighbor,
+                    edge_id=edge,
+                    depth=depth[node],
+                    frontier_size=len(queue),
+                    reason="This intersection is already discovered.",
+                )
         run.measure_frontier(queue)
     return run.finish()

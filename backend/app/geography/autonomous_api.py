@@ -46,6 +46,24 @@ class OnSiteBatch(Input):
     reports: list[EmergencyReport] = Field(min_length=2, max_length=5)
 
 
+def without_traces(value):
+    """Keep polling snapshots small. Full reports still carry their original evidence."""
+    if isinstance(value, dict):
+        return {key: without_traces(item) for key, item in value.items() if key != "trace"}
+    if isinstance(value, list):
+        return [without_traces(item) for item in value]
+    return value
+
+
+def comparisons(report):
+    progress = report.get("progress", {}).get("comparison")
+    yield progress
+    yield report.get("last_comparison")
+    for responder in [report, *report.get("responders", [])]:
+        yield from responder.get("stages", {}).values()
+        yield from (replan.get("comparison") for replan in responder.get("replans", []))
+
+
 class DispatchEntry:
     def __init__(self, report):
         self.dispatch = Dispatch(report)
@@ -311,8 +329,7 @@ def mount_autonomous(router, legacy_missions, pack_jobs, legacy_lock):
             if entry.region == region
         ]
 
-    @router.get("/autonomous/{identifier}")
-    def read_emergency(identifier: UUID):
+    def mission_report(identifier: UUID):
         entry = dispatch_service.entries.get(identifier.hex)
         if entry:
             return entry.view
@@ -320,6 +337,18 @@ def mount_autonomous(router, legacy_missions, pack_jobs, legacy_lock):
         if not report:
             raise HTTPException(404, "No simulation report with that ID.")
         return report
+
+    @router.get("/autonomous/{identifier}")
+    def read_emergency(identifier: UUID, traces: bool = True):
+        report = mission_report(identifier)
+        return report if traces else without_traces(report)
+
+    @router.get("/autonomous/{identifier}/comparisons/{comparison_id}")
+    def read_route_trace(identifier: UUID, comparison_id: UUID):
+        for comparison in comparisons(mission_report(identifier)):
+            if comparison and comparison.get("id") == comparison_id.hex:
+                return {row["algorithm"]: row["trace"] for row in comparison["routes"] if "trace" in row}
+        raise HTTPException(404, "No route comparison with that ID in this mission.")
 
     @router.get("/autonomous-reports")
     def saved_emergencies(region: Region):

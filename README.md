@@ -61,3 +61,11 @@ Report an emergency from **Autonomous** and add what the caller can observe. The
 The roster and its availability are simulated. A base assignment uses a mapped fire station when an eligible access point is available. Otherwise the displayed base is a simulation position. The existing [laboratory workspaces](docs/AI_LAB_TRACEABILITY.md) remain available.
 
 [Multi-emergency scenarios](docs/DEMONSTRATION_GUIDE.md) · [Latest verification evidence](artifacts/multi-response/README.md)
+
+## Geographical search exploration
+
+In **Autonomous**, report an emergency to see the five Python searches for each eligible responder. The bounded replay starts automatically and has its own playback controls. Use **Map mode** for combined exploration, an individual algorithm, or two synchronized maps. **Recorded calculation** opens earlier response, transport and replacement searches when the report contains them.
+
+The outlined green route marks the AI's validated selection. The comparison table and charts separate geographical distance, estimated travel time, objective cost, search effort and computation time. Use the vehicle buttons to inspect a different responder while the simulation continues.
+
+[Offline Chrome recordings and exported measurements](artifacts/live-exploration/README.md) · [Instructor walkthrough](docs/DEMONSTRATION_GUIDE.md#live-geographical-exploration)

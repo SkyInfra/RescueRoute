@@ -122,3 +122,17 @@ Regional on-site optimization admits compatible moderate-priority work. An urgen
 - **Scheduling.** Separate incidents and optimized visits share regional resource reservations. Active transport is protected from automatic preemption. Admission limits can require a retry. The simulator has no global priority queue, shared hospital bed model or physical emergency-operation model.
 
 [Scenario evidence and recorded checks](../artifacts/multi-response/README.md)
+
+## Autonomous search replay controls
+
+| Control or state | Expected behavior and evidence |
+| --- | --- |
+| Emergency report and vehicle tabs | Intake starts all five searches for each allocated responder. Vehicle tabs select the corresponding trace, metrics and final decision without changing motion. The offline Chrome cases cover ambulance, fire brigade and combined response. |
+| Map mode and algorithm selectors | Combined mode draws all recorded layers. Individual mode shows one trace. Side-by-side uses synchronized geographical views and the same recorded step for both algorithms. |
+| Pause, resume, replay, previous, next and speed | Playback moves through recorded events independently of the dispatch clock. Chrome pauses the trace, observes vehicle movement, steps through both directions, and restarts at a different speed. |
+| Exploration layers and source | The exploration toggle controls the road and node overlays. The source inspector highlights the algorithm line associated with the visible event. Chrome compares drawn directed edge IDs with the Python recordings and opens all five source files. |
+| Final results and charts | The table keeps one row per search and groups identical road paths on the map. The charts show published search measurements. Missing route measures appear as dashes. |
+| Recorded calculation and report export | Replacement runs have distinct IDs, road snapshot inputs and cost comparisons. Archived response and transport runs remain available after replanning, and the downloaded report contains the original measurements. |
+| Terminal and unavailable states | Python exercises unreachable paths, exhausted time budgets, cancellation, equivalent routes and missing resources. The previous seven-scenario Chrome test remains part of the regression suite. |
+
+[Offline recordings and completed reports](../artifacts/live-exploration/README.md)

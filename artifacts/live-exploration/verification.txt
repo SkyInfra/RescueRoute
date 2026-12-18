@@ -1,0 +1,63 @@
+Autonomous geographical search verification
+
+Complete existing Chrome regression
+  ✓   1 tests/application.spec.ts:3:1 › all ten screens navigate and command center renders a live Pixi city (13.5s)
+  ✓   2 tests/application.spec.ts:28:1 › search runs against Python and exposes actual trace and source (2.1s)
+  ✓   3 tests/application.spec.ts:42:1 › live mission pauses, advances a tick and resumes with a route (3.3s)
+  ✓   4 tests/application.spec.ts:56:1 › optimization, CSP, Prolog and expert reasoning yield real results (6.4s)
+  ✓   5 tests/application.spec.ts:73:1 › editor paints, undoes, saves and reloads a custom city (2.8s)
+  ✓   6 tests/application.spec.ts:97:1 › disconnected state is surfaced without fabricated live values (404ms)
+  ✓   7 tests/application.spec.ts:104:1 › weighted comparison and analytics report the actual cheapest route (3.3s)
+  ✓   8 tests/application.spec.ts:117:1 › genetic fitness, backward proof and Prolog source are available (3.8s)
+  ✓   9 tests/application.spec.ts:133:1 › complete disaster mission delivers four victims and writes the mission report (6.7s)
+  ✓  10 tests/demo-readiness.spec.ts:35:1 › command links, navigation collapse, map zoom, grid, pan and reset (12.3s)
+  ✓  11 tests/demo-readiness.spec.ts:83:1 › all five searches have different replay states and matching Python source (14.8s)
+  ✓  12 tests/demo-readiness.spec.ts:180:1 › live step moves on the assigned route and a manual blockage changes it (6.0s)
+  ✓  13 tests/demo-readiness.spec.ts:223:1 › comparison selects algorithms and advances synchronized trace (2.0s)
+  ✓  14 tests/demo-readiness.spec.ts:240:1 › optimization shows accepted swaps, real fitness and every genetic operator (5.7s)
+  ✓  15 tests/demo-readiness.spec.ts:273:1 › allocation shows domain pruning, rejection, backtracking and a valid result (1.0s)
+  ✓  16 tests/demo-readiness.spec.ts:294:1 › Prolog templates query real SWI-Prolog, bind variables and expose recursive rules (5.8s)
+  ✓  17 tests/demo-readiness.spec.ts:329:1 › expert system presents forward facts, backward proof and Prolog conclusions (1.3s)
+  ✓  18 tests/demo-readiness.spec.ts:345:1 › analytics refreshes, filters, expands reports and exports JSON (707ms)
+  ✓  19 tests/demo-readiness.spec.ts:361:1 › editor validates imports, edits incident and victim parameters, exports and resets (3.4s)
+  ✓  20 tests/demo-readiness.spec.ts:437:1 › compact viewport keeps every screen within horizontal bounds (922ms)
+  ✓  21 tests/demo-readiness.spec.ts:457:1 › Chrome with external networking blocked still runs local search and Prolog (7.0s)
+  ✓  22 tests/demo-readiness.spec.ts:496:1 › map fallback supports grid, zoom and coordinate selection without canvas graphics (1.4s)
+  ✓  23 tests/v2.spec.ts:3:1 › fresh city launcher starts the flagship and plays real plans before dispatch (4.0s)
+  ✓  24 tests/v2.spec.ts:34:1 › guided steps open a scoped algorithm and the real source inspector (5.9s)
+  ✓  25 tests/v2.spec.ts:55:1 › direct city tools place an incident and keep the centralized grid in sync (1.8s)
+  ✓  26 tests/v6-results.spec.ts:3:1 › result appears in view, stays visible during replay, and clears on input change (3.4s)
+  ✓  27 tests/v6-results.spec.ts:33:1 › failure and cancelled responses replace previous results and allow retry (2.0s)
+  ✓  28 tests/v6-results.spec.ts:72:1 › saved executions can be pinned and compared without rerunning them (2.5s)
+  ✓  29 tests/v6-results.spec.ts:100:1 › loss and restoration of the live socket are visible while the local map remains usable (1.9s)
+  ✓  30 tests/v6-results.spec.ts:116:1 › geolocation permission and layer controls are explicit, with recovery outside the pack (2.6s)
+  ✓  31 tests/autonomous.spec.ts:18:1 › offline autonomous Islamabad incident dispatches, replans and exports its report (22.5s)
+  ✓  32 tests/autonomous.spec.ts:140:1 › optimized emergency visits advance automatically and concurrent reports reserve different vehicles (30.1s)
+  ✓  33 tests/geospatial.spec.ts:15:1 › Islamabad offline flagship with geographical AI and all eight workspaces (39.8s)
+  ✓  34 tests/geospatial.spec.ts:154:1 › MacBook and phone map layout remains operable (2.7s)
+  ✓  35 tests/multi-response.spec.ts:122:1 › seven offline emergency scenarios exercise multi-vehicle routes, protected reservations and completion (1.6m)
+  ✓  36 tests/v5-regions.spec.ts:31:1 › Pakistan offline overview, connected corridor and switching city packs (36.0s)
+  ✓  37 tests/v5-regions.spec.ts:103:1 › visible actual algorithm outputs, replay and exports (24.4s)
+  37 passed (6.4m)
+
+Recorded offline Chrome demonstrations
+  ✓  1 tests/live-exploration.spec.ts:167:1 › ambulance replays genuine Python search with control, source and synchronized comparison (27.9s)
+  ✓  2 tests/live-exploration.spec.ts:220:1 › fire brigade shows its own five searches, performance, and simulated completion (8.3s)
+  ✓  3 tests/live-exploration.spec.ts:243:1 › combined emergency keeps independent vehicle traces and records genuine replacement routes (24.1s)
+  3 passed (1.0m)
+
+Python regression
+123 passed, 1 warning in 60.05s (0:01:00)
+
+Lint, formatting, TypeScript, Vitest and Vite production build
+All checks passed!
+46 files already formatted
+> eslint src
+All matched files use Prettier code style!
+      Tests  2 passed (2)
+> tsc --noEmit && vite build
+(!) Some chunks are larger than 500 kB after minification. Consider:
+✓ built in 6.54s
+
+npm known advisories: 0
+pip-audit: 64 packages, 0 known advisories

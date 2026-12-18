@@ -2,6 +2,7 @@
 
 from contextvars import ContextVar
 from inspect import currentframe
+from itertools import islice
 from os.path import basename
 from threading import Event
 from time import perf_counter
@@ -39,11 +40,26 @@ class Trace:
         self.run_id = uuid4().hex
         self.events = []
         self.total = 0
+        self.milestones = []
+        self.keep_iterations = False
+
+    def captures(self, event):
+        return self.enabled and (
+            len(self.events) < self.limit
+            or (self.keep_iterations and event == "iteration" and len(self.milestones) < 34)
+            or (
+                self.keep_iterations
+                and event == "cutoff"
+                and bool(self.milestones)
+                and self.milestones[-1]["event"] == "iteration"
+                and len(self.milestones) < 34
+            )
+        )
 
     def emit(self, event, source_line=None, **details):
         checkpoint()
         self.total += 1
-        if self.enabled and len(self.events) < self.limit:
+        if self.captures(event):
             frame = currentframe().f_back
             payload = {
                 "run_id": self.run_id,
@@ -54,7 +70,10 @@ class Trace:
                 "file": basename((frame.f_back if source_line else frame).f_code.co_filename),
                 **details,
             }
-            self.events.append(payload)
+            if len(self.events) < self.limit:
+                self.events.append(payload)
+            else:
+                self.milestones.append(payload)
             observer = TRACE_OBSERVER.get()
             if observer and (self.total <= 3 or self.total % 16 == 0):
                 observer({k: v for k, v in payload.items() if k != "visited"})
@@ -68,7 +87,7 @@ def reconstruct(parent, goal):
 
 
 class SearchRun:
-    def __init__(self, city, algorithm, record, trace_limit=750):
+    def __init__(self, city, algorithm, record, trace_limit=750, compact=False):
         self.city = city
         self.trace = Trace(algorithm, record, trace_limit)
         self.started = perf_counter()
@@ -81,6 +100,28 @@ class SearchRun:
         self.peak = 0
         self.max_depth = 0
         self.iterations = []
+        self.compact = compact
+        self.trace.keep_iterations = compact
+
+    def operation(self, event, **details):
+        """Record the operation at its algorithm call site, with the actual search counters."""
+        if self.compact:
+            details.update(expanded=self.expanded, visited_count=len(self.visited))
+            frontier = details.get("frontier")
+            if frontier is not None:
+                details["frontier"] = frontier[:10]
+                heap = self.trace.algorithm in ("astar", "ucs")
+                details["frontier_edges"] = list(
+                    dict.fromkeys(
+                        self.incoming[node]
+                        for item in details["frontier"]
+                        if (node := item[-1] if heap else item) in self.incoming
+                    )
+                )
+            edge = details.get("edge_id")
+            if event == "backtrack" and not edge:
+                details["edge_id"] = self.incoming.get(details.get("current_node"))
+        self.trace.emit(event, source_line=currentframe().f_back.f_lineno, **details)
 
     def transitions(self, point):
         if self.network is not None:
@@ -108,9 +149,14 @@ class SearchRun:
             self.explored_edges.add(self.incoming[node])
         self.measure_frontier(frontier)
         if self.trace.enabled and len(self.trace.events) < self.trace.limit:
+            listed = []
             if self.network is not None:
                 heap = self.trace.algorithm in ("astar", "ucs")
-                listed = list(frontier)[:40]
+                count = 10 if self.compact else 40
+                if self.trace.algorithm in ("dfs", "ids"):
+                    listed = frontier[-count:]
+                else:
+                    listed = list(islice(frontier, count))
                 details["edge_id"] = self.incoming.get(node)
                 details["frontier_edges"] = list(
                     dict.fromkeys(
@@ -120,17 +166,22 @@ class SearchRun:
                     )
                 )
                 details["explored_count"] = len(self.explored_edges)
+            if self.compact:
+                details.update(expanded=self.expanded, frontier=listed)
+            else:
+                details.update(
+                    frontier=(
+                        list(frontier)[-40:]
+                        if self.trace.algorithm in ("dfs", "ids")
+                        else list(frontier)[:40]
+                    ),
+                    visited=sorted(self.iteration_visited)[:360],
+                )
             self.trace.emit(
                 "expand_node",
                 source_line=currentframe().f_back.f_lineno,
                 current_node=node,
                 frontier_size=len(frontier),
-                frontier=(
-                    list(frontier)[-40:]
-                    if self.trace.algorithm in ("dfs", "ids")
-                    else list(frontier)[:40]
-                ),
-                visited=sorted(self.iteration_visited)[:360],
                 visited_count=len(self.visited),
                 **details,
             )
@@ -154,8 +205,8 @@ class SearchRun:
             "unique": len(self.visited),
             "max_frontier": self.peak,
             "compute_ms": (perf_counter() - self.started) * 1000,
-            "trace": self.trace.events,
-            "trace_truncated": self.trace.total > len(self.trace.events),
+            "trace": self.trace.events + self.trace.milestones,
+            "trace_truncated": self.trace.total > len(self.trace.events) + len(self.trace.milestones),
         }
         if self.network is not None:
             result.update(self.city.describe([self.incoming[node] for node in path[1:]] if path else []))

@@ -26,8 +26,8 @@ def ucs(city, start, goal, run, **_):
                 best[neighbor], parent[neighbor] = candidate, node
                 run.remember(neighbor, edge)
                 heappush(frontier, (candidate, next(order), neighbor))
-                if run.trace.enabled:
-                    run.trace.emit(
+                if run.trace.captures("relax"):
+                    run.operation(
                         "relax",
                         current_node=node,
                         neighbor=neighbor,
@@ -41,7 +41,7 @@ def ucs(city, start, goal, run, **_):
             elif (
                 run.network is not None and run.trace.enabled and len(run.trace.events) < run.trace.limit
             ):
-                run.trace.emit(
+                run.operation(
                     "reject",
                     current_node=node,
                     neighbor=neighbor,
@@ -49,6 +49,7 @@ def ucs(city, start, goal, run, **_):
                     movement_cost=movement_cost,
                     g=candidate,
                     previous_cost=incumbent,
+                    frontier_size=len(frontier),
                     reason="The existing path to this intersection costs less or the same.",
                 )
         run.measure_frontier(frontier)

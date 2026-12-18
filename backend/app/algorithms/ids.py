@@ -11,9 +11,25 @@ def depth_limited(city, goal, run, path, on_path, limit):
         return "found"
     if run.expanded >= EXPANSION_LIMIT:
         return "budget"
-    neighbors = [step for step in run.transitions(node) if step[0] not in on_path]
+    neighbors = []
+    for neighbor, edge, cost in run.transitions(node):
+        if neighbor not in on_path:
+            neighbors.append((neighbor, edge, cost))
+        elif run.compact and run.trace.captures("reject"):
+            run.operation(
+                "reject",
+                current_node=node,
+                neighbor=neighbor,
+                edge_id=edge,
+                depth=depth,
+                depth_limit=limit,
+                frontier_size=len(path),
+                reason="This connection would repeat an intersection on the current branch.",
+            )
     if depth == limit and neighbors:
-        run.trace.emit("cutoff", current_node=node, depth=depth, depth_limit=limit)
+        run.operation(
+            "cutoff", current_node=node, depth=depth, depth_limit=limit, frontier_size=len(path)
+        )
         return "cutoff"
     cutoff = False
     for neighbor, edge, _ in neighbors:
@@ -26,7 +42,14 @@ def depth_limited(city, goal, run, path, on_path, limit):
         cutoff |= status == "cutoff"
         path.pop()
         on_path.remove(neighbor)
-        run.trace.emit("backtrack", current_node=node, depth=depth, depth_limit=limit)
+        run.operation(
+            "backtrack",
+            current_node=node,
+            edge_id=edge,
+            depth=depth,
+            depth_limit=limit,
+            frontier_size=len(path),
+        )
     return "cutoff" if cutoff else "unreachable"
 
 
@@ -35,7 +58,15 @@ def ids(city, start, goal, run, max_depth=16):
         # Start a fresh depth pass. Overall expansion metrics still span every pass.
         run.iteration_visited.clear()
         run.incoming.clear()
-        run.trace.emit("iteration", depth_limit=limit, current_node=start, visited=[], frontier=[start])
+        run.operation(
+            "iteration",
+            depth_limit=limit,
+            current_node=start,
+            visited=[],
+            frontier=[start],
+            depth=0,
+            frontier_size=1,
+        )
         path = [start]
         before = run.expanded
         status = depth_limited(city, goal, run, path, {start}, limit)

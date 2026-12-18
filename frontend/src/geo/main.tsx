@@ -102,6 +102,7 @@ import {
   watchedResponder,
 } from './Autonomous';
 import { routeColors, routeGroups } from './AutonomousRoutes';
+import { useAutonomousExploration } from './AutonomousExploration';
 import './geo.css';
 
 const tabs = [
@@ -331,6 +332,25 @@ function App() {
   const [hiddenCandidates, setHiddenCandidates] = useState<string[]>([]);
   const dispatchComparison =
     workspace === 'autonomous' ? activeComparison(autonomous.run, selectedResponder) : undefined;
+  const [recordedPlan, setRecordedPlan] = useState('');
+  useEffect(() => setRecordedPlan(''), [autonomous.run?.id, selectedResponder?.id]);
+  const recordedOptions = [
+    ...Object.entries(selectedResponder?.stages ?? autonomous.run?.stages ?? {}).map(
+      ([phase, plan]) => ({
+        plan,
+        name: phase === 'response' ? 'Emergency response' : 'Hospital transport',
+      }),
+    ),
+    ...(selectedResponder?.replans ?? autonomous.run?.replans ?? []).flatMap((replan, index) =>
+      replan.comparison ? [{ plan: replan.comparison, name: `Replacement route ${index + 1}` }] : [],
+    ),
+  ];
+  const displayedPlan =
+    recordedOptions.find(({ plan }) => plan.id === recordedPlan)?.plan ?? dispatchComparison;
+  const dispatchExploration = useAutonomousExploration(
+    workspace === 'autonomous' ? autonomous.run?.id : undefined,
+    displayedPlan,
+  );
   const dispatchGroups = useMemo(() => routeGroups(dispatchComparison), [dispatchComparison]);
   const fleetGroups = useMemo(() => {
     if (!autonomousFleet || autonomousFleet.length < 2) return dispatchGroups;
@@ -1268,6 +1288,13 @@ function App() {
         edges.add(edge);
     }
     for (const group of fleetGroups) group.edge_ids.forEach((edge) => edges.add(edge));
+    for (const frames of Object.values(dispatchExploration.traces ?? {})) {
+      for (const frame of frames) {
+        if (frame.edge_id) edges.add(frame.edge_id);
+        frame.frontier_edges?.forEach((edge) => edges.add(edge));
+      }
+    }
+    displayedPlan?.routes.forEach((route) => route.edge_ids?.forEach((edge) => edges.add(edge)));
     mission?.remaining.edge_ids.forEach((edge) => edges.add(edge));
     mission?.previous_edges.forEach((edge) => edges.add(edge));
     mission?.fleet?.forEach((unit) => unit.remaining.edge_ids.forEach((edge) => edges.add(edge)));
@@ -1301,9 +1328,21 @@ function App() {
     autonomousMotion,
     autonomousFleet,
     fleetGroups,
+    dispatchExploration.traces,
+    displayedPlan,
   ]);
   const selectedDispatchRoute =
-    autonomousMotion?.status === 'unreachable' ? null : autonomousMotion?.route;
+    autonomousMotion?.status === 'unreachable'
+      ? null
+      : (autonomousMotion?.route ?? dispatchComparison?.selected);
+  const mapNodes = data?.nodes;
+  const searchStart = displayedPlan?.start;
+  const searchGoal = displayedPlan?.goal;
+  const searchCamera = useMemo(() => {
+    if (!searchStart || !searchGoal || !mapNodes) return;
+    const points = [mapNodes[searchStart], mapNodes[searchGoal]].filter(Boolean);
+    if (points.length) return { points, token: Date.now(), avoidPanel: true };
+  }, [mapNodes, searchStart, searchGoal]);
   const fitRoute = useMemo(() => {
     if (!selectedDispatchRoute || !data) return;
     const members = (autonomousFleet ?? []).filter((entry) => entry.motion.status !== 'unreachable');
@@ -1443,11 +1482,18 @@ function App() {
         previous ? { ...previous, roads: { ...previous.roads, ...roads } } : previous,
       ),
   };
-  function renderMap(route?: Route, large = false) {
+  function renderMap(route?: Route, large = false, dispatchMethod?: Algorithm) {
     const playback = exploration.find((item) => item.algorithm === route?.algorithm);
+    const dispatchMap = workspace === 'autonomous';
+    const replayingHistory = displayedPlan?.id !== dispatchComparison?.id;
     return (
       <GeoMap
         {...commonMap}
+        camera={
+          dispatchMap && (dispatchMethod || replayingHistory || !autonomousMotion)
+            ? searchCamera
+            : commonMap.camera
+        }
         overview={!large}
         view={large ? undefined : comparisonView}
         onView={large ? undefined : setComparisonView}
@@ -1468,18 +1514,38 @@ function App() {
         }
         reveal={reveal}
         autonomous={workspace === 'autonomous'}
+        dispatchSearch={
+          dispatchMap
+            ? dispatchExploration.layers.filter(
+                (layer) => !dispatchMethod || layer.algorithm === dispatchMethod,
+              )
+            : undefined
+        }
+        playbackRoutes={Boolean((dispatchMethod || replayingHistory) && showCandidates)}
         dispatchGroups={
-          workspace === 'autonomous' && showCandidates
+          dispatchMap && showCandidates && !dispatchMethod && !replayingHistory
             ? fleetGroups.filter((group) => !hiddenCandidates.includes(group.algorithms[0]))
             : undefined
         }
         dispatchPrefix={(autonomousFleet?.length ?? 0) < 2 ? dispatchComparison?.prefix_edge : undefined}
-        dispatchFleet={autonomousFleet}
-        dispatchSelection={selectedDispatchRoute}
+        dispatchFleet={replayingHistory ? undefined : autonomousFleet}
+        dispatchSelection={replayingHistory ? displayedPlan?.selected : selectedDispatchRoute}
         mission={large ? currentMission : null}
         trackedPosition={workspace === 'autonomous' ? undefined : focusedUnit?.position}
-        start={workspace === 'compare' || workspace === 'search' ? start : undefined}
-        goal={workspace === 'compare' || workspace === 'search' ? goal : undefined}
+        start={
+          dispatchMap && dispatchExploration.visible
+            ? displayedPlan?.start
+            : workspace === 'compare' || workspace === 'search'
+              ? start
+              : undefined
+        }
+        goal={
+          dispatchMap && dispatchExploration.visible
+            ? displayedPlan?.goal
+            : workspace === 'compare' || workspace === 'search'
+              ? goal
+              : undefined
+        }
         overlay={
           (workspace === 'autonomous' ? undefined : overlay) ??
           (workspace === 'operations' && hospitalRoute && hospitalRoute.path_cost !== null
@@ -1719,6 +1785,8 @@ function App() {
     );
   }
 
+  const splitDispatch =
+    workspace === 'autonomous' && dispatchExploration.mode === 'side' && Boolean(displayedPlan?.id);
   return (
     <div className={`geo-app ${present ? 'presentation' : ''}`}>
       <header className="geo-header">
@@ -1799,30 +1867,41 @@ function App() {
         data-workspace={workspace}
       >
         <div
-          className={`map-stage ${workspace === 'compare' && routeList.length ? 'comparison-map' : ''} ${selecting ? 'selecting' : ''}`}
+          className={`map-stage ${splitDispatch || (workspace === 'compare' && routeList.length) ? 'comparison-map' : ''} ${selecting ? 'selecting' : ''}`}
         >
-          {workspace === 'compare' && routeList.length > 0
-            ? routeList.map((item) => (
-                <section className="map-comparison-item" key={item.algorithm}>
-                  <strong>
-                    {algorithmName[item.algorithm]} <small>{item.expanded} expanded</small>
-                  </strong>
-                  {renderMap(item)}
-                  <button
-                    className="compare-code"
-                    title={`View ${algorithmName[item.algorithm]} Python`}
-                    onClick={() =>
-                      openCode(
-                        item.algorithm,
-                        item.trace?.[Math.min(index, (item.trace?.length ?? 1) - 1)],
-                      )
-                    }
-                  >
-                    <Code2 />
-                  </button>
+          {splitDispatch
+            ? [dispatchExploration.method, dispatchExploration.second].map((algorithm) => (
+                <section
+                  className="map-comparison-item"
+                  aria-label={`${algorithmName[algorithm]} replay map`}
+                  key={algorithm}
+                >
+                  <strong style={{ color: routeColors[algorithm] }}>{algorithmName[algorithm]}</strong>
+                  {renderMap(undefined, false, algorithm)}
                 </section>
               ))
-            : renderMap(workspace === 'search' ? result : undefined, true)}
+            : workspace === 'compare' && routeList.length > 0
+              ? routeList.map((item) => (
+                  <section className="map-comparison-item" key={item.algorithm}>
+                    <strong>
+                      {algorithmName[item.algorithm]} <small>{item.expanded} expanded</small>
+                    </strong>
+                    {renderMap(item)}
+                    <button
+                      className="compare-code"
+                      title={`View ${algorithmName[item.algorithm]} Python`}
+                      onClick={() =>
+                        openCode(
+                          item.algorithm,
+                          item.trace?.[Math.min(index, (item.trace?.length ?? 1) - 1)],
+                        )
+                      }
+                    >
+                      <Code2 />
+                    </button>
+                  </section>
+                ))
+              : renderMap(workspace === 'search' ? result : undefined, true)}
         </div>
         {country && (
           <CountryOverview catalog={catalog} close={() => setCountry(false)} activate={activate} />
@@ -2103,6 +2182,10 @@ function App() {
                   vehicle={autonomousVehicle}
                   selectVehicle={setAutonomousVehicle}
                   focusDecisions={() => panelScroll.current?.scrollTo({ top: 0 })}
+                  exploration={dispatchExploration}
+                  recordedPlan={recordedPlan}
+                  recordedOptions={recordedOptions}
+                  selectRecordedPlan={setRecordedPlan}
                 />
               ) : (
                 <p className="subtitle">{descriptions[workspace]}</p>

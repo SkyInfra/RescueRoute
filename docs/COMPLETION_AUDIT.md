@@ -90,3 +90,21 @@ The rules combine observed facts through Python forward chaining, produce a back
 | Local restart | The normal loopback services stopped and restarted. The health endpoint confirmed SWI-Prolog was available. |
 
 [Regression and build excerpts](../artifacts/multi-response/verification.txt)
+
+## Live geographical search
+
+The three offline Chrome recordings exercised automatic ambulance dispatch, fire-brigade dispatch and a combined accident with independent route comparisons. Chrome compared the road IDs drawn during playback with the IDs in the recorded Python events and matched the outlined route to the selected edge sequence. It opened the five Python source files at recorded lines, played both side-by-side maps, and confirmed the vehicle moved while the trace stayed paused.
+
+The medical mission traveled 4,190.69 m across response and hospital transport. The fire brigade traveled 1,351.75 m before completing its simulated on-site response. In the combined accident, closing `1671450931:1671450922:0` changed the ambulance's remaining estimate from 96.84 s to 211.66 s. The fire brigade kept its original route. The downloaded reports preserve the old and new comparison IDs and measurements.
+
+| Check | Observed result |
+| --- | --- |
+| Python | 123 passed. Verified actual frontier and cost events, real directed edges, selection ties and a non-A* selection, reachability and execution limits, cancellation, and mission-scoped trace access. One existing Starlette test-client deprecation warning. |
+| Existing Chrome regression | All 37 cases passed in one isolated run, including the seven previously recorded multi-response scenarios and the offline AI labs. |
+| New recorded Chrome verification | Three scenarios passed against an isolated local database with external browser requests blocked. Each exported a completed simulated mission with the original measurements and traces. |
+| Frontend and build | Two Vitest tests passed. Ruff, ESLint, Prettier, TypeScript and Vite build passed. Vite still reports dependency directive and bundle-size warnings. |
+| Dependencies and restart | npm and pip-audit found zero known advisories. The Python scan covered 64 packages. The regular loopback services restarted and reported SWI-Prolog available. |
+
+Map exploration uses bounded playback of recorded events. Live waiting and computing labels depend on polling and may pass between refreshes. The recorded steps and real computation times use separate clocks. Side-by-side inspection shows a pair of algorithms at the same recorded playback position.
+
+[Recordings, screenshots, metrics and verification logs](../artifacts/live-exploration/README.md)

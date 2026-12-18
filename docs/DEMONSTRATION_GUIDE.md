@@ -91,3 +91,13 @@ Open **Autonomous** and start with the COMSATS / Park Road pack. Use a mapped lo
 | Missing vehicle | Report a building fire and pause its simulated fire brigade. Open **Report another emergency**, then report a road accident with injuries and active fire. The new report displays missing firefighting and dispatches an eligible ambulance. Finish or stop the first simulation afterward. |
 
 For a short presentation, use the combined case through closure, then show the missing-engine report. Expand the analysis event to compare actual Prolog bindings with the Python proofs. All on-site operations are symbolic educational outcomes.
+
+## Live geographical exploration
+
+1. In **Autonomous**, set the Islamabad incident point to `33.6501, 73.1579`. Use the medical category and report an injury. Wait for the ambulance and five rows. Distinguish seconds of estimated vehicle travel from milliseconds of computation.
+2. Find **Geographical search exploration** under the comparison. Pause the trace while the ambulance moves. Step through BFS enqueue and dequeue events. Switch **Inspect algorithm** to A* to read `g`, `h` and `f`, then open the corresponding Python line. Select **Side-by-side comparison** and compare BFS with A* at the same recorded step.
+3. For a building fire, use `33.655, 73.152` and select no injuries. Show the fire brigade's own searches, outlined green route and symbolic on-site completion.
+4. For a combined accident, select an injury and **Active fire**. Switch between the ambulance and fire brigade buttons. An upcoming road closure on just the ambulance's route triggers a new comparison. Show the replacement cost and choose the original response under **Recorded calculation** to replay it.
+5. Let the responders complete and export the mission report. The browser can replay only the recorded events. The final rows report the measurements for the entire computation, including when an algorithm exhausts its search or reaches its limit.
+
+[Separate offline recordings for all three demonstrations](../artifacts/live-exploration/README.md)
