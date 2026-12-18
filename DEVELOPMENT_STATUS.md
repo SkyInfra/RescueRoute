@@ -9,3 +9,9 @@ The initial V4 milestone is available at branch `rescueroute-v4-checkpoint` and 
 ## V6
 
 V6 adds a functional inventory with row-level evidence, automatic result visibility, explicit failure and replay outcomes, selected-incident preparation, and measurable mission completion summaries. Chrome exercised local routing, mapped hospital discovery and vehicle motion in all ten cities. An isolated Geofabrik download reached actual activation, with the active pack preserved on a subsequent cancellation. [V6 functional audit](docs/FUNCTIONAL_AUDIT.md)
+
+## V7 autonomous dispatch
+
+The default workspace reports an incident and follows autonomous analysis, allocation, comparable search, dispatch, transport revalidation and monitoring. Manual geographical workspaces and the archived grid lab remain available. Each automatic route decision uses the selected educational objective and validates the directed edge sequence.
+
+The V6 checkpoint is `rescueroute-v6-checkpoint`. The [V7 audit](docs/COMPLETION_AUDIT.md) distinguishes observed behavior from partial coverage. [V6 evidence](docs/V6_COMPLETION_AUDIT.md)

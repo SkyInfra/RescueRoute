@@ -1,0 +1,333 @@
+"""Local, bounded autonomous mission lifecycle and report endpoints."""
+
+import asyncio
+from contextlib import asynccontextmanager
+from typing import Literal
+from uuid import UUID
+
+from fastapi import HTTPException
+from pydantic import Field
+from starlette.concurrency import run_in_threadpool
+
+from .. import storage
+from ..agents.dispatch_optimization import optimize_dispatch
+from ..agents.emergency_orchestrator import Dispatch, EmergencyReport
+from ..algorithms.common import ACTIVE_JOB, Job, JobCancelled
+from ..models import Input
+from .network import EdgeId
+from .registry import Region
+
+WORKERS = asyncio.Semaphore(2)
+
+ACTIVE = {"analyzing", "moving", "paused", "unreachable"}
+TERMINAL = {"complete", "failed", "stopped", "cancelled", "execution_limit", "unassigned"}
+
+
+class Supervise(Input):
+    action: Literal["pause", "resume", "stop", "speed"]
+    speed: Literal[1, 2, 4] = 2
+
+
+class Disruption(Input):
+    edge: EdgeId
+    action: Literal["close", "reopen", "heavy", "normal"]
+
+
+class OnSiteBatch(Input):
+    reports: list[EmergencyReport] = Field(min_length=2, max_length=5)
+
+
+class DispatchEntry:
+    def __init__(self, report):
+        self.dispatch = Dispatch(report)
+        self.region = report.region
+        self.view = self.dispatch.snapshot()
+        self.lock = asyncio.Lock()
+        self.job = Job(12)
+        self.task = None
+
+    def update(self):
+        self.view = self.dispatch.snapshot()
+        return self.view
+
+
+@asynccontextmanager
+async def worker(job):
+    async with WORKERS:
+        token = ACTIVE_JOB.set(job)
+        try:
+            job.check()
+            yield
+        finally:
+            ACTIVE_JOB.reset(token)
+
+
+class DispatchService:
+    def __init__(self):
+        self.entries = {}
+        self.tasks = set()
+        self.positions = {}
+        self.batches = {}
+        self.parked = {}
+
+    def active(self, region):
+        return region in self.batches or any(
+            entry.region == region and entry.view["status"] in ACTIVE for entry in self.entries.values()
+        )
+
+    def find(self, identifier):
+        entry = self.entries.get(identifier.hex)
+        if not entry:
+            raise HTTPException(404, "No active or recent simulation with that ID.")
+        return entry
+
+    async def publish(self, entry):
+        dispatch = entry.dispatch
+        mission = dispatch.mission
+        if mission and dispatch.status not in TERMINAL:
+            dispatch.status = mission.status
+        view = entry.update()
+        if dispatch.status in TERMINAL and not dispatch.persisted:
+            if mission and mission.unit:
+                # A unit stopped between intersections stays parked for this application session.
+                if mission.offset:
+                    self.parked.setdefault(entry.region, set()).add(mission.unit.id)
+                else:
+                    self.positions.setdefault(entry.region, {})[mission.unit.id] = mission.node
+            await run_in_threadpool(storage.record_report, "autonomous_mission", view)
+            dispatch.persisted = True
+            batch = self.batches.get(entry.region)
+            if batch and dispatch.batch:
+                if dispatch.status == "complete" and batch["waiting"]:
+                    self.launch(batch["waiting"].pop(0), batch=batch)
+                else:
+                    self.batches.pop(entry.region, None)
+        return view
+
+    async def prepare(self, entry, reserved):
+        async with entry.lock:
+            try:
+                async with worker(entry.job):
+                    await run_in_threadpool(
+                        entry.dispatch.prepare, reserved, self.positions.get(entry.region, {}).copy()
+                    )
+                entry.job.check()
+                if entry.dispatch.status == "unreachable":
+                    entry.dispatch.fail(
+                        "No suitable response route completed within the configured limits."
+                    )
+            except JobCancelled:
+                entry.dispatch.fail("The simulated dispatch was cancelled.", "cancelled")
+            except TimeoutError:
+                entry.dispatch.fail(
+                    "Dispatch analysis exceeded its computation budget.", "execution_limit"
+                )
+            except (OSError, ValueError, RuntimeError) as exc:
+                entry.dispatch.fail(str(exc))
+            await self.publish(entry)
+
+    def launch(self, report, batch=None):
+        if report.region in self.batches and batch is None:
+            raise HTTPException(409, "An optimized on-site sequence already occupies this region.")
+        if sum(entry.view["status"] in ACTIVE for entry in self.entries.values()) >= 4:
+            raise HTTPException(409, "Four active simulations are already running.")
+        if sum(entry.view["status"] == "analyzing" for entry in self.entries.values()) >= 2:
+            raise HTTPException(429, "Two reports are already being analyzed. Try again shortly.")
+        if any(
+            entry.region == report.region and entry.view["status"] == "analyzing"
+            for entry in self.entries.values()
+        ):
+            raise HTTPException(409, "Wait for the current report to finish assigning its resource.")
+        reserved = {
+            entry.view["motion"]["vehicle"]
+            for entry in self.entries.values()
+            if entry.region == report.region and entry.view["status"] in ACTIVE and entry.view["motion"]
+        }
+        reserved.update(self.parked.get(report.region, ()))
+        entry = DispatchEntry(report)
+        if batch is not None:
+            evidence = batch["evidence"]
+            entry.dispatch.batch = evidence
+            entry.dispatch.event(
+                "Optimization",
+                "Hill Climbing and Genetic Algorithm",
+                "Chosen by measured visit cost among complete, compatible sequences.",
+                selected=evidence["selected"],
+                output=evidence,
+            )
+            entry.dispatch.batch_unit = batch["unit"]
+            entry.update()
+        key = entry.dispatch.id
+        self.entries[key] = entry
+        while len(self.entries) > 24:
+            old = next(
+                identifier
+                for identifier, item in self.entries.items()
+                if item.view["status"] in TERMINAL
+            )
+            del self.entries[old]
+        entry.task = asyncio.create_task(self.prepare(entry, reserved))
+        self.tasks.add(entry.task)
+        entry.task.add_done_callback(self.tasks.discard)
+        return entry.view
+
+    async def tick(self, entry):
+        async with entry.lock:
+            dispatch = entry.dispatch
+            mission = dispatch.mission
+            if dispatch.status != "moving" or not mission:
+                return
+            try:
+                async with worker(Job(10)):
+                    await run_in_threadpool(mission.tick, 1.2 * mission.speed)
+                if mission.status == "complete":
+                    dispatch.event(
+                        "Mission monitoring",
+                        "Python road following",
+                        "The simulated mission completed and its measured report was stored.",
+                        output={
+                            "distance_m": round(mission.traversed, 2),
+                            "simulation_seconds": round(mission.total, 2),
+                            "travel_estimate_seconds": sum(mission.leg_estimates.values()),
+                        },
+                    )
+            except (OSError, ValueError, RuntimeError, TimeoutError) as exc:
+                dispatch.fail(str(exc), "execution_limit" if isinstance(exc, TimeoutError) else "failed")
+            await self.publish(entry)
+
+    async def run_clock(self):
+        while True:
+            await asyncio.sleep(0.15)
+            moving = [entry for entry in self.entries.values() if entry.view["status"] == "moving"]
+            await asyncio.gather(*(self.tick(entry) for entry in moving if not entry.lock.locked()))
+
+    async def shutdown(self):
+        for entry in self.entries.values():
+            entry.job.cancelled.set()
+        await asyncio.gather(*self.tasks, return_exceptions=True)
+        self.entries.clear()
+        self.positions.clear()
+        self.batches.clear()
+        self.parked.clear()
+
+
+dispatch_service = DispatchService()
+
+
+def mount_autonomous(router, legacy_missions, pack_jobs, legacy_lock):
+    @router.post("/autonomous", status_code=202)
+    async def report_emergency(report: EmergencyReport):
+        async with legacy_lock:
+            legacy = legacy_missions.get(report.region)
+            if pack_jobs.busy(report.region):
+                raise HTTPException(409, "Wait for regional dataset maintenance to finish.")
+            if legacy and legacy.status in {"moving", "paused", "held", "ready"}:
+                raise HTTPException(409, "Stop the manual simulation in this region first.")
+            return dispatch_service.launch(report)
+
+    @router.post("/autonomous/on-site-sequence", status_code=202)
+    async def submit_sequence(request: OnSiteBatch):
+        region = request.reports[0].region
+        if any(
+            item.region != region or not item.on_site or item.position is None
+            for item in request.reports
+        ):
+            raise HTTPException(422, "All on-site reports need map positions in the same region.")
+        async with legacy_lock:
+            legacy = legacy_missions.get(region)
+            if (
+                pack_jobs.busy(region)
+                or dispatch_service.active(region)
+                or region in dispatch_service.batches
+            ):
+                raise HTTPException(
+                    409, "Finish the active regional operation before queuing a sequence."
+                )
+            if legacy and legacy.status in {"moving", "paused", "held", "ready"}:
+                raise HTTPException(409, "Stop the manual simulation in this region first.")
+            dispatch_service.batches[region] = {"waiting": []}
+        try:
+            async with worker(Job(9)):
+                reports, unit, evidence = await run_in_threadpool(
+                    optimize_dispatch, request.reports, dispatch_service.positions.get(region, {}).copy()
+                )
+            if unit in dispatch_service.parked.get(region, ()):
+                raise ValueError("The compatible simulated vehicle was stopped between intersections.")
+            batch = {"unit": unit, "evidence": evidence, "waiting": reports[1:]}
+            dispatch_service.batches[region] = batch
+            return dispatch_service.launch(reports[0], batch=batch)
+        except (OSError, ValueError, TimeoutError, HTTPException) as exc:
+            dispatch_service.batches.pop(region, None)
+            if isinstance(exc, HTTPException):
+                raise
+            raise HTTPException(504 if isinstance(exc, TimeoutError) else 422, str(exc)) from exc
+
+    @router.get("/autonomous")
+    def list_emergencies(region: Region):
+        return [
+            {key: entry.view[key] for key in ("id", "status", "report")}
+            for entry in reversed(tuple(dispatch_service.entries.values()))
+            if entry.region == region
+        ]
+
+    @router.get("/autonomous/{identifier}")
+    def read_emergency(identifier: UUID):
+        entry = dispatch_service.entries.get(identifier.hex)
+        if entry:
+            return entry.view
+        report = storage.autonomous_report(identifier.hex)
+        if not report:
+            raise HTTPException(404, "No simulation report with that ID.")
+        return report
+
+    @router.get("/autonomous-reports")
+    def saved_emergencies(region: Region):
+        return storage.autonomous_report_index(region)
+
+    @router.post("/autonomous/{identifier}/control")
+    async def control_emergency(identifier: UUID, request: Supervise):
+        entry = dispatch_service.find(identifier)
+        if request.action == "stop" and entry.view["status"] == "analyzing":
+            entry.job.cancelled.set()
+            return entry.view
+        async with entry.lock:
+            dispatch = entry.dispatch
+            mission = dispatch.mission
+            if not mission or dispatch.status in TERMINAL:
+                raise HTTPException(409, "There is no running mission to supervise.")
+            try:
+                if request.action == "speed":
+                    mission.speed = request.speed
+                else:
+                    mission.control("start" if request.action == "resume" else request.action)
+                    dispatch.event(
+                        "Mission monitoring",
+                        "Operator supervision",
+                        f"Supervisor requested {request.action}.",
+                        status=mission.status,
+                    )
+            except ValueError as exc:
+                raise HTTPException(409, str(exc)) from exc
+            return await dispatch_service.publish(entry)
+
+    @router.post("/autonomous/{identifier}/disrupt")
+    async def disrupt_emergency(identifier: UUID, request: Disruption):
+        entry = dispatch_service.find(identifier)
+        async with entry.lock:
+            dispatch = entry.dispatch
+            if not dispatch.mission or dispatch.status in TERMINAL:
+                raise HTTPException(409, "There is no active route to disrupt.")
+            try:
+                async with worker(Job(6)):
+                    await run_in_threadpool(dispatch.mission.disrupt, request.edge, request.action)
+            except ValueError as exc:
+                raise HTTPException(422, str(exc)) from exc
+            except TimeoutError:
+                dispatch.mission.status = "unreachable"
+                dispatch.event(
+                    "Mission monitoring",
+                    "Execution budget",
+                    "Replanning reached its limit. The vehicle is held.",
+                    status="held",
+                )
+            return await dispatch_service.publish(entry)

@@ -68,9 +68,9 @@ def reconstruct(parent, goal):
 
 
 class SearchRun:
-    def __init__(self, city, algorithm, record):
+    def __init__(self, city, algorithm, record, trace_limit=750):
         self.city = city
-        self.trace = Trace(algorithm, record)
+        self.trace = Trace(algorithm, record, trace_limit)
         self.started = perf_counter()
         self.visited = set()
         self.iteration_visited = set()

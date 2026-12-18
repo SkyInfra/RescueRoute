@@ -26,6 +26,8 @@ rows(recommendations, Rows) :-
     findall(_{victim:Victim,priority:Priority,vehicle:Vehicle,reason:Reason},
         recommendation(Victim, Priority, Vehicle, Reason), Results),
     sort(priority, @=<, Results, Rows).
+rows(transport_eligibility, Rows) :-
+    findall(_{incident:Incident,hospital:Hospital}, eligible_transport(Incident, Hospital), Rows).
 rows(reasons, Rows) :-
     findall(_{victim:Victim,vehicle:Vehicle,reason:Reason},
         decision_reason(Victim, Vehicle, Reason), Rows).

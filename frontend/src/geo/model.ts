@@ -4,7 +4,15 @@ export type Position = [number, number];
 export type Algorithm = 'bfs' | 'dfs' | 'ids' | 'ucs' | 'astar';
 export type Objective = 'distance' | 'time' | 'hazard';
 export type Workspace =
-  'operations' | 'search' | 'compare' | 'optimize' | 'allocation' | 'reason' | 'builder' | 'reports';
+  | 'autonomous'
+  | 'operations'
+  | 'search'
+  | 'compare'
+  | 'optimize'
+  | 'allocation'
+  | 'reason'
+  | 'builder'
+  | 'reports';
 export type Equipment = 'medical' | 'fire' | 'extrication' | 'water';
 export type UnitKind = 'ambulance' | 'firetruck' | 'rescue';
 export type Category =

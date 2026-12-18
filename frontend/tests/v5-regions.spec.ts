@@ -38,7 +38,7 @@ test('Pakistan offline overview, connected corridor and switching city packs', a
     external.push(url.href);
     return route.abort();
   });
-  await page.goto('/');
+  await page.goto('/#operations');
   await expect(page.locator('[data-map-loaded=true]')).toBeVisible();
   await page.locator('.region-selector>button').click();
   await page.getByRole('button', { name: 'Browse Pakistan' }).click();
@@ -99,7 +99,7 @@ test('Pakistan offline overview, connected corridor and switching city packs', a
 
 test('visible actual algorithm outputs, replay and exports', async ({ page }, info) => {
   test.setTimeout(115_000);
-  await page.goto('/');
+  await page.goto('/#operations');
   await expect(page.locator('[data-map-loaded=true]')).toBeVisible();
   await work(page, 'Search Lab');
   const final = page.getByRole('region', { name: 'Final algorithm output' });

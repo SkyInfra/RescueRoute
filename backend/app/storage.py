@@ -63,3 +63,26 @@ def reports():
                 "SELECT kind, created, body FROM reports ORDER BY id DESC LIMIT 150"
             )
         ]
+
+
+def autonomous_report(identifier):
+    with session() as connection:
+        entry = connection.execute(
+            "SELECT body FROM reports WHERE kind = ? AND json_extract(body, '$.id') = ?",
+            ("autonomous_mission", identifier),
+        ).fetchone()
+        return json.loads(entry[0]) if entry else None
+
+
+def autonomous_report_index(region):
+    with session() as connection:
+        return [
+            {"id": identifier, "status": status, "report": json.loads(body)}
+            for identifier, status, body in connection.execute(
+                """SELECT json_extract(body, '$.id'), json_extract(body, '$.status'),
+                          json_extract(body, '$.report')
+                   FROM reports WHERE kind = ? AND json_extract(body, '$.report.region') = ?
+                   ORDER BY id DESC LIMIT 12""",
+                ("autonomous_mission", region),
+            )
+        ]

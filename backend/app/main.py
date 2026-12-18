@@ -23,6 +23,8 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import storage
+from .agents.dispatch_policy import analyze as dispatch_analysis
+from .agents.dispatch_routing import compare_routes
 from .agents.optimization_agent import OptimizationAgent
 from .agents.reasoning_agent import ReasoningAgent
 from .algorithms.common import ACTIVE_JOB, TRACE_OBSERVER, Job, JobCancelled
@@ -34,6 +36,7 @@ from .expert_system.backward_chaining import backward_chaining
 from .expert_system.forward_chaining import forward_chaining
 from .geography.api import clock as geo_clock
 from .geography.api import geography_router, pack_jobs
+from .geography.autonomous_api import dispatch_service
 from .geography.mission import Mission as GeographicMission
 from .geography.scenario import allocate as geo_allocate
 from .knowledge_base import prolog_bridge
@@ -50,6 +53,8 @@ SOURCE_FILES = {
     "forward_chaining": forward_chaining,
     "backward_chaining": backward_chaining,
     "prolog_bridge": prolog_bridge.execute,
+    "dispatch_analysis": dispatch_analysis,
+    "dispatch_routes": compare_routes,
     "geo_mission": GeographicMission.plan,
     "geo_allocation": geo_allocate,
 }
@@ -119,11 +124,16 @@ async def clock_loop():
 
 @asynccontextmanager
 async def lifespan(_app):
-    tasks = [asyncio.create_task(clock_loop()), asyncio.create_task(geo_clock())]
+    tasks = [
+        asyncio.create_task(clock_loop()),
+        asyncio.create_task(geo_clock()),
+        asyncio.create_task(dispatch_service.run_clock()),
+    ]
     try:
         yield
     finally:
         await pack_jobs.shutdown()
+        await dispatch_service.shutdown()
         for task in tasks:
             task.cancel()
         for task in tasks:

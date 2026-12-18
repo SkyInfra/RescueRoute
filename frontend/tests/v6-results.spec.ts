@@ -105,7 +105,7 @@ test('loss and restoration of the live socket are visible while the local map re
     route.connectToServer();
     closeFirst ??= () => route.close({ code: 1012, reason: 'Test restart' });
   });
-  await page.goto('/');
+  await page.goto('/#operations');
   await expect(page.getByText('Backend connected')).toBeVisible();
   closeFirst?.();
   await expect(page.getByText('Live connection lost · retrying')).toBeVisible();
@@ -119,7 +119,7 @@ test('geolocation permission and layer controls are explicit, with recovery outs
   await page.context().grantPermissions(['geolocation']);
   await page.context().setGeolocation({ latitude: 33.6501, longitude: 73.1579 });
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto('/');
+  await page.goto('/#operations');
   await expect(page.locator('[data-map-loaded=true]')).toBeVisible();
   const map = page.getByRole('region', { name: 'Islamabad geographical map' });
   await map.getByRole('button', { name: 'Zoom in' }).click();

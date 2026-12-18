@@ -1,0 +1,172 @@
+[
+  {
+    "city": "Islamabad",
+    "region": "metro",
+    "pack_load_ms": 2675.9,
+    "incident_m_from_seed": 429.16,
+    "vehicle": "medic_01",
+    "hospital": "Max Health Hospital",
+    "simulated_motion_m": 66.67,
+    "search_status": {
+      "bfs": "found",
+      "dfs": "found",
+      "ids": "found",
+      "ucs": "found",
+      "astar": "found"
+    },
+    "analysis_and_sample_tick_ms": 846.4
+  },
+  {
+    "city": "Rawalpindi",
+    "region": "metro",
+    "pack_load_ms": 0.0,
+    "incident_m_from_seed": 173.56,
+    "vehicle": "medic_01",
+    "hospital": "Combined Military Hospital",
+    "simulated_motion_m": 50.0,
+    "search_status": {
+      "bfs": "found",
+      "dfs": "found",
+      "ids": "found",
+      "ucs": "found",
+      "astar": "found"
+    },
+    "analysis_and_sample_tick_ms": 253.6
+  },
+  {
+    "city": "Lahore",
+    "region": "lahore",
+    "pack_load_ms": 4589.2,
+    "incident_m_from_seed": 115.04,
+    "vehicle": "medic_01",
+    "hospital": "Defence National Hospital",
+    "simulated_motion_m": 60.74,
+    "search_status": {
+      "bfs": "found",
+      "dfs": "found",
+      "ids": "found",
+      "ucs": "found",
+      "astar": "found"
+    },
+    "analysis_and_sample_tick_ms": 928.8
+  },
+  {
+    "city": "Karachi",
+    "region": "karachi",
+    "pack_load_ms": 8310.4,
+    "incident_m_from_seed": 210.5,
+    "vehicle": "medic_01",
+    "hospital": "Zainab Panjwani Memorial Hospital",
+    "simulated_motion_m": 55.56,
+    "search_status": {
+      "bfs": "found",
+      "dfs": "found",
+      "ids": "found",
+      "ucs": "found",
+      "astar": "found"
+    },
+    "analysis_and_sample_tick_ms": 247.1
+  },
+  {
+    "city": "Peshawar",
+    "region": "peshawar",
+    "pack_load_ms": 886.8,
+    "incident_m_from_seed": 32.84,
+    "vehicle": "medic_01",
+    "hospital": "Al Haj.Siraj Mh & sons Khatna Clinic",
+    "simulated_motion_m": 16.67,
+    "search_status": {
+      "bfs": "found",
+      "dfs": "found",
+      "ids": "found",
+      "ucs": "found",
+      "astar": "found"
+    },
+    "analysis_and_sample_tick_ms": 1020.2
+  },
+  {
+    "city": "Faisalabad",
+    "region": "faisalabad",
+    "pack_load_ms": 4394.1,
+    "incident_m_from_seed": 57.4,
+    "vehicle": "medic_01",
+    "hospital": "Faisalabad Institute of Cardiology",
+    "simulated_motion_m": 33.33,
+    "search_status": {
+      "bfs": "found",
+      "dfs": "found",
+      "ids": "found",
+      "ucs": "found",
+      "astar": "found"
+    },
+    "analysis_and_sample_tick_ms": 381.0
+  },
+  {
+    "city": "Multan",
+    "region": "multan",
+    "pack_load_ms": 874.8,
+    "incident_m_from_seed": 26.53,
+    "vehicle": "medic_01",
+    "hospital": "Civil Hospital",
+    "simulated_motion_m": 16.67,
+    "search_status": {
+      "bfs": "found",
+      "dfs": "found",
+      "ids": "found",
+      "ucs": "found",
+      "astar": "found"
+    },
+    "analysis_and_sample_tick_ms": 798.4
+  },
+  {
+    "city": "Quetta",
+    "region": "quetta",
+    "pack_load_ms": 1773.1,
+    "incident_m_from_seed": 222.84,
+    "vehicle": "medic_01",
+    "hospital": "City International Hospital",
+    "simulated_motion_m": 66.67,
+    "search_status": {
+      "bfs": "found",
+      "dfs": "found",
+      "ids": "found",
+      "ucs": "found",
+      "astar": "found"
+    },
+    "analysis_and_sample_tick_ms": 211.9
+  },
+  {
+    "city": "Hyderabad",
+    "region": "hyderabad",
+    "pack_load_ms": 504.6,
+    "incident_m_from_seed": 77.21,
+    "vehicle": "medic_01",
+    "hospital": "Lady Dufferin Hospital",
+    "simulated_motion_m": 33.33,
+    "search_status": {
+      "bfs": "found",
+      "dfs": "found",
+      "ids": "found",
+      "ucs": "found",
+      "astar": "found"
+    },
+    "analysis_and_sample_tick_ms": 128.8
+  },
+  {
+    "city": "Swabi",
+    "region": "swabi",
+    "pack_load_ms": 49.7,
+    "incident_m_from_seed": 39.82,
+    "vehicle": "medic_01",
+    "hospital": "Bacha Khan Medical Complex, Shahmansor, Swabi",
+    "simulated_motion_m": 33.33,
+    "search_status": {
+      "bfs": "found",
+      "dfs": "found",
+      "ids": "found",
+      "ucs": "found",
+      "astar": "found"
+    },
+    "analysis_and_sample_tick_ms": 146.9
+  }
+]

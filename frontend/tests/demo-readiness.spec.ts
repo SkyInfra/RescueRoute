@@ -88,6 +88,14 @@ test('all five searches have different replay states and matching Python source'
   const canvas = page.locator('canvas');
   const slider = page.getByRole('slider', { name: 'Trace timeline' });
   const patterns = new Set<string>();
+  async function captureCanvas() {
+    let image = Buffer.alloc(0);
+    await expect(async () => {
+      // The archived map can replace its canvas when the next run adopts the scenario.
+      image = Buffer.from(await canvas.screenshot({ timeout: 1500 }));
+    }).toPass({ timeout: 6500 });
+    return image;
+  }
   for (const [id, preset, event, container] of [
     ['bfs', 'bfs', 'discover', 'FIFO queue'],
     ['dfs', 'dfs', 'expand node', 'DFS stack'],
@@ -124,9 +132,9 @@ test('all five searches have different replay states and matching Python source'
         }),
       )
       .toBe(true);
-    const before = await canvas.screenshot();
+    const before = await captureCanvas();
     await slider.press('End');
-    await expect.poll(async () => (await canvas.screenshot()).equals(before)).toBe(false);
+    await expect.poll(async () => (await captureCanvas()).equals(before)).toBe(false);
     if (id === 'dfs') {
       await jump(page, 'backtrack');
       await expect(
@@ -156,9 +164,9 @@ test('all five searches have different replay states and matching Python source'
   await expect.poll(async () => Number(await slider.inputValue())).toBeGreaterThan(0);
   await button(page, 'Pause trace').click();
   await slider.press('End');
-  const beforeMovement = await canvas.screenshot();
+  const beforeMovement = await captureCanvas();
   await button(page, 'Animate vehicle').click();
-  await expect.poll(async () => (await canvas.screenshot()).equals(beforeMovement)).toBe(false);
+  await expect.poll(async () => (await captureCanvas()).equals(beforeMovement)).toBe(false);
   const target = select(page, 'Map click target');
   await target.selectOption('start');
   const box = (await canvas.boundingBox())!;

@@ -49,3 +49,10 @@ With domain Accident={Rescue}, Medical={Ambulance, Rescue}, battery/time budget 
 **What happens if the inputs change mid-demonstration?** After an input edit, previous derived output is cleared. Run again to compare against the exact revised inputs. History preserves measured earlier runs independently.
 
 **What happened to the vehicle after a road closure?** The outcome names the affected road, indicates whether the remaining route changed, and reports genuine before/after costs if a route was found. Upon completion, simulated elapsed duration and originally planned travel estimates are displayed separately.
+
+## V7 decisions to explain
+
+- Use a default accident or medical report to explain how Python derives capability and priority, restricts a CSP domain, and then applies one route objective to five different search results.
+- Use **Why this decision?** under the hospital step to show the actual `transport_eligibility` bindings. Hospital names and road access are mapped. The capabilities and capacity shown for them are simulation values.
+- Explain the difference between a road closure ahead and a closure on the vehicle's current segment. The first allows a new continuation. The second holds the same simulated position until the segment reopens.
+- Use the on-site sequence to discuss why Hill Climbing and GA can finish with the same measured cost. Compare the returned order and cost, then show GA generations and fitness in Optimization.

@@ -52,3 +52,20 @@ V6 records the final output for all five search algorithms, both optimizers, all
 | First-order logic and inference | `eligible/2`, `suitable_vehicle/2`, `reachable/2` and `recommendation/4` | Show variables binding to actual returned constants and derive a multi-edge connection recursively. The application exposes a fixed set of predicates. |
 | Expert systems | `forward_chaining`, `backward_chaining` and `recommendation/4` | Compare the fired-rule sequence and the proof tree for fixed policy facts, then run the SWI-Prolog recommendation query. |
 | Intelligent agent | `Mission.close`, `Mission.plan` and `Mission.tick` | Close the demonstrated road, inspect the changed plan, then watch the responder move in the simulated environment. The offline city audit covers actual local roads in all ten installed cities. |
+
+## V7 dispatch and lab participation
+
+Use the [autonomous demonstration](DEMONSTRATION_GUIDE.md) for the integrated workflow and the existing lab presets for isolated study.
+
+| Topic | Autonomous use and inspection |
+| --- | --- |
+| Python revision and collections | Inspect `EmergencyReport`, directed edge validation, structured events and the case-indexed route and CSP dictionaries. |
+| BFS, DFS, IDS, UCS and A* | Inspect actual response and transport tables for one endpoint pair. Open Search Lab to step through queues, branch stacks, depth iterations, heaps and A* scores. |
+| Hill Climbing and Genetic Algorithm | Run optimized on-site visits for equal-priority work. Compare the selected sequence and cost, then use Optimization to inspect swaps, crossover, mutation, survival and fitness. |
+| CSP | Compare the eligible responder domain and actual rejection reasons with the chosen unit. Use Allocation for assignment propagation and the archived rollback case. |
+| Introduction to Prolog and first-order logic | Inspect returned incident and hospital bindings from `transport_eligibility` and open `eligible_transport/2`. |
+| Complex knowledge base and logical inference | Run recursive `reachable/2` in Reasoning. The autonomous hospital predicate consumes directed-access witnesses from Python. |
+| Expert systems and explainable decisions | Expand the decision timeline to compare input facts, forward conclusions and a backward proof. |
+| Intelligent agents | Compare resource, hospital and route decisions, then observe simulated monitoring and rerouting. |
+
+The individual response uses five searches for comparison, CSP for assignment, and SWI-Prolog for transport eligibility. Route-order optimization runs for compatible on-site sequences.

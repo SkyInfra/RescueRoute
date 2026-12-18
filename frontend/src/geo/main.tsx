@@ -94,9 +94,11 @@ import type {
   RunData,
 } from './model';
 import { MissionOutcome, outcomeName } from './Outcomes';
+import { AutonomousPanel, candidateOverlay, useAutonomous } from './Autonomous';
 import './geo.css';
 
 const tabs = [
+  ['autonomous', 'Autonomous', Siren],
   ['operations', 'Operations', Radio],
   ['search', 'Search Lab', RouteIcon],
   ['compare', 'Compare', GitCompareArrows],
@@ -170,7 +172,7 @@ type GeoSearchBody = {
   depth: number;
   job_id: string;
 };
-const initialWorkspace = () => tabs.find(([name]) => location.hash === `#${name}`)?.[0] ?? 'operations';
+const initialWorkspace = () => tabs.find(([name]) => location.hash === `#${name}`)?.[0] ?? 'autonomous';
 function Field({ name, children }: { name: string; children: ReactElement<{ 'aria-label'?: string }> }) {
   return (
     <label className="field">
@@ -310,6 +312,14 @@ function App() {
     );
   }
   const [workspace, setWorkspace] = useState<Workspace>(initialWorkspace);
+  const autonomous = useAutonomous(region, workspace === 'autonomous');
+  const autonomousMotion = workspace === 'autonomous' ? autonomous.run?.motion : undefined;
+  const [autonomousLocation, setAutonomousLocation] = useState<Position>();
+  const [candidate, setCandidate] = useState<Parameters<typeof candidateOverlay>[0]>();
+  useEffect(() => {
+    setAutonomousLocation(undefined);
+    setCandidate(undefined);
+  }, [region]);
   const [data, setData] = useState<MapData>();
   const [setup, setSetup] = useState<Scenario>();
   const [algorithm, setAlgorithm] = useState<Algorithm>('astar');
@@ -781,6 +791,11 @@ function App() {
   async function mapPick(pick: MapPick) {
     if (!setup || !data || busy) return;
     if (pick.edge) setSelectedRoad(pick.edge);
+    if (workspace === 'autonomous' && tool === 'incident') {
+      setAutonomousLocation(pick.position);
+      setTool('inspect');
+      return;
+    }
     if (tool === 'inspect') return;
     if (tool === 'hospital') {
       if (pick.facility) pickFacility(pick.facility);
@@ -1061,7 +1076,7 @@ function App() {
     if (workspace === 'compare' && algorithms.includes(sourceKey as Algorithm)) {
       const frames = routes.find((route) => route.algorithm === sourceKey)?.trace;
       setSourceEvent(frames?.[Math.min(index, frames.length - 1)]);
-    } else if (sourceKey === openingCode) setSourceEvent(event);
+    } else if (sourceKey === openingCode && workspace !== 'autonomous') setSourceEvent(event);
   }, [event, sourceKey, openingCode, index, workspace, routes]);
   useEffect(() => {
     if (!mission || !track.current || mission.status !== 'complete' || workspace !== 'reports') return;
@@ -1214,6 +1229,10 @@ function App() {
         frame.frontier_edges?.forEach((edge) => edges.add(edge));
       });
     }
+    autonomousMotion?.route?.edge_ids.forEach((edge) => edges.add(edge));
+    autonomousMotion?.previous_edges.forEach((edge) => edges.add(edge));
+    autonomousMotion?.closures.forEach((edge) => edges.add(edge));
+    candidate?.edge_ids?.forEach((edge) => edges.add(edge));
     mission?.remaining.edge_ids.forEach((edge) => edges.add(edge));
     mission?.previous_edges.forEach((edge) => edges.add(edge));
     mission?.fleet?.forEach((unit) => unit.remaining.edge_ids.forEach((edge) => edges.add(edge)));
@@ -1237,7 +1256,7 @@ function App() {
         )
         .catch(() => batch.forEach((edge) => geometryCache.current.delete(edge)));
     }
-  }, [region, data, routes, mission, hospitalRoute, optimization]);
+  }, [region, data, routes, mission, hospitalRoute, optimization, autonomousMotion, candidate]);
   function changeGuide(next: number) {
     if (next < 0 || next >= guides.length) {
       setGuide(null);
@@ -1281,6 +1300,7 @@ function App() {
           ? outcomeName(mission.status)
           : 'Ready';
   const descriptions: Record<Workspace, string> = {
+    autonomous: '',
     operations: 'Choose an emergency and dispatch a simulated responder.',
     search: 'Choose two intersections and find a route on real roads.',
     compare: 'Run several searches on the same endpoints and road conditions.',
@@ -1295,7 +1315,12 @@ function App() {
   const localStatus = mission?.status ? label(mission.status) : 'Awaiting dispatch';
   const changeRoute = guides[guide ?? 0];
   const traceExists = maxIndex > 0 || Boolean(event);
-  const currentMission = workspace === 'operations' ? mission : null;
+  const currentMission =
+    workspace === 'autonomous'
+      ? (autonomousMotion ?? null)
+      : workspace === 'operations'
+        ? mission
+        : null;
   const focusedUnit = mission?.fleet?.find(
     (unit) => unit.vehicle === (selectedVehicle || mission.vehicle),
   );
@@ -1326,7 +1351,14 @@ function App() {
   ];
   const commonMap = {
     data,
-    scenario: setup,
+    scenario:
+      workspace === 'autonomous' && autonomousMotion?.incident_node
+        ? {
+            ...setup,
+            facility: autonomous.run?.hospital?.id ?? setup.facility,
+            emergencies: [{ ...setup.emergencies[0], node: autonomousMotion.incident_node }],
+          }
+        : setup,
     onPick: mapPick,
     follow,
     highlight: highlighted,
@@ -1336,7 +1368,7 @@ function App() {
     visibleLayers,
     camera,
     mode,
-    location: geoPosition,
+    location: workspace === 'autonomous' ? autonomousLocation : geoPosition,
     onRoads: (roads: Record<string, Road>) =>
       setData((previous) =>
         previous ? { ...previous, roads: { ...previous.roads, ...roads } } : previous,
@@ -1365,13 +1397,13 @@ function App() {
                 .map((frame) => frame.edge_id!)
             : undefined)
         }
-        reveal={reveal}
+        reveal={workspace === 'autonomous' || reveal}
         mission={large ? currentMission : null}
-        trackedPosition={focusedUnit?.position}
+        trackedPosition={workspace === 'autonomous' ? undefined : focusedUnit?.position}
         start={workspace === 'compare' || workspace === 'search' ? start : undefined}
         goal={workspace === 'compare' || workspace === 'search' ? goal : undefined}
         overlay={
-          overlay ??
+          (workspace === 'autonomous' ? candidateOverlay(candidate) : overlay) ??
           (workspace === 'operations' && hospitalRoute && hospitalRoute.path_cost !== null
             ? [{ edges: hospitalRoute.edge_ids, color: '#24786d' }]
             : undefined)
@@ -1617,7 +1649,7 @@ function App() {
           className="identity"
           onClick={(e) => {
             e.preventDefault();
-            go('operations');
+            go('autonomous');
           }}
         >
           <div className="brand-mark">
@@ -1821,17 +1853,19 @@ function App() {
               <option value="dark">Dark</option>
               <option value="analysis">AI analysis</option>
             </select>
-            {toolActions.map(([mode, Icon]) => (
-              <button
-                key={mode}
-                title={tools[mode]}
-                aria-label={tools[mode]}
-                aria-pressed={tool === mode}
-                onClick={() => toolMode(tool === mode ? 'inspect' : mode)}
-              >
-                <Icon size={17} />
-              </button>
-            ))}
+            {toolActions
+              .filter(([mode]) => workspace !== 'autonomous' || ['inspect', 'incident'].includes(mode))
+              .map(([mode, Icon]) => (
+                <button
+                  key={mode}
+                  title={tools[mode]}
+                  aria-label={tools[mode]}
+                  aria-pressed={tool === mode}
+                  onClick={() => toolMode(tool === mode ? 'inspect' : mode)}
+                >
+                  <Icon size={17} />
+                </button>
+              ))}
             <button
               aria-label="Reset map view"
               title="Reset map view"
@@ -1912,8 +1946,7 @@ function App() {
           <aside className="decision-panel" aria-label="AI decision panel">
             <div className="panel-heading">
               <span>
-                <Activity size={15} />{' '}
-                {workspace === 'operations' ? 'DISPATCH WORKSPACE' : 'AI WORKSPACE'}
+                <Activity size={15} /> {workspace === 'autonomous' ? 'AUTONOMOUS MODE' : 'AI LABORATORY'}
               </span>
               <button title="Collapse panel" aria-label="Collapse panel" onClick={() => setPanel(false)}>
                 <PanelRightClose size={17} />
@@ -1927,7 +1960,9 @@ function App() {
                     ? ` · ${algorithmName[mission && workspace === 'operations' ? mission.algorithm : algorithm]}`
                     : ''}
                 </small>
-                <strong>{outcome}</strong>
+                <strong>
+                  {workspace === 'autonomous' ? label(autonomous.run?.status ?? 'ready') : outcome}
+                </strong>
               </div>
               {(executionResult ||
                 failure?.workspace === workspace ||
@@ -1954,8 +1989,31 @@ function App() {
               )}
             </div>
             <div className="panel-scroll" ref={panelScroll}>
-              <h1>{workspace === 'operations' ? 'Emergency operations' : workspaceName}</h1>
-              <p className="subtitle">{descriptions[workspace]}</p>
+              <h1>
+                {workspace === 'autonomous'
+                  ? 'Autonomous Emergency Response'
+                  : workspace === 'operations'
+                    ? 'Emergency operations'
+                    : workspaceName}
+              </h1>
+              {workspace === 'autonomous' ? (
+                <AutonomousPanel
+                  {...autonomous}
+                  region={region}
+                  cityId={city?.id}
+                  sequencePoints={setup.emergencies
+                    .flatMap((item) => (data.nodes[item.node] ? [data.nodes[item.node]] : []))
+                    .slice(0, 5)}
+                  position={autonomousLocation}
+                  pick={() => setTool('incident')}
+                  resetLocation={() => setAutonomousLocation(undefined)}
+                  inspect={(key, frame) => openCode(key, frame)}
+                  route={candidate}
+                  viewRoute={setCandidate}
+                />
+              ) : (
+                <p className="subtitle">{descriptions[workspace]}</p>
+              )}
               {failure?.workspace === workspace && !busy && (
                 <section className="run-output" role="alert">
                   <h2>{outcomeName(failure.status)}</h2>
@@ -3076,7 +3134,11 @@ function App() {
             Closure
           </span>
         </div>
-        <section className="timeline" aria-label="Simulation timeline">
+        <section
+          className="timeline"
+          aria-label="Simulation timeline"
+          hidden={workspace === 'autonomous'}
+        >
           <div className="timeline-title">
             <Activity size={17} />
             <div>

@@ -30,7 +30,7 @@ test('Islamabad offline flagship with geographical AI and all eight workspaces',
     }
     return route.continue();
   });
-  await page.goto('/');
+  await page.goto('/#operations');
   await expect(page.locator('[data-map-loaded=true]')).toBeVisible({ timeout: 18000 });
   await expect(page.getByText('Backend connected')).toBeVisible();
   await expect(page.getByText('Offline map cached')).toBeVisible();
@@ -156,7 +156,7 @@ test('MacBook and phone map layout remains operable', async ({ page }, info) => 
     [390, 844],
   ]) {
     await page.setViewportSize({ width, height });
-    await page.goto('/');
+    await page.goto('/#operations');
     await expect(page.locator('[data-map-loaded=true]')).toBeVisible({ timeout: 18000 });
     await expect(page.getByRole('heading', { name: 'Emergency operations' })).toBeVisible();
     const bounds = await page.getByRole('region', { name: 'Islamabad geographical map' }).boundingBox();

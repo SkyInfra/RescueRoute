@@ -12,3 +12,8 @@ eligible(Vehicle, Victim) :-
     position(Vehicle, A),
     position(Victim, B),
     ( A = B ; reachable(A, B) ).
+
+eligible_transport(Incident, Hospital) :-
+    hospital_requirement(Incident, Capability),
+    simulated_hospital(Hospital, Capability, available),
+    transport_witness(Incident, Hospital).

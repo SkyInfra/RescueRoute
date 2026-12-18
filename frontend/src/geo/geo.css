@@ -1470,3 +1470,89 @@ thead {
     min-height: 17px;
   }
 }
+
+.geo-main[data-workspace='autonomous'] .timeline {
+  display: none;
+}
+.dispatch-panel {
+  display: grid;
+  gap: 12px;
+}
+.dispatch-card {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border, #dce4eb);
+  border-radius: 9px;
+}
+.dispatch-card h2,
+.dispatch-card p {
+  margin: 0;
+}
+.dispatch-card p,
+.dispatch-card label,
+.dispatch-muted {
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+.dispatch-form label,
+.dispatch-card td small {
+  display: block;
+}
+.dispatch-form input,
+.dispatch-form textarea,
+.dispatch-form select {
+  width: 100%;
+}
+.dispatch-form textarea {
+  font: inherit;
+  padding: 6px;
+  border: 1px solid #c5d1df;
+  border-radius: 5px;
+  resize: vertical;
+}
+.dispatch-card .actions {
+  flex-wrap: wrap;
+}
+.dispatch-table {
+  overflow-x: auto;
+}
+.dispatch-table td,
+.dispatch-table th {
+  padding-inline: 4px;
+}
+.dispatch-recommended {
+  background-color: #e9f2ed;
+  color: #233b35;
+}
+.dispatch-readout {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.dispatch-readout dt {
+  color: #526577;
+  font-size: 0.75rem;
+}
+.dispatch-readout dd {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+.dispatch-alert {
+  color: #9f282a;
+}
+
+@media (min-width: 1151px) and (max-width: 1320px) {
+  .geo-header {
+    gap: 10px;
+    padding-inline: 13px;
+  }
+  .geo-header nav button {
+    padding-inline: 6px;
+  }
+  .geo-header nav button svg {
+    display: none;
+  }
+}

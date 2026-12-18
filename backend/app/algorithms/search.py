@@ -10,8 +10,8 @@ from .ucs import ucs
 SEARCH = {"bfs": bfs, "dfs": dfs, "ids": ids, "ucs": ucs, "astar": astar}
 
 
-def search(city, start, goal, algorithm="astar", max_depth=16, record=True):
-    run = SearchRun(city, algorithm, record)
+def search(city, start, goal, algorithm="astar", max_depth=16, record=True, trace_limit=750):
+    run = SearchRun(city, algorithm, record, trace_limit)
     if not city.contains(start) or not city.contains(goal):
         raise ValueError("Search endpoints must be inside the city.")
     if not city.passable(start) or not city.passable(goal):

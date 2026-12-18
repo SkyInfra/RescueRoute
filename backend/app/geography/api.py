@@ -16,6 +16,7 @@ from pydantic import Field
 from .. import storage
 from ..models import Algorithm, Input
 from . import history
+from .autonomous_api import dispatch_service, mount_autonomous
 from .discovery import find, hospitals
 from .mission import FleetMission, Mission
 from .network import EdgeId, Node, Objective, Position, cached_dataset, dataset, read_pack
@@ -200,6 +201,8 @@ async def clock():
 def geography_router(compute, origins):
     router = APIRouter(prefix="/api/geo", tags=["Geographical operations"])
 
+    mount_autonomous(router, missions, pack_jobs, lock)
+
     async def execute_run(method, request, region, algorithm, job_id=None):
         started = datetime.now(UTC).isoformat()
         clock_start = perf_counter()
@@ -258,6 +261,8 @@ def geography_router(compute, origins):
     async def maintain_dataset(action: Literal["update", "remove", "restore"], region: Region):
         async with lock:
             current = missions.get(region)
+            if dispatch_service.active(region):
+                raise HTTPException(409, "Stop the autonomous simulation before dataset maintenance.")
             if current and current.status == "moving":
                 raise HTTPException(409, "Pause the active mission for this routing region first.")
 
@@ -428,6 +433,10 @@ def geography_router(compute, origins):
         async with lock:
             if pack_jobs.busy(region):
                 raise HTTPException(409, "Wait for maintenance on this routing region to finish.")
+            if dispatch_service.active(region):
+                raise HTTPException(
+                    409, "Stop autonomous simulations in this region before manual dispatch."
+                )
             discard = None
             if region not in missions and len(missions) >= 3:
                 discard = next(
@@ -467,6 +476,10 @@ def geography_router(compute, origins):
     @router.post("/mission/control")
     async def control(request: Control, region: Region = DEFAULT_REGION):
         async with lock:
+            if request.action in {"start", "restart", "step"} and dispatch_service.active(region):
+                raise HTTPException(
+                    409, "Stop autonomous simulations in this region before manual dispatch."
+                )
             if request.action in {"start", "restart", "step"} and pack_jobs.busy(region):
                 raise HTTPException(409, "Wait for maintenance on this routing region to finish.")
             mission = missions.get(region)

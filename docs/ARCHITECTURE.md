@@ -35,3 +35,21 @@ The national overview draws real major roads with local Natural Earth context. T
 Execution history stores inputs, measured computation, bounded trace and output in SQLite. The browser shows recorded replay independently of Python execution. An origin-validated live socket streams sampled backend events where computation lasts long enough to observe them. City-specific reports and execution history use bound SQL parameters.
 
 The manager runs a single allowlisted maintenance process. It stages new compressed packs, validates them before activation, and supports cancellation and recovery. Host, origin, body, deadline, concurrency, and source allowlists remain in place.
+
+## V7 autonomous dispatch
+
+React sends a typed report to the local geographical API. `DispatchService` owns live missions in memory, reserves regional resources during allocation, and keeps the mission's state transitions serialized. CPU work uses background workers with shared concurrency limits and cooperative deadlines. SQLite stores terminal reports.
+
+| Agent | Python entry point | Decision |
+| --- | --- | --- |
+| Emergency analysis | `dispatch_policy.analyze` | Evaluate reported facts with forward chaining, then build a backward proof for the selected capability. |
+| Resource allocation | `dispatch_policy.allocate_unit` | Reject unavailable, reserved, incompatible and unreachable responders. Run the existing CSP solver on the remaining domain. |
+| Hospital selection | `dispatch_policy.select_hospital` | Settle reachable hospital access nodes. Apply the allowlisted SWI-Prolog `eligible_transport/2` rule before ranking by estimated road time. |
+| Route planning | `dispatch_routing.compare_routes` | Run all five searches against one directed graph and bounded conditions. Verify every edge, endpoint and shape before comparison. |
+| Decision-making | `dispatch_routing.choose_route` | Minimize the selected objective. Break ties by estimated time, distance, road count and algorithm name. |
+| Motion and monitoring | `emergency_orchestrator.AutonomousMission` | Reuse Python road interpolation, revalidate transport at pickup, and respond to changes on the remaining route. |
+| Multi-incident optimization | `dispatch_optimization.optimize_dispatch` | Compare actual Hill Climbing and GA order costs for compatible on-site work of equal moderate priority. Queue the chosen sequence for one simulated unit. |
+
+The autonomous UI reads completed response and transport comparisons separately. It can draw candidate geometry from the cached edges on demand. Search computation time, modeled travel time and simulated elapsed time are recorded independently. A closure on the already occupied road holds the vehicle at its exact simulated point. If an open current segment precedes a new route, movement finishes that segment before entering the replacement.
+
+Resources, incident reports, traffic, closures, capacity and hospital capabilities are educational simulation inputs. Mapped roads and facilities come from the installed extracts. Live simulations are process-scoped. Terminal reports persist across restart.

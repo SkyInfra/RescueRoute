@@ -43,7 +43,7 @@ def find(region, query):
     return [item for _, item in matches[:16]]
 
 
-def costs(graph, start, targets):
+def costs(graph, start, targets, limit=None):
     """Settle nearby hospitals in one uniform-cost traversal of the directed graph."""
     pending = set(targets)
     best = {start: 0.0}
@@ -57,6 +57,8 @@ def costs(graph, start, targets):
         if node in pending:
             distances[node] = cost
             pending.remove(node)
+            if limit is not None and len(distances) == limit:
+                break
         for other, _, step in graph.outgoing(node):
             candidate = cost + step
             if candidate < best.get(other, float("inf")):

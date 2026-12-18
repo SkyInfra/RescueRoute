@@ -72,3 +72,24 @@ The totals are computed from the table by final status. A partial row includes s
 | Missing | 0 |
 | Blocked | 1 |
 | Not verified | 1 |
+
+## V7 changes and additional coverage
+
+The matrix above preserves V6 scope and its evidence. V7 adds a separate autonomous workspace and related endpoints. The verification status below applies to the new path.
+
+| Workflow | Expected input and output | Implementation and evidence | Status |
+| --- | --- | --- | --- |
+| Intake and incident analysis | Essential facts produce educational priority, capability, rule trace and proof | `dispatch_policy.analyze`, `test_autonomous_policy_comparison_and_completion` | Verified working in Python |
+| Automatic resource assignment | Reserve a compatible unit for each active regional simulation | `dispatch_policy.allocate_unit`, `test_api_reserves_active_ambulance_and_resolves_failed_allocation` | Verified working in API |
+| Comparable searches | Five searches with matching conditions, bounded execution and validated paths | `dispatch_routing.compare_routes`, including budget, cancellation and route validation assertions | Verified working in Python |
+| Deterministic route selection | Select by objective, with stable tie-breaking | `choose_route`, actual shortest-edge case selects BFS | Verified working in Python |
+| Hospital selection and revalidation | Select usable mapped road access with simulated capacity and SWI-Prolog bindings | `select_hospital`, response and pickup evidence in the offline Chrome export | Verified working |
+| Dynamic closure and reopening | Replan if possible, hold position on a closed current edge | `AutonomousMission.disrupt`, two targeted Python cases and offline Chrome route change | Verified working |
+| Traffic reassessment | Reprice the remaining route and review valid alternatives | `AutonomousMission.disrupt` | Partially verified |
+| Multiple compatible on-site visits | Compare two real optimizers and queue visits by selected order | `optimize_dispatch` and `DispatchService.publish`, actual optimizer results and automatic execution of the sequential visits in Python | Partially verified in GUI |
+| Mission report | Record a complete or terminated decision history and expose export | `storage.autonomous_report`, terminated API persistence and Chrome completed export | Verified working |
+| Regional data and city switching | Run autonomy on installed city maps and retain individual labs | Ten-city autonomous backend sample, Islamabad Chrome completion and previous offline manual city sweep | Partially verified in autonomous Chrome |
+| Supplemental map providers | Optional online tile, imagery and elevation sources | Previous V6 provider gaps remain | Blocked by external dependency |
+| Operator-selected resource override | Supervise and hand over to manual Operations | Pause, resume and stop exist. Manual replacement of an individual decision during a live autonomous mission is unavailable. | Partially verified |
+
+Seven V7 rows have a verified result at the evidence scope shown, four have partial verification and one is blocked by an external dependency.
