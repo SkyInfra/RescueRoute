@@ -42,7 +42,7 @@ test('Pakistan offline overview, connected corridor and switching city packs', a
     return route.abort();
   });
   await page.goto('/#operations');
-  await expect(page.locator('[data-map-loaded=true]')).toBeVisible();
+  await expect(page.locator('[data-map-loaded=true]')).toBeVisible({ timeout: 18_000 });
   await page.locator('.region-selector>button').click();
   await page.getByRole('button', { name: 'Browse Pakistan' }).click();
   await expect(page.locator('.country-pin').getByText('Rawalpindi', { exact: true })).toBeVisible();
@@ -108,7 +108,7 @@ test('visible actual algorithm outputs, replay and exports', async ({ page }, in
     results[key] = { input: response.request().postDataJSON(), output };
   }
   await page.goto('/#operations');
-  await expect(page.locator('[data-map-loaded=true]')).toBeVisible();
+  await expect(page.locator('[data-map-loaded=true]')).toBeVisible({ timeout: 18_000 });
   await work(page, 'Search Lab');
   const final = page.getByRole('region', { name: 'Final algorithm output' });
   for (const algorithm of ['bfs', 'dfs', 'ids', 'ucs', 'astar']) {

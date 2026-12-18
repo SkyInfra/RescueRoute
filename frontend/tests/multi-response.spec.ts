@@ -171,6 +171,8 @@ test('seven offline emergency scenarios exercise multi-vehicle routes, protected
     await page.screenshot({ path: info.outputPath('04-classification.png') });
     await brief.locator('summary').click();
   }
+  await page.getByRole('button', { name: 'Pause simulation' }).click();
+  await expect.poll(async () => (await snapshot(page, combined.id)).status).toBe('paused');
   const edge = await closureAhead(page, await snapshot(page, combined.id));
   await page.getByText('Introduce a simulated road disruption').click();
   await page.getByLabel('Road segment').selectOption(edge);
@@ -187,7 +189,9 @@ test('seven offline emergency scenarios exercise multi-vehicle routes, protected
     element.scrollTop = 0;
   });
   await page.screenshot({ path: info.outputPath('06-independent-replanning.png') });
-  const afterClosure = await finish(page, replanned);
+  await page.getByRole('button', { name: 'Resume simulation' }).click();
+  await expect.poll(async () => (await snapshot(page, combined.id)).status).toBe('moving');
+  const afterClosure = await finish(page, await snapshot(page, replanned.id));
   expect(afterClosure.responders.every((vehicle) => vehicle.motion.status === 'complete')).toBe(true);
   expect(
     afterClosure.responders

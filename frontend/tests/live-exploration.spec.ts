@@ -184,6 +184,8 @@ test('ambulance replays genuine Python search with control, source and synchroni
     .poll(async () => (await readReport(page, started.id)).responders[0].motion.traveled_m)
     .toBeGreaterThan(prior);
   await expect(search.locator('.trace-position')).toHaveText(still!);
+  await page.getByRole('button', { name: 'Pause simulation' }).click();
+  await expect.poll(async () => (await readReport(page, started.id)).status).toBe('paused');
   await search.getByLabel('Map mode').selectOption('individual');
   for (const [index, method] of methods.entries()) {
     await search.getByLabel('Inspect algorithm').selectOption(method);
@@ -220,6 +222,7 @@ test('ambulance replays genuine Python search with control, source and synchroni
   const results = await checkResults(page, plan);
   await results.getByLabel('AI selected route').scrollIntoViewIfNeeded();
   await page.screenshot({ path: info.outputPath('ambulance-comparison.png') });
+  await page.getByRole('button', { name: 'Resume simulation' }).click();
   await complete(page, started.id, info, 'ambulance');
   verifiedOffline();
 });

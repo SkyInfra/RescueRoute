@@ -1054,10 +1054,10 @@ export function AutonomousPanel({
                 value={condition}
                 onChange={(event) => setCondition(event.target.value)}
               >
-                <option value="clear">No reported obstruction</option>
+                <option value="clear">None reported</option>
                 <option value="trapped">Person trapped</option>
                 <option value="danger">Immediate danger</option>
-                <option value="hazard">Reported road hazard</option>
+                <option value="hazard">Road hazard reported</option>
               </select>
             </label>
           </div>
