@@ -1,2 +1,3 @@
 # Optional preparation tools. The cached dataset runs with requirements.txt alone.
 osmnx==2.2.0
+osmium==4.4.0

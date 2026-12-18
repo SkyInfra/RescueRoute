@@ -37,7 +37,9 @@ def ids(city, start, goal, run, max_depth=16):
         run.incoming.clear()
         run.trace.emit("iteration", depth_limit=limit, current_node=start, visited=[], frontier=[start])
         path = [start]
+        before = run.expanded
         status = depth_limited(city, goal, run, path, {start}, limit)
+        run.iterations.append({"limit": limit, "status": status, "expansions": run.expanded - before})
         if status == "found":
             return run.finish(path)
         if status != "cutoff":

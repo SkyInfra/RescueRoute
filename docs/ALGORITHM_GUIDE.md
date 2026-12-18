@@ -23,3 +23,11 @@ A candidate is a permutation of incident IDs. The first unit is the depot. Candi
 CSP variables are incidents. Domains contain available, compatible units with feasible directed roads. Allocation accounts for mission-time budget and simulated hospital capacity. The solver selects the smallest domain, checks future choices, and restores consumed resources when backtracking.
 
 SWI-Prolog loads server-generated facts and evaluates fixed predicates. Tabled recursion handles directed road cycles. Eligibility tests availability, equipment, and geographical reachability in Prolog. CSP adds the vehicle type, capacity, time, and hospital resource constraints. Python forward chaining records rule firings and derived facts. Backward chaining records rule attempts and the selected proof tree.
+
+## Regional graphs and outputs in V5
+
+The geographical modes share exact directed edges within the chosen routing region. The browser shows a persistent result with the actual outcome, metrics, and applicable conditions. Intercity operation between Islamabad and Rawalpindi uses continuous data. IDS remains bounded at 12,000 expansions and can report a limit on a long city route. Use Park Road for a successful shallow-depth classroom example.
+
+Moderate congestion multiplies segment travel time by 1.5, heavy congestion by 2.5, and construction by 3. Hazard adjustment adds a nonnegative simulated penalty. Closures remove a corridor's matching mapped directions. Haversine divided by the maximum modeled speed remains a lower bound under these penalties and multipliers. Hospital discovery settles hospital destinations in directed uniform-cost traversals and compares road distance and estimated time independently.
+
+For large regions, Prolog's fixed entity queries use open path witnesses from the installed graph. Python supplies the relevant exact road arcs. Recursive reachability, availability, equipment matching, and unification still execute in SWI-Prolog. The panel identifies the witness scope. It makes no claim to run arbitrary Prolog over all city streets.

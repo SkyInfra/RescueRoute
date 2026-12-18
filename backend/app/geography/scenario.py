@@ -1,6 +1,8 @@
 """Typed simulated inputs, geographic dispatch and route-order optimization."""
 
 from functools import lru_cache
+from itertools import permutations
+from time import perf_counter
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
@@ -15,11 +17,12 @@ from ..expert_system.backward_chaining import backward_chaining
 from ..expert_system.forward_chaining import forward_chaining
 from ..knowledge_base.prolog_bridge import execute
 from ..models import Algorithm, Equipment, Input, Severity
-from .network import EdgeId, Node, Objective, dataset
+from .network import EdgeId, Node, Objective, dataset, degrees_distance
+from .registry import COVERAGE, DEFAULT_REGION, Region
 
 Label = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,23}$")]
 Kind = Literal["ambulance", "firetruck", "rescue"]
-Category = Literal["accident", "medical", "fire", "flood", "multiple", "infrastructure"]
+Category = Literal["accident", "medical", "fire", "flood", "multiple", "infrastructure", "industrial"]
 
 
 class Emergency(Input):
@@ -53,19 +56,31 @@ class Conditions(Input):
         default_factory=dict, max_length=100
     )
 
-    def network(self, objective: Objective):
-        data = dataset()
-        for key in (*self.closures, *self.hazards):
+    traffic: dict[EdgeId, Literal["moderate", "heavy", "construction"]] = Field(
+        default_factory=dict, max_length=100
+    )
+
+    def network(self, objective: Objective, region: Region = DEFAULT_REGION):
+        data = dataset(region)
+        for key in (*self.closures, *self.hazards, *self.traffic):
             if key not in data.edges:
                 raise ValueError("One of the road segments is outside the cached network.")
         penalties = {}
         for key, seconds in self.hazards.items():
             corridor = data.edges[key].road.corridor
             penalties[corridor] = max(seconds, penalties.get(corridor, 0))
-        return data.view(objective, [data.edges[key].road.corridor for key in self.closures], penalties)
+        factors = {"moderate": 1.5, "heavy": 2.5, "construction": 3.0}
+        traffic = {}
+        for key, condition in self.traffic.items():
+            corridor = data.edges[key].road.corridor
+            traffic[corridor] = max(factors[condition], traffic.get(corridor, 1))
+        return data.view(
+            objective, [data.edges[key].road.corridor for key in self.closures], penalties, traffic
+        )
 
 
 class Scenario(Input):
+    region: Region = DEFAULT_REGION
     title: str = Field(
         default="Intelligent Emergency Response — Islamabad", min_length=1, max_length=100
     )
@@ -78,19 +93,20 @@ class Scenario(Input):
 
     @model_validator(mode="after")
     def check_dataset(self):
-        data = dataset()
+        data = dataset(self.region)
         ids = [item.id for item in (*self.units, *self.emergencies)]
         if len(ids) != len(set(ids)):
             raise ValueError("Incident and vehicle IDs must be unique.")
         if any(item.node not in data.nodes for item in (*self.units, *self.emergencies)):
             raise ValueError("Snap incident and vehicle locations to the road network first.")
-        if self.facility not in facility_access():
+        if self.facility not in facility_access(self.region):
             raise ValueError("Choose a mapped hospital with a road access point in the extract.")
-        self.conditions.network("time")
+        self.conditions.network("time", self.region)
         return self
 
 
 class RouteInput(Input):
+    region: Region = DEFAULT_REGION
     job_id: UUID = Field(default_factory=uuid4)
     start: Node
     goal: Node
@@ -100,9 +116,9 @@ class RouteInput(Input):
     depth: int = Field(default=12, ge=0, le=40)
 
 
-@lru_cache(maxsize=1)
-def facility_access():
-    data = dataset()
+@lru_cache(maxsize=4)
+def facility_access(region: Region = DEFAULT_REGION):
+    data = dataset(region)
     matching = {}
     for facility in data.facilities.values():
         if facility.kind != "hospital":
@@ -114,8 +130,10 @@ def facility_access():
     return matching
 
 
-def demo_scenario():
-    data = dataset()
+def demo_scenario(region: Region = DEFAULT_REGION, center=None):
+    if region != DEFAULT_REGION:
+        return regional_demo(region, center)
+    data = dataset(region)
     hospital = next(f for f in data.facilities.values() if "Islamabad Medical" in f.name)
     campus = next(f for f in data.facilities.values() if "COMSATS" in f.name)
     victim = data.snap((73.1579, 33.6501))[0]
@@ -146,8 +164,49 @@ def demo_scenario():
     )
 
 
+def regional_demo(region: Region, center):
+    data = dataset(region)
+    access = facility_access(region)
+    point = center or COVERAGE[region][2]
+    center_node, _ = data.snap(point, 3000)
+    graph = data.view("time")
+    ordered = sorted(access, key=lambda key: degrees_distance(point, data.facilities[key].position))
+    for hospital in ordered[:24]:
+        target = access[hospital][0]
+        route = search(graph, center_node, target, record=False)
+        if len(route["path"]) < 4:
+            continue
+        out = route["path"]
+        return Scenario(
+            region=region,
+            title=f"Simulated emergency response — {COVERAGE[region][0]}",
+            facility=hospital,
+            units=[
+                Resource(id="medic_01", node=out[1], kind="ambulance", equipment=["medical"]),
+                Resource(
+                    id="rescue_02", node=out[0], kind="rescue", equipment=["extrication", "medical"]
+                ),
+                Resource(id="engine_03", node=out[2], kind="firetruck", equipment=["fire"]),
+            ],
+            emergencies=[
+                Emergency(id="accident_01", node=out[1], equipment="extrication", vehicle_type="rescue"),
+                Emergency(id="medical_02", node=out[2], category="medical", severity="moderate"),
+                Emergency(
+                    id="fire_03",
+                    node=out[-2],
+                    category="fire",
+                    severity="severe",
+                    equipment="fire",
+                    vehicle_type="firetruck",
+                    transport=False,
+                ),
+            ],
+        )
+    raise ValueError("No suitable mapped hospital route for this demonstration location.")
+
+
 def run_routes(request: RouteInput):
-    graph = request.conditions.network(request.objective)
+    graph = request.conditions.network(request.objective, request.region)
     return [
         search(graph, request.start, request.goal, name, max_depth=request.depth)
         for name in dict.fromkeys(request.algorithms)
@@ -155,9 +214,10 @@ def run_routes(request: RouteInput):
 
 
 def allocate(scenario: Scenario):
-    graph = scenario.conditions.network("time")
+    started = perf_counter()
+    graph = scenario.conditions.network("time", scenario.region)
     trace = Trace("csp")
-    hospital_node = facility_access()[scenario.facility][0]
+    hospital_node = facility_access(scenario.region)[scenario.facility][0]
     domains, costs = {}, {}
     for incident in scenario.emergencies:
         domains[incident.id] = []
@@ -203,6 +263,7 @@ def allocate(scenario: Scenario):
         scenario.hospital_capacity,
         trace,
         [item.id for item in priority],
+        started,
     )
 
 
@@ -213,11 +274,15 @@ class OptimizeInput(Input):
     objective: Objective = "time"
     generations: int = Field(default=18, ge=1, le=40)
     seed: int = Field(default=42, ge=0, le=2000000)
+    population: int = Field(default=14, ge=4, le=30)
+    mutation: float = Field(default=0.2, ge=0, le=1)
+    crossover: float = Field(default=0.8, ge=0, le=1)
 
 
 def optimize(request: OptimizeInput):
+    started = perf_counter()
     scenario = request.scenario
-    graph = scenario.conditions.network(request.objective)
+    graph = scenario.conditions.network(request.objective, scenario.region)
     points = {"depot": scenario.units[0].node} | {item.id: item.node for item in scenario.emergencies}
     initial = tuple(key for key in points if key != "depot")
     legs = {
@@ -226,7 +291,7 @@ def optimize(request: OptimizeInput):
         for b in initial
         if a != b
     }
-    trace = Trace(request.algorithm, limit=200)
+    trace = Trace(request.algorithm, limit=500)
 
     def cost(order):
         return sum(
@@ -238,13 +303,22 @@ def optimize(request: OptimizeInput):
     if initial_cost == float("inf") or any(value["path_cost"] is None for value in legs.values()):
         return {
             "status": "unreachable_pair",
+            "algorithm": request.algorithm,
+            "compute_ms": (perf_counter() - started) * 1000,
             "unreachable": [list(pair) for pair, value in legs.items() if value["path_cost"] is None],
         }
     if request.algorithm == "hill_climbing":
         best, history = hill_climbing(initial, cost, trace, request.generations)
     else:
         best, history = genetic_algorithm(
-            initial, cost, trace, size=14, generations=request.generations, seed=request.seed
+            initial,
+            cost,
+            trace,
+            size=request.population,
+            generations=request.generations,
+            seed=request.seed,
+            mutation=request.mutation,
+            crossover=request.crossover,
         )
 
     def edges(order):
@@ -253,6 +327,16 @@ def optimize(request: OptimizeInput):
     return {
         "status": "complete",
         "algorithm": request.algorithm,
+        "compute_ms": (perf_counter() - started) * 1000,
+        "improvement": initial_cost - cost(best),
+        "improvement_percent": (initial_cost - cost(best)) / initial_cost * 100 if initial_cost else 0,
+        "iterations": len(history) - 1,
+        "parameters": request.model_dump(
+            include={"generations", "population", "mutation", "crossover", "seed"}
+        ),
+        "termination": "local_optimum"
+        if any(x["event"] == "local_optimum" for x in trace.events)
+        else "iteration_limit",
         "objective": request.objective,
         "initial": initial,
         "best": best,
@@ -276,12 +360,13 @@ class ReasonInput(Input):
 
 
 def reason(request: ReasonInput):
-    scenario, data = request.scenario, dataset()
+    scenario = request.scenario
+    data = dataset(scenario.region)
     incident = next(
         (item for item in scenario.emergencies if item.id == request.incident), scenario.emergencies[0]
     )
-    graph = scenario.conditions.network("time")
-    hospital_node = facility_access()[scenario.facility][0]
+    graph = scenario.conditions.network("time", scenario.region)
+    hospital_node = facility_access(scenario.region)[scenario.facility][0]
     structured = [
         ["victim", incident.id, incident.severity],
         ["requires", incident.id, incident.equipment],
@@ -314,14 +399,28 @@ def reason(request: ReasonInput):
         if causes:
             blockers.append({"vehicle": unit.id, "reasons": causes})
     if request.mode not in ("forward", "backward"):
-        roads = [["road", f"node_{u}", f"node_{v}"] for u in data.nodes for v, _, _ in graph.outgoing(u)]
+        if len(data.edges) <= 4000:
+            pairs = {(u, v) for u in data.nodes for v, _, _ in graph.outgoing(u)}
+        else:
+            # Keep exact directed witnesses between the entities queried by the lesson.
+            nodes = {hospital_node, incident.node, *(unit.node for unit in scenario.units)}
+            pairs = set()
+            for start, goal in permutations(sorted(nodes), 2):
+                route = search(graph, start, goal, record=False)
+                pairs.update(zip(route["path"], route["path"][1:]))
+        roads = [["road", f"node_{u}", f"node_{v}"] for u, v in sorted(pairs)]
+        bindings = execute(request.mode, structured + roads)
         return {
             "engine": "SWI-Prolog",
             "query": request.mode,
-            "bindings": execute(request.mode, structured + roads),
+            "bindings": bindings,
+            "status": "solutions" if bindings else "no_solution",
             "facts": structured,
             "blocked": blockers,
             "road_facts": len(roads),
+            "road_scope": "full extract"
+            if len(data.edges) <= 4000
+            else "open path witnesses between named entities",
         }
 
     facts = {f"{incident.id}:{incident.severity}", f"{incident.id}:requires_{incident.equipment}"}
@@ -352,6 +451,8 @@ def reason(request: ReasonInput):
         known, trace = forward_chaining(facts, rules)
         return {
             "engine": "Python forward chaining",
+            "status": "complete" if known - facts else "no_conclusion",
+            "rules": [(name, sorted(premises), conclusion) for name, premises, conclusion in rules],
             "facts": sorted(facts),
             "conclusions": sorted(known - facts),
             "trace": trace,
@@ -360,6 +461,8 @@ def reason(request: ReasonInput):
     proof, trace = backward_chaining(f"{incident.id}:dispatch_candidate", facts, rules)
     return {
         "engine": "Python backward chaining",
+        "status": proof["status"],
+        "rules": [(name, sorted(premises), conclusion) for name, premises, conclusion in rules],
         "facts": sorted(facts),
         "proof": proof,
         "trace": trace,

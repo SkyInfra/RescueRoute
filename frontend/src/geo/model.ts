@@ -7,10 +7,15 @@ export type Workspace =
   'operations' | 'search' | 'compare' | 'optimize' | 'allocation' | 'reason' | 'builder' | 'reports';
 export type Equipment = 'medical' | 'fire' | 'extrication' | 'water';
 export type UnitKind = 'ambulance' | 'firetruck' | 'rescue';
-export type Category = 'accident' | 'medical' | 'fire' | 'flood' | 'multiple' | 'infrastructure';
+export type Category =
+  'accident' | 'medical' | 'fire' | 'flood' | 'multiple' | 'infrastructure' | 'industrial';
 export type MapTool =
-  'inspect' | 'incident' | 'start' | 'goal' | 'vehicle' | 'close' | 'hospital' | 'hazard';
-export type Conditions = { closures: string[]; hazards: Record<string, number> };
+  'inspect' | 'incident' | 'start' | 'goal' | 'vehicle' | 'close' | 'hospital' | 'hazard' | 'traffic';
+export type Conditions = {
+  traffic?: Record<string, 'moderate' | 'heavy' | 'construction'>;
+  closures: string[];
+  hazards: Record<string, number>;
+};
 export type Emergency = {
   id: string;
   node: string;
@@ -31,6 +36,7 @@ export type Vehicle = {
   fuel: number;
 };
 export type Scenario = {
+  region?: string;
   title: string;
   emergencies: Emergency[];
   units: Vehicle[];
@@ -46,6 +52,7 @@ export type Facility = {
   name: string;
   access_node: string | null;
   access_m: number | null;
+  address?: string;
 };
 export type Road = {
   u: string;
@@ -58,11 +65,14 @@ export type Road = {
   posted_speed: string;
   speed_kph: number;
   oneway: boolean;
+  highway?: string;
 };
 export type MapData = {
   metadata: {
     name: string;
     acquired: string;
+    region?: string;
+    version?: string;
     source: string;
     bounds: [number, number, number, number];
     nodes: number;
@@ -94,6 +104,11 @@ export type Event = {
   [key: string]: unknown;
 };
 export type Route = {
+  execution_id?: string;
+  unique?: number;
+  max_depth?: number;
+  trace_total?: number;
+  iterations?: { limit: number; status: string; expansions: number }[];
   status: string;
   algorithm: Algorithm;
   path: string[];
@@ -113,6 +128,10 @@ export type Route = {
 };
 export type Measures = Pick<Route, 'edge_ids' | 'distance_m' | 'travel_seconds' | 'path_cost'>;
 export type Allocation = {
+  execution_id?: string;
+  compute_ms?: number;
+  attempted?: number;
+  unassigned?: string[];
   status: string;
   domains: Record<string, string[]>;
   assignments: Record<string, string>;
@@ -120,6 +139,11 @@ export type Allocation = {
   backtracks: number;
 };
 export type Mission = {
+  region?: string;
+  speed?: number;
+  current_road?: string;
+  destination?: string;
+  fleet?: Mission[];
   status: string;
   phase: string;
   algorithm: Algorithm;
@@ -143,6 +167,13 @@ export type Mission = {
   events: { event: string; seconds: number; message: string }[];
 };
 export type Optimization = {
+  execution_id?: string;
+  compute_ms?: number;
+  iterations?: number;
+  termination?: string;
+  improvement?: number;
+  improvement_percent?: number;
+  parameters?: Record<string, number>;
   status: string;
   algorithm: string;
   objective: Objective;
@@ -153,11 +184,22 @@ export type Optimization = {
   best_edges?: string[];
   initial_cost?: number;
   best_cost?: number;
-  generations?: { step: number; best: number; average?: number }[];
+  generations?: {
+    step: number;
+    best: number;
+    average?: number;
+    best_fitness?: number;
+    average_fitness?: number;
+    worst_fitness?: number;
+  }[];
   trace?: Event[];
   legs?: Record<string, string[]>;
 };
 export type Inference = {
+  execution_id?: string;
+  compute_ms?: number;
+  status?: string;
+  road_scope?: string;
   engine: string;
   query?: string;
   facts: unknown[];
@@ -190,6 +232,7 @@ export const categories: Record<Category, string> = {
   fire: 'Building fire',
   flood: 'Flood-related closure',
   multiple: 'Multiple-location emergency',
+  industrial: 'Industrial accident',
   infrastructure: 'Infrastructure disruption',
 };
 export const tools: Record<MapTool, string> = {
@@ -201,6 +244,7 @@ export const tools: Record<MapTool, string> = {
   close: 'Close road',
   hospital: 'Select hospital',
   hazard: 'Penalize road',
+  traffic: 'Simulate traffic',
 };
 export const distance = (value: number) =>
   value >= 1000 ? `${(value / 1000).toFixed(2)} km` : `${Math.round(value)} m`;
@@ -243,3 +287,45 @@ export async function geoApi<T>(path: string, body?: unknown): Promise<T> {
   }
   return response.json() as Promise<T>;
 }
+
+export type City = {
+  id: string;
+  name: string;
+  province: string;
+  region: string;
+  center: Position;
+  installed: boolean;
+};
+export type Pack = {
+  id: string;
+  name: string;
+  province: string;
+  bounds: [number, number, number, number];
+  bytes: number;
+  installed: boolean;
+};
+export type Catalog = { cities: City[]; regions: Pack[] };
+export type LocationMatch = {
+  name: string;
+  kind: string;
+  position: Position;
+  facility?: string;
+  node?: string;
+};
+export type HospitalMatch = Facility & {
+  straight_m: number;
+  road_m: number | null;
+  eta_s: number | null;
+};
+export type HistoryRow = {
+  id: string;
+  region: string;
+  algorithm: string;
+  status: string;
+  started: string;
+  finished: string;
+  compute_ms: number;
+};
+export type RunData = { input: Record<string, unknown>; output: Record<string, unknown> };
+export type MapMode = 'street' | 'dark' | 'analysis';
+export type Camera = { points: Position[]; token: number };

@@ -1,7 +1,7 @@
 # Development status
 
-RescueRoute AI opens on the Islamabad geographical workspace. The local map, scenario builder, replay, algorithm comparison, optimization, resource allocation, knowledge and expert reasoning, live dispatch, dynamic road closure, and reports share one cached directed road graph. The application runs from the normal local launcher.
+V5 ships a nationwide offline browsing map, nine bounded regional routing packs, and the existing Park Road classroom dataset. Routing between Islamabad and Rawalpindi uses a shared continuous network. The other packs provide local routing within their documented boundaries.
 
-The `rescueroute-v2-checkpoint` branch preserves the previous project state. The archived teaching lab remains available at `/legacy.html` and retains its own test suite.
+The geographical workspaces retain the existing Python and SWI-Prolog engines and expose result panels, source-linked replay, measured comparisons, and local execution history. The application also supports routed hospital rankings, simulated traffic, recoverable closures, and optional fleet dispatch.
 
-See the [completion audit](docs/COMPLETION_AUDIT.md) for verified end-to-end results and remaining limits, and the [geographical data notes](docs/GEOGRAPHICAL_DATA.md) for extract coverage and provenance.
+The initial V4 milestone is available at branch `rescueroute-v4-checkpoint` and the archived lab remains at `/legacy.html`. See the [V5 completion audit](docs/COMPLETION_AUDIT.md) for verified scope and gaps.

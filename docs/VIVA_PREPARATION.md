@@ -31,3 +31,13 @@ With domain Accident={Rescue}, Medical={Ambulance, Rescue}, battery/time budget 
 - Road closures change graph connectivity. Closing `1674164806:5136463888:0` changes the simulated vehicle's remaining route and increases estimated time by about 31 seconds with the flagship setup. The operator resumes after reviewing the replacement.
 - The motion marker updates from a Python WebSocket position interpolated on the polyline, and the hospital ETA comes from the road model. The browser advances animation from received state.
 - Open the source pane on a relaxation. A* adds the current route cost to the geographical lower bound. Compare the heap and the highlighted emitting line.
+
+## V5 questions
+
+**What changes when switching from Islamabad to Lahore?** The active region selects a different validated graph, facilities and demonstration. Both Islamabad and Rawalpindi display different city views of the shared metro pack. Each region has its own saved scenarios, execution records and active mission.
+
+**How do three hospital rankings differ?** Straight-line distance uses Haversine. Directed uniform-cost traversals compute minimum road length and estimated time independently. A nearby hospital can move down the time ranking because of directions, speed assumptions, or simulated closures.
+
+**Why can I browse a city that I cannot route through?** The country map and routing graph are separately prepared. The browser can show geographical context beyond an installed graph. An intercity route requires continuous directed edges connecting both ends.
+
+**How can I prove a number came from Python?** Pause at a recorded event, inspect the emitting source line, and compare Search Lab's recorded metrics with the route's exported JSON or the execution history. Computation time and replay time describe different processes.

@@ -1,0 +1,38 @@
+RescueRoute AI V5 verification on macOS, 18 December 2026 (Asia/Karachi)
+
+Python
+  pytest -q: 100 passed
+  Final focused corrupt pack, unavailable routing and local recovery test passed
+  Ruff lint and format checks passed
+
+Frontend
+  ESLint, Prettier, Vitest, TypeScript, and Vite production build passed
+  Vitest: 1 test passed
+  Upstream bundle-size and module-directive notices remain
+
+Chrome
+  25 archived interface regression cases passed
+  V5 regional switch and academic output cases passed
+  Park Road offline flagship and phone/MacBook layout passed on separate runs
+  29 distinct test cases passed across regression and focused verification
+  Country and Park Road suites blocked external browser requests
+  Production isolated runtime moved three responders on directed geography
+  A direct road click replaced the primary responder route with 43 arcs; the
+  held responder resumed while the fleet remained dispatched
+  No JavaScript console errors in the production fleet check
+
+Dependencies
+  npm advisory scan: 0 advisories
+  pip-audit: 64 Python packages, 0 advisories
+  TestClient dependency deprecation warning remains
+
+Data
+  Public Geofabrik PBF SHA-256
+  d1b3226c635f37882ea7d7f203459e13b615455d36eb32337458498eee2f6090
+  The PBF replication timestamp is 2026-12-17T21:20:51Z
+  Nine installed city-region packs, ten city selectors, Park Road classroom pack
+  Python routed and allocated on each city fixture
+
+Launch
+  Managed localhost services stopped and restarted.
+  Frontend 127.0.0.1:5173. API 127.0.0.1:8000. Health returned Prolog true.

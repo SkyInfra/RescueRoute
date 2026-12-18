@@ -1,5 +1,6 @@
 import {
   cloneElement,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -54,7 +55,7 @@ import {
   distance,
   duration,
   file,
-  geoApi,
+  geoApi as api,
   label,
   metric,
   tools,
@@ -76,6 +77,20 @@ import {
   type UnitKind,
   type Vehicle,
   type Workspace,
+} from './model';
+import { CountryOverview, DatasetManager, RegionSelector } from './RegionTools';
+import { CandidateTable, ChromosomeEvent, ExecutionHistory, Measurements, RunOutput } from './Execution';
+import type {
+  Camera,
+  Catalog,
+  City,
+  HistoryRow,
+  HospitalMatch,
+  LocationMatch,
+  MapMode,
+  Position,
+  Road,
+  RunData,
 } from './model';
 import './geo.css';
 
@@ -144,6 +159,7 @@ const reasonModes = {
 type Saved = { id: string; scenario: Scenario };
 type Source = { file: string; function: string; source: string };
 type GeoSearchBody = {
+  region?: string;
   start: string;
   goal: string;
   objective: Objective;
@@ -246,6 +262,39 @@ function eventOrder(event?: Event): string[] | undefined {
   }
 }
 function App() {
+  const [catalog, setCatalog] = useState<Catalog>();
+  const [city, setCity] = useState<City>();
+  const region = city?.region ?? 'park-road';
+  const refreshCatalog = useCallback(() => {
+    api<Catalog>('regions')
+      .then(setCatalog)
+      .catch(() => {});
+  }, []);
+  const cityName = city?.name ?? 'Islamabad, Pakistan';
+  const [country, setCountry] = useState(false);
+  const [manager, setManager] = useState(false);
+  const [present, setPresent] = useState(false);
+  const [mode, setMode] = useState<MapMode>('street');
+  const [camera, setCamera] = useState<Camera>();
+  const [locationMatches, setLocationMatches] = useState<LocationMatch[]>([]);
+  const [selectedPlace, setSelectedPlace] = useState<LocationMatch>();
+  const [geoPosition, setGeoPosition] = useState<Position>();
+  const [rankings, setRankings] = useState<Record<string, HospitalMatch[]>>();
+  const [history, setHistory] = useState<HistoryRow[]>([]);
+  const [historical, setHistorical] = useState<RunData>();
+  const [liveFrame, setLiveFrame] = useState<Event>();
+  const [resultsOpen, setResultsOpen] = useState(true);
+  const [runInputs, setRunInputs] = useState<Record<string, unknown>>({});
+  const [multi, setMulti] = useState(false);
+  const [selectedVehicle, setSelectedVehicle] = useState('');
+  const [traffic, setTraffic] = useState<'normal' | 'moderate' | 'heavy' | 'construction'>('heavy');
+  const geometryCache = useRef(new Set<string>());
+  function geoApi<T>(path: string, body?: unknown): Promise<T> {
+    return api<T>(
+      region === 'park-road' ? path : `${path}${path.includes('?') ? '&' : '?'}region=${region}`,
+      body,
+    );
+  }
   const [workspace, setWorkspace] = useState<Workspace>(initialWorkspace);
   const [data, setData] = useState<MapData>();
   const [setup, setSetup] = useState<Scenario>();
@@ -273,6 +322,9 @@ function App() {
   const [optMethod, setOptMethod] = useState<'hill_climbing' | 'genetic_algorithm'>('hill_climbing');
   const [generations, setGenerations] = useState(8);
   const [seed, setSeed] = useState(42);
+  const [population, setPopulation] = useState(14);
+  const [mutation, setMutation] = useState(0.2);
+  const [crossover, setCrossover] = useState(0.8);
   const [saved, setSaved] = useState<Saved[]>([]);
   const [reports, setReports] = useState<Report[]>([]);
   const [hospitalRoute, setHospitalRoute] = useState<Route>();
@@ -303,6 +355,10 @@ function App() {
   };
   function adopt(scenario: Scenario) {
     setSetup(scenario);
+    setRankings(undefined);
+    setHistorical(undefined);
+    setSelectedPlace(undefined);
+    setSelectedVehicle('');
     setStart((scenario.units[1] ?? scenario.units[0]).node);
     setGoal(scenario.emergencies[0].node);
     setIncidentIndex(0);
@@ -321,6 +377,9 @@ function App() {
   }
   useEffect(() => {
     mounted.current = true;
+    api<Catalog>('regions')
+      .then(setCatalog)
+      .catch((err) => setError(err.message));
     Promise.all([geoApi<MapData>('map'), geoApi<Scenario>('demo')])
       .then(([map, scenario]) => {
         if (mounted.current) {
@@ -333,17 +392,80 @@ function App() {
       mounted.current = false;
     };
   }, []);
+  async function activate(next?: City) {
+    if (busy) return;
+    const nextRegion = next?.region ?? 'park-road';
+    await during(`Loading ${next?.name ?? 'Park Road'} routing data…`, async () => {
+      const query = `?region=${nextRegion}`;
+      // Load and validate the graph once before computing its demonstration.
+      const map = await api<MapData>('map' + query);
+      const [scenario, prior] = await Promise.all([
+        api<Scenario>('demo' + query + (next ? `&city=${next.id}` : '')),
+        api<Mission | null>('mission' + query),
+      ]);
+      geometryCache.current.clear();
+      adopt(scenario);
+      setCity(next);
+      setData(map);
+      setCountry(false);
+      setSourceKey('');
+      setMapReset(0);
+      setCamera(next ? { points: [next.center], token: Date.now() } : undefined);
+      setQuery('');
+      setGeoPosition(undefined);
+      setReports([]);
+      setHistory([]);
+      setSaved([]);
+      if (prior) {
+        track.current = true;
+        setMission(prior);
+        setMissionTrace(prior.route?.trace ?? []);
+      }
+    });
+  }
+  useEffect(() => {
+    if (query.trim().length < 2) {
+      setLocationMatches([]);
+      return;
+    }
+    let current = true;
+    const timer = setTimeout(() => {
+      geoApi<LocationMatch[]>(`locations?q=${encodeURIComponent(query.trim())}`)
+        .then((items) => {
+          if (current) setLocationMatches(items);
+        })
+        .catch(() => {
+          if (current) setLocationMatches([]);
+        });
+    }, 260);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [query, region]);
+  useEffect(() => {
+    const socket = new WebSocket(
+      `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws`,
+    );
+    socket.onmessage = (message) => {
+      const payload = JSON.parse(message.data) as { type: string; data: Event & { job_id: string } };
+      if (payload.type === 'algorithm' && job.current && job.current === payload.data.job_id)
+        setLiveFrame(payload.data);
+    };
+    return () => socket.close();
+  }, []);
   useEffect(() => {
     let socket: WebSocket;
     let timer: ReturnType<typeof setTimeout>;
     let stopped = false;
     const connect = () => {
       socket = new WebSocket(
-        `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/api/geo/ws`,
+        `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/api/geo/ws?region=${region}`,
       );
       socket.onopen = () => setConnected(true);
       socket.onmessage = (message) => {
-        if (track.current) setMission(JSON.parse(message.data) as Mission);
+        const state = JSON.parse(message.data) as Mission;
+        if (track.current && (state.region ?? 'park-road') === region) setMission(state);
       };
       socket.onclose = () => {
         if (!stopped) {
@@ -358,7 +480,7 @@ function App() {
       clearTimeout(timer);
       socket.close();
     };
-  }, []);
+  }, [region]);
   useEffect(() => {
     if (!sourceKey) return;
     const request = new AbortController();
@@ -389,6 +511,10 @@ function App() {
     resetPlayback();
     window.history.replaceState({}, '', `#${next}`);
     if (next === 'reports')
+      geoApi<HistoryRow[]>('history')
+        .then(setHistory)
+        .catch((err) => setError(err.message));
+    if (next === 'reports')
       geoApi<Report[]>('reports')
         .then(setReports)
         .catch((err) => setError(err.message));
@@ -411,10 +537,26 @@ function App() {
     return () => window.removeEventListener('hashchange', onHash);
     // The initially selected workspace is restored once on page load.
   }, []);
+  useEffect(() => {
+    if (workspace === 'reports') {
+      geoApi<HistoryRow[]>('history')
+        .then(setHistory)
+        .catch((error) => setError(error.message));
+      geoApi<Report[]>('reports')
+        .then(setReports)
+        .catch((error) => setError(error.message));
+    }
+    if (workspace === 'builder')
+      geoApi<Saved[]>('scenarios')
+        .then(setSaved)
+        .catch((error) => setError(error.message));
+  }, [workspace, region]);
   async function during(message: string, run: () => Promise<void>) {
     setError('');
     setNotice('');
     setBusy(message);
+    setLiveFrame(undefined);
+    setResultsOpen(true);
     try {
       await run();
     } catch (err) {
@@ -437,7 +579,9 @@ function App() {
           ? inference?.trace
           : workspace === 'operations'
             ? missionTrace
-            : routeList[0]?.trace;
+            : workspace === 'search' || workspace === 'compare'
+              ? routeList[0]?.trace
+              : undefined;
   const maxIndex = Math.max(
     0,
     workspace === 'compare'
@@ -522,9 +666,13 @@ function App() {
   }
   async function closeRoad(id: string) {
     if (!setup || !data) return;
-    if (mission && ['ready', 'moving', 'paused', 'held'].includes(mission.status)) {
+    if (mission && ['ready', 'moving', 'paused', 'held', 'unreachable'].includes(mission.status)) {
       await during('Checking whether the route is affected…', async () => {
-        const result = await geoApi<Mission>('mission/close', { edge: id });
+        const corridor = data.roads[id]?.corridor;
+        const reopen = mission.closures.some(
+          (edge) => edge === id || (corridor && data.roads[edge]?.corridor === corridor),
+        );
+        const result = await geoApi<Mission>('mission/close', { edge: id, reopen });
         setMission(result);
         setMissionTrace(result.route?.trace ?? []);
         setSetup((previous) =>
@@ -564,13 +712,22 @@ function App() {
       else setError('Click a named hospital or use the hospital list.');
       return;
     }
-    if (tool === 'close' || tool === 'hazard') {
+    if (tool === 'close' || tool === 'hazard' || tool === 'traffic') {
       if (!pick.edge) {
         setError('Click directly on a mapped road segment.');
         return;
       }
       if (tool === 'close') {
         await closeRoad(pick.edge);
+        return;
+      }
+      if (tool === 'traffic') {
+        const changes = { ...setup.conditions.traffic };
+        if (traffic === 'normal') delete changes[pick.edge];
+        else changes[pick.edge] = traffic;
+        configure({ ...setup, conditions: { ...setup.conditions, traffic: changes } });
+        setNotice('Simulated traffic updated. Run a time-based search to measure the effect.');
+        setTool('inspect');
         return;
       }
       const hazards = { ...setup.conditions.hazards };
@@ -617,6 +774,20 @@ function App() {
     setUnitIndex(setup.units.length);
     toolMode('vehicle');
   }
+  async function ensureRoads(edges: string[]) {
+    const missing = [...new Set(edges)].filter((key) => !data?.roads[key]);
+    const jobs = [];
+    for (let at = 0; at < missing.length; at += 1800) {
+      jobs.push(geoApi<Record<string, Road>>('geometry', { edges: missing.slice(at, at + 1800) }));
+    }
+    if (!jobs.length) return;
+    const bundle = Object.assign({}, ...(await Promise.all(jobs))) as Record<string, Road>;
+    setData((previous) =>
+      previous && (previous.metadata.region ?? 'park-road') === region
+        ? { ...previous, roads: { ...previous.roads, ...bundle } }
+        : previous,
+    );
+  }
   async function search() {
     if (!setup) return;
     await during('Python is searching the directed road network…', async () => {
@@ -629,9 +800,13 @@ function App() {
         conditions: setup.conditions,
         depth,
         job_id: crypto.randomUUID(),
+        region,
       };
       job.current = body.job_id;
+      setRunInputs(body);
+      setRoutes([]);
       const values = await geoApi<Route[]>('search', body);
+      await ensureRoads(values.flatMap((route) => route.edge_ids));
       setRoutes(values);
       resetPlayback();
       setPlaying(true);
@@ -640,6 +815,18 @@ function App() {
   async function optimize() {
     await during('Computing and caching directed route costs…', async () => {
       job.current = crypto.randomUUID();
+      setRunInputs({
+        region,
+        objective,
+        generations,
+        seed,
+        population,
+        mutation,
+        crossover,
+        conditions: setup?.conditions,
+        incidents: setup?.emergencies,
+      });
+      setOptimization(undefined);
       setOptimization(
         await geoApi<Optimization>('optimize', {
           scenario: setup,
@@ -647,6 +834,9 @@ function App() {
           objective,
           generations,
           seed,
+          population,
+          mutation,
+          crossover,
           job_id: job.current,
         }),
       );
@@ -656,15 +846,25 @@ function App() {
   }
   async function allocate() {
     await during('Evaluating resource constraints…', async () => {
-      setAllocation(await geoApi<Allocation>('allocation', setup));
+      job.current = crypto.randomUUID();
+      setRunInputs({ region, scenario: setup });
+      setAllocation(undefined);
+      setAllocation(await geoApi<Allocation>(`allocation?job_id=${job.current}`, setup));
       resetPlayback();
       setPlaying(true);
     });
   }
   async function infer() {
     await during('Evaluating the selected knowledge query…', async () => {
+      job.current = crypto.randomUUID();
+      setRunInputs({ region, mode: reasonMode, incident: incident?.id, scenario: setup });
+      setInference(undefined);
       setInference(
-        await geoApi<Inference>('reason', { scenario: setup, mode: reasonMode, incident: incident?.id }),
+        await geoApi<Inference>(`reason?job_id=${job.current}`, {
+          scenario: setup,
+          mode: reasonMode,
+          incident: incident?.id,
+        }),
       );
       resetPlayback();
       setPlaying(true);
@@ -676,6 +876,7 @@ function App() {
       const [result] = await geoApi<Route[]>('search', {
         start: incident.node,
         goal: hospital.access_node,
+        region,
         objective: 'time',
         algorithms: ['astar'],
         conditions: setup.conditions,
@@ -685,7 +886,12 @@ function App() {
   }
   async function prepare() {
     await during('Allocating a vehicle and planning its route…', async () => {
-      const result = await geoApi<Mission>('mission', { scenario: setup, algorithm, objective });
+      const result = await geoApi<Mission>('mission', {
+        scenario: setup,
+        algorithm,
+        objective,
+        fleet: multi,
+      });
       track.current = true;
       setMission(result);
       setMissionTrace(result.route?.trace ?? []);
@@ -694,9 +900,12 @@ function App() {
       setReveal(true);
     });
   }
-  async function control(action: 'start' | 'pause' | 'stop' | 'step') {
+  async function control(
+    action: 'start' | 'pause' | 'stop' | 'step' | 'restart' | 'speed',
+    rate?: number,
+  ) {
     await during('Updating the simulation…', async () =>
-      setMission(await geoApi<Mission>('mission/control', { action })),
+      setMission(await geoApi<Mission>('mission/control', { action, speed: rate })),
     );
   }
   async function cancel() {
@@ -711,9 +920,7 @@ function App() {
     workspace === 'optimize'
       ? optMethod
       : workspace === 'allocation'
-        ? event?.event === 'reject' &&
-          typeof event.reason === 'string' &&
-          /equipment|vehicle type|available|hospital|capacity|road|budget/i.test(event.reason)
+        ? event?.file === 'scenario.py'
           ? 'geo_allocation'
           : 'csp'
         : workspace === 'reason'
@@ -735,6 +942,161 @@ function App() {
       .catch((err) => setError(err.message));
   }, [mission, workspace]);
 
+  async function intercity() {
+    await during('Routing through the connected metropolitan road graph…', async () => {
+      const origin = city?.id === 'rawalpindi' ? 'rawalpindi' : 'islamabad';
+      const destination = origin === 'islamabad' ? 'rawalpindi' : 'islamabad';
+      const trip = await geoApi<{ route: Route; start: string; goal: string }>('intercity', {
+        origin,
+        destination,
+        algorithm,
+        objective,
+      });
+      await ensureRoads(trip.route.edge_ids);
+      setStart(trip.start);
+      setGoal(trip.goal);
+      go('search');
+      setRoutes([trip.route]);
+      focus(data?.nodes[trip.start], data?.nodes[trip.goal]);
+      setRunInputs({ origin, destination, objective, region });
+      setPlaying(true);
+    });
+  }
+  function focus(...points: (Position | undefined)[]) {
+    const valid = points.filter((point): point is Position => !!point);
+    if (valid.length) {
+      setFollow(false);
+      setCamera({ points: valid, token: Date.now() });
+    }
+  }
+  async function pickPlace(place: LocationMatch) {
+    setSelectedPlace(place);
+    focus(place.position);
+    setQuery('');
+    if (
+      place.facility &&
+      setup?.facility !== place.facility &&
+      data?.facilities.some(
+        (item) => item.id === place.facility && item.kind === 'hospital' && item.access_node,
+      )
+    )
+      pickFacility(place.facility);
+  }
+  async function usePlace(action: 'start' | 'goal' | 'incident') {
+    if (!selectedPlace) return;
+    const point = selectedPlace;
+    await during('Finding a routable intersection…', async () => {
+      const [node, meters] = await geoApi<[string, number]>('snap', { position: point.position });
+      if (action === 'start') setStart(node);
+      if (action === 'goal') setGoal(node);
+      if (action === 'incident') {
+        updateIncident({ node });
+        setGoal(node);
+        go('builder');
+      }
+      setNotice(`Intersection ${node} · ${distance(meters)} from ${point.name}`);
+    });
+  }
+  function locateMe() {
+    if (!navigator.geolocation) {
+      setError('This browser does not provide geolocation.');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (result) => {
+        const position: Position = [result.coords.longitude, result.coords.latitude];
+        setGeoPosition(position);
+        void pickPlace({ name: 'Your current location', position, kind: 'private position' });
+      },
+      (error) =>
+        setError(
+          error.code === 1
+            ? 'Location permission was declined. You can still pick a location on the map.'
+            : 'Your location could not be determined.',
+        ),
+      { timeout: 8000, maximumAge: 0 },
+    );
+  }
+  async function rankHospitals() {
+    if (!incident) return;
+    await during('Ranking mapped hospitals by geographical and routed cost…', async () => {
+      setRankings(await geoApi('hospitals', { scenario: setup, origin: incident.node }));
+    });
+  }
+  async function readRun(id: string) {
+    await during('Reading the stored execution…', async () =>
+      setHistorical(await geoApi<RunData>(`history/${id}`)),
+    );
+  }
+  async function deleteRun(id: string) {
+    await during('Removing the selected execution…', async () => {
+      const response = await fetch(`/api/geo/history/${id}?region=${region}`, { method: 'DELETE' });
+      if (!response.ok) throw Error('The execution could not be removed.');
+      setHistorical(undefined);
+      setHistory(await geoApi<HistoryRow[]>('history'));
+    });
+  }
+  function replayHistory() {
+    if (!historical) return;
+    const output = historical.output;
+    const previous = historical.input;
+    const run = String(output.algorithm);
+    if (algorithms.includes(run as Algorithm)) {
+      go('search');
+      setAlgorithm(run as Algorithm);
+      setRoutes([output as unknown as Route]);
+      if (typeof previous.start === 'string') setStart(previous.start);
+      if (typeof previous.goal === 'string') setGoal(previous.goal);
+    } else if (run === 'csp') {
+      go('allocation');
+      setAllocation(output as unknown as Allocation);
+    } else if (run === 'hill_climbing' || run === 'genetic_algorithm') {
+      go('optimize');
+      setOptMethod(run);
+      setOptimization(output as unknown as Optimization);
+    } else if (run in reasonModes) {
+      go('reason');
+      setReasonMode(run as keyof typeof reasonModes);
+      setInference(output as unknown as Inference);
+    }
+    setRunInputs(previous);
+    setResultsOpen(true);
+    setPlaying(true);
+  }
+  useEffect(() => {
+    if (!data) return;
+    const edges = new Set<string>();
+    for (const route of [...routes, mission?.route, hospitalRoute]) {
+      route?.edge_ids.forEach((edge) => edges.add(edge));
+      route?.trace?.forEach((frame) => {
+        if (frame.edge_id) edges.add(frame.edge_id);
+        frame.frontier_edges?.forEach((edge) => edges.add(edge));
+      });
+    }
+    mission?.remaining.edge_ids.forEach((edge) => edges.add(edge));
+    mission?.previous_edges.forEach((edge) => edges.add(edge));
+    mission?.fleet?.forEach((unit) => unit.remaining.edge_ids.forEach((edge) => edges.add(edge)));
+    optimization?.initial_edges?.forEach((edge) => edges.add(edge));
+    optimization?.best_edges?.forEach((edge) => edges.add(edge));
+    Object.values(optimization?.legs ?? {})
+      .flat()
+      .forEach((edge) => edges.add(edge));
+    const missing = [...edges].filter((edge) => !data.roads[edge] && !geometryCache.current.has(edge));
+    const packRegion = region;
+    for (let i = 0; i < missing.length; i += 1800) {
+      const batch = missing.slice(i, i + 1800);
+      batch.forEach((edge) => geometryCache.current.add(edge));
+      geoApi<Record<string, Road>>('geometry', { edges: batch })
+        .then((roads) =>
+          setData((previous) =>
+            previous && (previous.metadata.region ?? 'park-road') === packRegion
+              ? { ...previous, roads: { ...previous.roads, ...roads } }
+              : previous,
+          ),
+        )
+        .catch(() => batch.forEach((edge) => geometryCache.current.delete(edge)));
+    }
+  }, [region, data, routes, mission, hospitalRoute, optimization]);
   function changeGuide(next: number) {
     if (next < 0 || next >= guides.length) {
       setGuide(null);
@@ -761,6 +1123,9 @@ function App() {
   const changeRoute = guides[guide ?? 0];
   const traceExists = maxIndex > 0 || Boolean(event);
   const currentMission = workspace === 'operations' ? mission : null;
+  const focusedUnit = mission?.fleet?.find(
+    (unit) => unit.vehicle === (selectedVehicle || mission.vehicle),
+  );
   const course = 'CSC 462 · COMSATS Islamabad';
   const selecting = tool !== 'inspect';
   const sequence = eventOrder(event);
@@ -796,6 +1161,13 @@ function App() {
     fitToken: mapReset,
     panel: panel && !sourceKey,
     preferRoute: tool === 'close',
+    camera,
+    mode,
+    location: geoPosition,
+    onRoads: (roads: Record<string, Road>) =>
+      setData((previous) =>
+        previous ? { ...previous, roads: { ...previous.roads, ...roads } } : previous,
+      ),
   };
   function renderMap(route?: Route, large = false) {
     const playback = exploration.find((item) => item.algorithm === route?.algorithm);
@@ -807,11 +1179,22 @@ function App() {
         onView={large ? undefined : setComparisonView}
         route={route ?? (large ? mission?.route : undefined)}
         frame={
-          playback?.frame ?? (large && (workspace !== 'operations' || !mission) ? event : undefined)
+          (busy ? liveFrame : undefined) ??
+          playback?.frame ??
+          (large && (workspace !== 'operations' || !!mission?.replan || !mission) ? event : undefined)
         }
-        explored={playback?.edges}
+        explored={
+          playback?.edges ??
+          (workspace === 'operations' && mission?.replan
+            ? missionTrace
+                .slice(0, index + 1)
+                .filter((frame) => frame.event === 'expand_node' && frame.edge_id)
+                .map((frame) => frame.edge_id!)
+            : undefined)
+        }
         reveal={reveal || (ended && !!route)}
         mission={large ? currentMission : null}
+        trackedPosition={focusedUnit?.position}
         start={workspace === 'compare' || workspace === 'search' ? start : undefined}
         goal={workspace === 'compare' || workspace === 'search' ? goal : undefined}
         overlay={
@@ -823,30 +1206,35 @@ function App() {
       />
     );
   }
-  const statuses = mission && (
-    <div className="mission-readout" data-position={mission.position.join(',')}>
+  const observed = focusedUnit ?? mission;
+  const dispatchedUnits = mission?.fleet?.length ? mission.fleet : mission ? [mission] : [];
+  const resumable = dispatchedUnits.some((unit) => ['ready', 'paused', 'held'].includes(unit.status));
+  const heldUnit = dispatchedUnits.some((unit) => ['paused', 'held'].includes(unit.status));
+  const statuses = observed && (
+    <div className="mission-readout" data-position={observed.position.join(',')}>
       <div>
         <span>Status</span>
         <strong>
-          {label(mission.status)} · {mission.phase}
+          {label(observed.status)} · {observed.phase}
         </strong>
       </div>
       <div>
         <span>Remaining</span>
         <strong>
-          {distance(mission.remaining.distance_m)} · {duration(mission.remaining.travel_seconds)}
+          {distance(observed.remaining.distance_m)} · {duration(observed.remaining.travel_seconds)}
         </strong>
       </div>
       <div>
         <span>Simulated GPS</span>
         <strong>
-          {mission.position[1].toFixed(5)}° N, {mission.position[0].toFixed(5)}° E · {mission.bearing}°
+          {observed.position[1].toFixed(5)}° N, {observed.position[0].toFixed(5)}° E · {observed.bearing}
+          °
         </strong>
       </div>
       <div>
         <span>Traveled</span>
         <strong>
-          {distance(mission.traveled_m)} · {duration(mission.seconds)}
+          {distance(observed.traveled_m)} · {duration(observed.seconds)}
         </strong>
       </div>
     </div>
@@ -1041,7 +1429,7 @@ function App() {
   }
 
   return (
-    <div className="geo-app">
+    <div className={`geo-app ${present ? 'presentation' : ''}`}>
       <header className="geo-header">
         <a
           href="#operations"
@@ -1083,8 +1471,15 @@ function App() {
       <div className="context-strip">
         <div className="location-context">
           <MapPin size={15} />
-          <strong>Islamabad, Pakistan</strong>
-          <span>COMSATS University / Park Road</span>
+          <RegionSelector
+            catalog={catalog}
+            label={cityName}
+            disabled={!!busy}
+            onCity={activate}
+            onCountry={() => setCountry(true)}
+            onManager={() => setManager(true)}
+          />
+          <span>{city ? 'Bounded offline routing' : 'COMSATS University / Park Road'}</span>
         </div>
         <div className="connections">
           <span className="simulation">
@@ -1093,7 +1488,9 @@ function App() {
           <span title="The bundled vector basemap uses the cached OpenStreetMap extract.">
             Offline map cached
           </span>
-          <span title="This installation uses a local basemap.">Online basemap off</span>
+          <button aria-pressed={present} onClick={() => setPresent(!present)}>
+            Presentation
+          </button>
           <span className={connected ? 'online' : 'offline'}>
             <span />
             {connected ? 'Backend connected' : 'Connecting to backend'}
@@ -1131,13 +1528,24 @@ function App() {
               ))
             : renderMap(workspace === 'search' ? result : undefined, true)}
         </div>
+        {country && (
+          <CountryOverview catalog={catalog} close={() => setCountry(false)} activate={activate} />
+        )}
+        {manager && (
+          <DatasetManager
+            catalog={catalog}
+            onCity={activate}
+            onClose={() => setManager(false)}
+            refresh={refreshCatalog}
+          />
+        )}
         <div className="map-top">
           <div className="map-context">
             <div className="map-search">
               <Crosshair size={16} />
               <input
-                aria-label="Find mapped hospital"
-                placeholder="Find a mapped hospital"
+                aria-label="Find a mapped location"
+                placeholder="Search places, hospitals or coordinates"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
@@ -1151,22 +1559,74 @@ function App() {
             </div>
             {query && (
               <div className="facility-results">
-                {names.filter((item) => item.kind === 'hospital').length ? (
-                  names
-                    .filter((item) => item.kind === 'hospital')
-                    .map((item) => (
-                      <button key={item.id} onClick={() => pickFacility(item.id)}>
-                        <HeartPulse size={15} />
-                        {item.name}
-                      </button>
-                    ))
-                ) : (
-                  <p>No matching mapped hospital.</p>
+                {/^[-+]?\d+(\.\d+)?\s*,\s*[-+]?\d+(\.\d+)?$/.test(query.trim()) && (
+                  <button
+                    onClick={() => {
+                      const [lat, lon] = query.split(',').map(Number);
+                      if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180)
+                        void pickPlace({
+                          name: `${lat}, ${lon}`,
+                          kind: 'coordinates',
+                          position: [lon, lat],
+                        });
+                      else setError('Enter latitude, longitude within valid bounds.');
+                    }}
+                  >
+                    Go to coordinates (latitude, longitude)
+                  </button>
                 )}
+                {catalog?.cities
+                  .filter((item) => item.name.toLowerCase().includes(query.toLowerCase()))
+                  .slice(0, 5)
+                  .map((item) => (
+                    <button key={item.id} disabled={!item.installed} onClick={() => activate(item)}>
+                      <MapPin size={14} />
+                      {item.name} · city
+                    </button>
+                  ))}
+                {(locationMatches.length
+                  ? locationMatches
+                  : names.map((item) => ({ ...item, facility: item.id }))
+                ).map((item, i) => (
+                  <button key={item.name + i} onClick={() => pickPlace(item)}>
+                    <MapPin size={14} />
+                    {item.name} · {item.kind}
+                  </button>
+                ))}
+                <button onClick={locateMe}>
+                  <Crosshair size={14} /> Use my location
+                </button>
+              </div>
+            )}
+            {selectedPlace && !query && (
+              <div className="facility-results">
+                <button aria-label="Dismiss location" onClick={() => setSelectedPlace(undefined)}>
+                  <X size={14} />
+                  {selectedPlace.name}
+                </button>
+                <p>
+                  {selectedPlace.position[1].toFixed(5)}°, {selectedPlace.position[0].toFixed(5)}° ·{' '}
+                  {selectedPlace.kind}
+                </p>
+                <div className="actions">
+                  <button onClick={() => usePlace('start')}>Use as origin</button>
+                  <button onClick={() => usePlace('goal')}>Use as destination</button>
+                  <button onClick={() => usePlace('incident')}>Place incident here</button>
+                </div>
               </div>
             )}
           </div>
           <div className="map-tools" aria-label="Map tools">
+            <select
+              className="map-mode"
+              aria-label="Map style"
+              value={mode}
+              onChange={(e) => setMode(e.target.value as MapMode)}
+            >
+              <option value="street">Street</option>
+              <option value="dark">Dark</option>
+              <option value="analysis">AI analysis</option>
+            </select>
             {toolActions.map(([mode, Icon]) => (
               <button
                 key={mode}
@@ -1288,12 +1748,62 @@ function App() {
                   {job.current && <button onClick={cancel}>Cancel job</button>}
                 </div>
               )}
+              {busy && liveFrame && (
+                <section className="reading">
+                  <strong>Live Python computation · {label(liveFrame.event)}</strong>
+                  <p>{eventText(liveFrame)}</p>
+                  <small>Event {liveFrame.step}</small>
+                </section>
+              )}
+              {['search', 'compare', 'allocation', 'optimize', 'reason'].includes(workspace) && (
+                <>
+                  <p className="execution-status">
+                    {busy
+                      ? 'Running computation'
+                      : activeEvents
+                        ? 'Replaying recorded trace'
+                        : traceExists && !ended
+                          ? 'Replay paused'
+                          : result || allocation || inference || optimization
+                            ? 'Execution ready to inspect'
+                            : 'Ready to run'}{' '}
+                    · {cityName}
+                  </p>
+                  <RunOutput
+                    route={workspace === 'search' || workspace === 'compare' ? result : undefined}
+                    allocation={workspace === 'allocation' ? allocation : undefined}
+                    optimization={workspace === 'optimize' ? optimization : undefined}
+                    inference={workspace === 'reason' ? inference : undefined}
+                    params={runInputs}
+                    open={resultsOpen && !busy}
+                    close={() => setResultsOpen(false)}
+                    onCode={() => openCode(openingCode)}
+                  />
+                  {!resultsOpen && (
+                    <button onClick={() => setResultsOpen(true)}>View complete output</button>
+                  )}
+                  {(result || allocation || optimization || inference) && (
+                    <button
+                      onClick={() => {
+                        setResultsOpen(false);
+                        resetPlayback();
+                        if (workspace === 'search' || workspace === 'compare') setRoutes([]);
+                        if (workspace === 'allocation') setAllocation(undefined);
+                        if (workspace === 'optimize') setOptimization(undefined);
+                        if (workspace === 'reason') setInference(undefined);
+                      }}
+                    >
+                      Reset execution
+                    </button>
+                  )}
+                </>
+              )}
               {workspace === 'operations' && (
                 <>
                   <div className="operation-state">
                     <Radio size={16} />
                     <div>
-                      <span>CURRENT OPERATION</span>
+                      <span>{mission?.fleet?.length ? 'FLEET OPERATION' : 'CURRENT OPERATION'}</span>
                       <strong>{localStatus}</strong>
                     </div>
                     <b>{algorithmName[mission?.algorithm ?? algorithm]}</b>
@@ -1322,6 +1832,23 @@ function App() {
                   </div>
                   <h2>Dispatch plan</h2>
                   {routingOptions}
+                  {workspace === 'operations' && (
+                    <div className="actions">
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={multi}
+                          onChange={(e) => setMulti(e.target.checked)}
+                        />{' '}
+                        Dispatch eligible fleet
+                      </label>
+                      {region === 'metro' && (
+                        <button disabled={!!busy} onClick={intercity}>
+                          Route Islamabad ↔ Rawalpindi
+                        </button>
+                      )}
+                    </div>
+                  )}
                   <div className="actions">
                     <button
                       className="navy"
@@ -1335,6 +1862,78 @@ function App() {
                     </button>
                   </div>
                   {statuses}
+                  {!!mission?.fleet?.length && (
+                    <Field name="Inspect vehicle">
+                      <select
+                        value={selectedVehicle}
+                        onChange={(e) => setSelectedVehicle(e.target.value)}
+                      >
+                        <option value="">Primary rescue vehicle</option>
+                        {mission.fleet.map((unit) => (
+                          <option key={unit.vehicle} value={unit.vehicle ?? ''}>
+                            {unit.vehicle} · {unit.status}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                  )}
+                  {mission && (
+                    <Summary>
+                      <small>
+                        {mission.current_road || 'Road name unavailable'} · destination{' '}
+                        {mission.destination ?? '—'}
+                      </small>
+                      <div className="actions">
+                        <button
+                          onClick={() =>
+                            focus(
+                              ...mission.remaining.edge_ids.flatMap(
+                                (key) => data.roads[key]?.shape ?? [],
+                              ),
+                            )
+                          }
+                        >
+                          Fit route
+                        </button>
+                        <button onClick={() => focus(data.nodes[incident?.node ?? ''])}>
+                          Fit emergency
+                        </button>
+                        <button
+                          onClick={() =>
+                            focus(
+                              mission.position,
+                              ...(mission.fleet ?? []).map((unit) => unit.position),
+                            )
+                          }
+                        >
+                          Fit vehicles
+                        </button>
+                      </div>
+                    </Summary>
+                  )}
+                  {!!mission?.closures.length && (
+                    <div className="chips">
+                      {mission.closures.map((edge) => (
+                        <button key={edge} onClick={() => closeRoad(edge)}>
+                          Reopen {data.roads[edge]?.name || edge}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {!!mission?.replan && !!missionTrace.length && (
+                    <details className="reading">
+                      <summary>Replay replanning search</summary>
+                      <input
+                        aria-label="Replanning step"
+                        type="range"
+                        min={0}
+                        max={missionTrace.length - 1}
+                        value={index}
+                        onChange={(e) => setIndex(+e.target.value)}
+                      />
+                      <p>{eventText(event)}</p>
+                    </details>
+                  )}
                   {mission?.replan && (
                     <Summary>
                       <strong>Route recalculation</strong>
@@ -1391,6 +1990,40 @@ function App() {
                     )}
                   </div>
                   <h2>Hospital access</h2>
+                  <button onClick={rankHospitals} disabled={!!busy}>
+                    Compare mapped hospitals
+                  </button>
+                  {rankings && (
+                    <div className="reading">
+                      {Object.entries(rankings).map(([key, items]) => (
+                        <details key={key}>
+                          <summary>
+                            {
+                              (
+                                {
+                                  straight_m: 'Nearest by geography',
+                                  road_m: 'Shortest road distance',
+                                  eta_s: 'Lowest estimated travel time',
+                                } as Record<string, string>
+                              )[key]
+                            }
+                          </summary>
+                          {items.map((item) => (
+                            <button
+                              key={item.id}
+                              disabled={!item.access_node}
+                              onClick={() => pickFacility(item.id)}
+                            >
+                              {item.name} ·{' '}
+                              {key === 'eta_s'
+                                ? duration(item.eta_s ?? 0)
+                                : distance(key === 'road_m' ? (item.road_m ?? 0) : item.straight_m)}
+                            </button>
+                          ))}
+                        </details>
+                      ))}
+                    </div>
+                  )}
                   {facilityControls}
                 </>
               )}
@@ -1437,6 +2070,10 @@ function App() {
                     <p className="help">Select at least two algorithms.</p>
                   )}
                   {traceView}
+                  {result?.trace && ['astar', 'ucs'].includes(result.algorithm) && (
+                    <CandidateTable trace={result.trace} index={index} current={event} />
+                  )}
+                  {workspace === 'compare' && <Measurements routes={routeList} />}
                   {!!routeList.length && (
                     <>
                       <h2>Measured results</h2>
@@ -1524,6 +2161,39 @@ function App() {
                     </button>
                     {codeButton}
                   </div>
+                  {optMethod === 'genetic_algorithm' && (
+                    <div className="field-grid">
+                      <NumberField
+                        name="Population"
+                        value={population}
+                        min={4}
+                        max={30}
+                        set={setPopulation}
+                      />
+                      <Field name="Mutation rate">
+                        <input
+                          type="number"
+                          min={0}
+                          max={1}
+                          step={0.05}
+                          value={mutation}
+                          onChange={(e) => setMutation(+e.target.value)}
+                        />
+                      </Field>
+                      <Field name="Crossover rate">
+                        <input
+                          type="number"
+                          min={0}
+                          max={1}
+                          step={0.05}
+                          value={crossover}
+                          onChange={(e) => setCrossover(+e.target.value)}
+                        />
+                      </Field>
+                    </div>
+                  )}
+                  {optimization && <Measurements optimization={optimization} />}
+                  {event && optMethod === 'genetic_algorithm' && <ChromosomeEvent event={event} />}
                   {optimization?.status === 'unreachable_pair' && (
                     <Summary>
                       <strong>Unreachable directed legs</strong>
@@ -1926,6 +2596,23 @@ function App() {
                       </button>
                     </Summary>
                   )}
+                  <h2>Simulated traffic</h2>
+                  <Field name="Road condition">
+                    <select
+                      value={traffic}
+                      onChange={(e) => setTraffic(e.target.value as typeof traffic)}
+                    >
+                      <option value="normal">Normal</option>
+                      <option value="moderate">Moderate congestion</option>
+                      <option value="heavy">Heavy congestion</option>
+                      <option value="construction">Road construction</option>
+                    </select>
+                  </Field>
+                  <button onClick={() => toolMode('traffic')}>Pick road for traffic condition</button>
+                  <small>
+                    {Object.keys(setup.conditions.traffic ?? {}).length} affected segments. Time and
+                    hazard-adjusted objectives use these settings.
+                  </small>
                   <h2>Local scenarios</h2>
                   <div className="actions">
                     <button
@@ -1958,6 +2645,8 @@ function App() {
                       void during('Validating the imported scenario…', async () => {
                         if (selected.size > 150000) throw Error('The scenario file is too large.');
                         const imported = JSON.parse(await selected.text()) as Scenario;
+                        if ((imported.region ?? 'park-road') !== region)
+                          throw Error('Activate this scenario’s routing region first.');
                         await geoApi('validate', imported);
                         adopt(imported);
                         setNotice('Scenario loaded.');
@@ -1983,7 +2672,7 @@ function App() {
                   <button
                     onClick={() =>
                       during('Restoring the flagship scenario…', async () => {
-                        adopt(await geoApi<Scenario>('demo'));
+                        adopt(await geoApi<Scenario>(city ? `demo?city=${city.id}` : 'demo'));
                         setNotice('Flagship scenario loaded.');
                       })
                     }
@@ -1994,6 +2683,14 @@ function App() {
               )}
               {workspace === 'reports' && (
                 <>
+                  <ExecutionHistory
+                    rows={history}
+                    region={region}
+                    selected={historical}
+                    onRead={readRun}
+                    onReplay={replayHistory}
+                    onDelete={deleteRun}
+                  />
                   <p className="help">
                     Records come from local algorithm runs and completed simulated missions.
                   </p>
@@ -2114,14 +2811,9 @@ function App() {
           </div>
           {workspace === 'operations' ? (
             <div className="transport">
-              <button
-                disabled={!!busy || !mission || !['ready', 'paused', 'held'].includes(mission.status)}
-                onClick={() => control('start')}
-              >
+              <button disabled={!!busy || !resumable} onClick={() => control('start')}>
                 <Play size={16} />
-                {mission?.status === 'held' || mission?.status === 'paused'
-                  ? 'Resume vehicle'
-                  : 'Dispatch vehicle'}
+                {heldUnit ? 'Resume vehicle' : 'Dispatch vehicle'}
               </button>
               <button
                 aria-label="Pause vehicle"
@@ -2149,6 +2841,27 @@ function App() {
               >
                 <Square size={15} />
               </button>
+              {mission && (
+                <>
+                  <button disabled={!!busy} onClick={() => control('restart')}>
+                    <RotateCcw size={15} /> Restart mission
+                  </button>
+                  <label className="rate">
+                    <span>Simulation speed</span>
+                    <select
+                      aria-label="Simulation speed"
+                      value={mission.speed ?? 1}
+                      onChange={(e) => control('speed', +e.target.value)}
+                    >
+                      {[0.5, 1, 2, 4].map((rate) => (
+                        <option key={rate} value={rate}>
+                          {rate}×
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </>
+              )}
               <span className="step-number">{duration(mission?.seconds ?? 0)}</span>
             </div>
           ) : (

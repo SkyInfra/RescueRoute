@@ -1,13 +1,11 @@
-# RescueRoute AI
+# RescueRoute AI V5
 
-**Intelligent Emergency Response and Geospatial Decision Support System**
+**Intelligent Emergency Response and Geospatial Decision Support**
 
-RescueRoute AI is a CSC 462 teaching application for COMSATS University Islamabad. It uses OpenStreetMap roads and hospital locations around COMSATS, Park Road, Chak Shahzad, and Tarlai. All emergencies, dispatch decisions, vehicle positions, road closures, and resource availability are simulated.
+RescueRoute AI is a CSC 462 teaching application for COMSATS University Islamabad. It combines an offline map of Pakistan, nine real OpenStreetMap routing packs for ten cities, and interactive views of manually implemented Python algorithms and real SWI-Prolog execution. The original COMSATS / Park Road lesson remains the default demonstration. Incidents, responders, closures, traffic, hospital capacity, and vehicle positions are simulated.
 
 **Developer** Muhammad Haseeb Akhtar · **Registration** SP25-BSE-024
 **Academic reference** CSC 462 Artificial Intelligence Lab Manual SP22 V3.1
-
-![RescueRoute AI geographical operations with cached Islamabad roads](artifacts/v4/01-operations.png)
 
 ## Run locally
 
@@ -19,30 +17,26 @@ Install Python 3.12, Node.js with npm, and SWI-Prolog. On macOS use `brew instal
 ./scripts/rescueroute start
 ```
 
-Open [RescueRoute AI](http://127.0.0.1:5173), [backend health](http://127.0.0.1:8000/api/health), or [API documentation](http://127.0.0.1:8000/docs). Installation downloads dependencies once. After installation the map, Python AI, SWI-Prolog, fonts, WebSockets, and SQLite use local files and loopback. Run `./scripts/rescueroute status` or `./scripts/rescueroute stop` to manage the processes.
+Open [RescueRoute AI](http://127.0.0.1:5173), [backend health](http://127.0.0.1:8000/api/health), or [the API documentation](http://127.0.0.1:8000/docs). After setup, the bundled maps and academic workflows use local files and loopback. Use `./scripts/rescueroute status` to check the services or `./scripts/rescueroute stop` to stop them.
 
-Choose **Guided demo** for the Islamabad accident exercise or enter any of the eight workspaces. Search Lab animates manually implemented Python BFS, DFS, IDS, UCS, and A*. Operations uses simulated GPS along road geometry. Optimization, Allocation, and Reasoning expose actual state and results. The [archived teaching lab](http://127.0.0.1:5173/legacy.html) preserves the original grid exercises.
+Use the city selector to browse Pakistan or activate an installed routing pack. Islamabad and Rawalpindi share one connected graph. Lahore, Karachi, Peshawar, Faisalabad, Multan, Quetta, Hyderabad, and Swabi each use separate bounded packs. The app shows routing boundaries. Routes connecting other cities require separate connected data. The [archived grid teaching lab](http://127.0.0.1:5173/legacy.html) remains available.
 
-## Verify and present
+The Search Lab and Compare workspaces replay recorded Python events on real roads. Operations runs simulated dispatch and rerouting. Optimization, Allocation, and Reasoning show their own inputs, decisions, final results, and source. Reports can reopen recorded runs and export their data. Choose **Presentation** for larger result labels and **Guided demo** for the walkthrough.
+
+## Verification and documentation
 
 ```bash
 ./scripts/rescueroute test
 .venv/bin/ruff check backend scripts
 .venv/bin/ruff format --check backend scripts
-npm --prefix frontend run lint
-npm --prefix frontend run format
-npm --prefix frontend run build
-npm --prefix frontend run e2e
+.venv/bin/python -m scripts.benchmark_regions
 ```
 
-The Chrome suite starts isolated services on ports 5174 and 8001. The [demonstration guide](docs/DEMONSTRATION_GUIDE.md) has five- and fifteen-minute versions. See [the completion audit](docs/COMPLETION_AUDIT.md) for the inspected screenshots, measured results, and scope of verification.
-
-## Documentation
-
-- [Geographical data, license, and preparation](docs/GEOGRAPHICAL_DATA.md)
-- [V4 specification](docs/V4_SPECIFICATION.md)
+- [Completion audit and evidence](docs/COMPLETION_AUDIT.md)
+- [Geographical coverage, data management, and license](docs/GEOGRAPHICAL_DATA.md)
+- [Five- and fifteen-minute demonstration](docs/DEMONSTRATION_GUIDE.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [AI lab traceability](docs/AI_LAB_TRACEABILITY.md)
 - [Algorithm guide](docs/ALGORITHM_GUIDE.md)
 - [Viva preparation](docs/VIVA_PREPARATION.md)
-- [Archived V2 audit](docs/V2_COMPLETION_AUDIT.md)
+- [V5 scope](docs/V5_SPECIFICATION.md) and [execution requirements](docs/V5_EXECUTION_REQUIREMENTS.md)

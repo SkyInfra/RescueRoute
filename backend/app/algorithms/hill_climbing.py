@@ -16,6 +16,7 @@ def hill_climbing(initial, cost, trace, iterations=30):
             trace.emit(
                 "candidate",
                 current=current,
+                swapped=[first, second],
                 candidate=candidate,
                 current_cost=cost(current),
                 candidate_cost=candidate_cost,

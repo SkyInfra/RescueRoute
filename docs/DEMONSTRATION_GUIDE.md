@@ -25,3 +25,15 @@ Run `./scripts/rescueroute start` and open [RescueRoute AI](http://127.0.0.1:517
 | 12:45–15:00 | In Compare, run the three default algorithms and discuss why measured expansion and costs can differ. Open a Python source pane. In Reports, open the completed mission and export JSON. |
 
 The control to dispatch remains disabled until the Python route is ready. The route selector provides a repeatable closure while the map tool supports direct road selection. Use the [hand-worked examples](VIVA_PREPARATION.md) and the [completion audit](COMPLETION_AUDIT.md) to prepare.
+
+## V5 multi-city demonstration
+
+Start on Park Road and keep the original short walkthrough for a guaranteed finite search replay. Open **Presentation** for classroom legibility. The new final output stays above the technical event details and can be exported as JSON.
+
+1. Open the city selector and **Browse Pakistan** with external networking blocked. Point to the local major roads and dashed installed regions.
+2. Select **Islamabad**, then **Route Islamabad ↔ Rawalpindi** in Operations. Show the real continuous route, estimated travel time, and the highlighted final A* result.
+3. Switch to **Karachi** or **Lahore**. Search for a hospital or road, run A* on the local lesson, and inspect the source-linked candidate table. This switch uses a different road network.
+4. Restore **COMSATS / Park Road classroom pack**. Rank mapped hospitals using the three criteria. Toggle fleet dispatch to see eligible simulated responders. Use the original closure and resume sequence for the single-vehicle case.
+5. In Scenario Builder apply heavy congestion to a real road. Compare the measured UCS and A* time costs. In Reports reopen or export a recorded result.
+
+For the fifteen-minute presentation, spend two minutes on the country view and intercity route, four on the existing search sequence, three on optimization and CSP, two on Prolog and the Python proof, and four on dispatch and reports.

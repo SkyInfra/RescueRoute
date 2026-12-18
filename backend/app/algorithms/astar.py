@@ -26,7 +26,8 @@ def astar(city, start, goal, run, **_):
             return run.finish(reconstruct(parent, goal))
         for neighbor, edge, movement_cost in run.transitions(node):
             candidate = g + movement_cost
-            if candidate < best.get(neighbor, float("inf")):
+            incumbent = best.get(neighbor)
+            if incumbent is None or candidate < incumbent:
                 h = run.heuristic(neighbor, goal)
                 f = candidate + h
                 best[neighbor], parent[neighbor] = candidate, node
@@ -39,10 +40,27 @@ def astar(city, start, goal, run, **_):
                         neighbor=neighbor,
                         **({"edge_id": edge} if edge is not None else {}),
                         g=candidate,
+                        movement_cost=movement_cost,
+                        previous_cost=incumbent,
                         h=h,
                         f=f,
                         frontier=frontier[:40],
                         frontier_size=len(frontier),
                     )
+            elif (
+                run.network is not None and run.trace.enabled and len(run.trace.events) < run.trace.limit
+            ):
+                run.trace.emit(
+                    "reject",
+                    current_node=node,
+                    neighbor=neighbor,
+                    edge_id=edge,
+                    movement_cost=movement_cost,
+                    g=candidate,
+                    previous_cost=incumbent,
+                    reason="The existing path to this intersection costs less or the same.",
+                    h=run.heuristic(neighbor, goal),
+                    f=candidate + run.heuristic(neighbor, goal),
+                )
         run.measure_frontier(frontier)
     return run.finish()

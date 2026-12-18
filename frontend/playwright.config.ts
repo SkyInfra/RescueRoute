@@ -1,11 +1,16 @@
 import { defineConfig } from '@playwright/test';
 
+const webPort = process.env.RESCUEROUTE_TEST_WEB_PORT ?? '5174';
+const apiPort = process.env.RESCUEROUTE_TEST_API_PORT ?? '8001';
+const webOrigin = `http://127.0.0.1:${webPort}`;
+
 export default defineConfig({
   testDir: './tests',
   workers: 1,
+  outputDir: process.env.RESCUEROUTE_TEST_OUTPUT ?? 'test-results',
   timeout: 45_000,
   use: {
-    baseURL: 'http://127.0.0.1:5174',
+    baseURL: webOrigin,
     channel: process.env.RESCUEROUTE_BROWSER ?? 'chrome',
     viewport: { width: 1440, height: 970 },
     launchOptions: {
@@ -18,20 +23,19 @@ export default defineConfig({
   },
   webServer: [
     {
-      command:
-        '../.venv/bin/python -m uvicorn backend.app.main:app --app-dir .. --host 127.0.0.1 --port 8001',
-      url: 'http://127.0.0.1:8001/api/health',
+      command: `../.venv/bin/python -m uvicorn backend.app.main:app --app-dir .. --host 127.0.0.1 --port ${apiPort}`,
+      url: `http://127.0.0.1:${apiPort}/api/health`,
       reuseExistingServer: false,
       env: {
-        RESCUEROUTE_ORIGIN: 'http://127.0.0.1:5174',
-        RESCUEROUTE_DATABASE: 'test-results/verification.sqlite3',
+        RESCUEROUTE_ORIGIN: webOrigin,
+        RESCUEROUTE_DATABASE: `test-results/verification-${apiPort}.sqlite3`,
       },
     },
     {
-      command: 'npm run dev -- --port 5174',
-      url: 'http://127.0.0.1:5174',
+      command: `npm run dev -- --port ${webPort}`,
+      url: webOrigin,
       reuseExistingServer: false,
-      env: { RESCUEROUTE_BACKEND_PORT: '8001' },
+      env: { RESCUEROUTE_BACKEND_PORT: apiPort },
     },
   ],
 });

@@ -59,7 +59,7 @@ def assign_domains(
     assigned = {}
     loads = {vehicle.id: 0 for vehicle in vehicles}
     fuel = {vehicle.id: vehicle.fuel for vehicle in vehicles}
-    backtracks = visits = 0
+    backtracks = visits = attempts = 0
     budget = 8000
     rank = {victim: i for i, victim in enumerate(priority or [])}
 
@@ -76,7 +76,7 @@ def assign_domains(
         return None
 
     def assign(remaining, beds):
-        nonlocal backtracks, visits
+        nonlocal backtracks, visits, attempts
         if not remaining:
             return True
         if visits >= budget:
@@ -100,6 +100,7 @@ def assign_domains(
         candidates = filtered.pop(victim)
         people = getattr(victims_by_id[victim], "people", 1)
         for vehicle in candidates:
+            attempts += 1
             assigned[victim] = vehicle
             loads[vehicle] += people
             fuel[vehicle] -= costs[victim, vehicle]
@@ -123,6 +124,8 @@ def assign_domains(
         "assignments": assigned,
         "domains": domains,
         "backtracks": backtracks,
+        "attempted": attempts,
+        "unassigned": [item.id for item in victims if item.id not in assigned],
         "compute_ms": (perf_counter() - started) * 1000,
         "trace": trace.events,
         "trace_truncated": trace.total > len(trace.events),

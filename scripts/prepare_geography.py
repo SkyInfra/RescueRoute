@@ -1,6 +1,7 @@
 """Prepare the bounded OSM extract. OSMnx prepares topology only; routing is local Python."""
 
 import argparse
+import gzip
 import hashlib
 import json
 import re
@@ -57,15 +58,21 @@ def first(value, default=""):
 
 
 def main():
+    global BOUNDS  # Selected only inside the standalone preparation process.
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path, help="Local OSM XML or Overpass JSON with way geometry")
     parser.add_argument("--source-url", required=True)
     parser.add_argument("--acquired", default=datetime.now(UTC).date().isoformat())
     parser.add_argument("--output", type=Path, default=Path("data/geography/islamabad.json"))
+    parser.add_argument("--bounds", nargs=4, type=float, metavar=("WEST", "SOUTH", "EAST", "NORTH"))
+    parser.add_argument("--name", default="Islamabad · COMSATS / Park Road")
+    parser.add_argument("--version")
     args = parser.parse_args()
+    if args.bounds:
+        BOUNDS = tuple(args.bounds)
     original = args.source.read_bytes()
-    if not original or len(original) > 38_000_000:
-        raise SystemExit("Expected a bounded OSM extract of at most 38 MB.")
+    if not original or len(original) > 160_000_000:
+        raise SystemExit("Expected a bounded OSM extract of at most 160 MB.")
     if original.lstrip().startswith(b"{"):
         source = overpass_xml(json.loads(original))
     else:
@@ -175,9 +182,10 @@ def main():
             for tag, value in info.items():
                 if tag in allowed:
                     ET.SubElement(entry, "tag", k=tag, v=value)
-    for key in sorted(seen_nodes, key=int, reverse=True):
-        x, y = points[key]
-        raw_graph.insert(0, ET.Element("node", id=key, lon=str(x), lat=str(y)))
+    raw_graph[:0] = [
+        ET.Element("node", id=key, lon=str(points[key][0]), lat=str(points[key][1]))
+        for key in sorted(seen_nodes, key=int)
+    ]
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "roads.osm"
         ET.ElementTree(raw_graph).write(path, encoding="utf-8")
@@ -224,7 +232,7 @@ def main():
         )
     data = {
         "metadata": {
-            "name": "Islamabad · COMSATS / Park Road",
+            "name": args.name,
             "source": args.source_url,
             "acquired": args.acquired,
             "bounds": list(BOUNDS),
@@ -242,12 +250,17 @@ def main():
     }
     if not edges or not any(item["kind"] == "hospital" and item["name"] for item in facilities):
         raise SystemExit("The extract did not contain an adequate road network and named hospital.")
+    if args.version:
+        data["metadata"]["version"] = args.version
     args.output.parent.mkdir(parents=True, exist_ok=True)
     temporary = args.output.with_suffix(".tmp")
-    temporary.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n")
+    payload = (json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
+    temporary.write_bytes(
+        gzip.compress(payload, compresslevel=6, mtime=0) if args.output.suffix == ".gz" else payload
+    )
     temporary.replace(args.output)
     print(data["metadata"])
-    print([(item["name"], item["kind"]) for item in facilities])
+    print(f"{len(facilities)} mapped facilities")
 
 
 def mapped_facility(info):

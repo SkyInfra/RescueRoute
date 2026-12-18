@@ -33,7 +33,7 @@ from .algorithms.search import SEARCH, search
 from .expert_system.backward_chaining import backward_chaining
 from .expert_system.forward_chaining import forward_chaining
 from .geography.api import clock as geo_clock
-from .geography.api import geography_router
+from .geography.api import geography_router, pack_jobs
 from .geography.mission import Mission as GeographicMission
 from .geography.scenario import allocate as geo_allocate
 from .knowledge_base import prolog_bridge
@@ -123,6 +123,7 @@ async def lifespan(_app):
     try:
         yield
     finally:
+        await pack_jobs.shutdown()
         for task in tasks:
             task.cancel()
         for task in tasks:

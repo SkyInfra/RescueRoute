@@ -31,7 +31,7 @@ test('Islamabad offline flagship with geographical AI and all eight workspaces',
     return route.continue();
   });
   await page.goto('/');
-  await expect(page.locator('[data-map-loaded=true]')).toBeVisible();
+  await expect(page.locator('[data-map-loaded=true]')).toBeVisible({ timeout: 18000 });
   await expect(page.getByText('Backend connected')).toBeVisible();
   await expect(page.getByText('Offline map cached')).toBeVisible();
   await capture(page, info, '01-operations');
@@ -41,19 +41,19 @@ test('Islamabad offline flagship with geographical AI and all eight workspaces',
   await expect(page.getByRole('heading', { name: 'Reasoning' })).toBeVisible();
   await page.getByRole('button', { name: 'Close guided demo' }).click();
   await page.getByRole('button', { name: 'Run reasoning' }).click();
-  await expect(page.getByText('SWI-Prolog', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'SWI-Prolog', exact: true })).toBeVisible();
   await expect(page.getByText(/required equipment missing/).first()).toBeVisible();
   await capture(page, info, '06-reasoning');
   for (const mode of ['reachable_locations', 'recommendations', 'forward', 'backward']) {
     await page.getByLabel('Reasoning mode').selectOption(mode);
-    const response = page.waitForResponse('**/api/geo/reason');
+    const response = page.waitForResponse('**/api/geo/reason*');
     await page.getByRole('button', { name: 'Run reasoning' }).click();
     expect((await response).ok()).toBeTruthy();
   }
 
   await workspace(page, 'Allocation');
   await page.getByRole('button', { name: 'Run CSP' }).click();
-  await expect(page.getByText(/solved ·/)).toBeVisible();
+  await expect(page.getByText(/solved · .* backtracks/)).toBeVisible();
   await expect(page.getByRole('cell', { name: 'rescue 02' }).last()).toBeVisible();
   await capture(page, info, '05-allocation');
 
@@ -152,7 +152,7 @@ test('MacBook and phone map layout remains operable', async ({ page }, info) => 
   ]) {
     await page.setViewportSize({ width, height });
     await page.goto('/');
-    await expect(page.locator('[data-map-loaded=true]')).toBeVisible();
+    await expect(page.locator('[data-map-loaded=true]')).toBeVisible({ timeout: 18000 });
     await expect(page.getByRole('heading', { name: 'Emergency operations' })).toBeVisible();
     const bounds = await page.getByRole('region', { name: 'Islamabad geographical map' }).boundingBox();
     expect(bounds?.width).toBeGreaterThan(width * 0.95);

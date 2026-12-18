@@ -6,7 +6,7 @@ from .common import reconstruct
 def dfs(city, start, goal, run, **_):
     stack = [(start, iter(run.transitions(start)))]
     parent = {start: None}
-    run.expand(start, [start], parent=None)
+    run.expand(start, [start], parent=None, depth=0)
     while stack:
         node, neighbors = stack[-1]
         if node == goal:
@@ -21,5 +21,5 @@ def dfs(city, start, goal, run, **_):
             run.remember(neighbor, edge)
             parent[neighbor] = node
             stack.append((neighbor, iter(run.transitions(neighbor))))
-            run.expand(neighbor, [point for point, _ in stack], parent=node)
+            run.expand(neighbor, [point for point, _ in stack], parent=node, depth=len(stack) - 1)
     return run.finish()

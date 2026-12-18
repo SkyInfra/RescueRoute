@@ -19,3 +19,23 @@ The code paths below are relative to `backend/app`. The test identifiers refer t
 | 14 | Expert systems · `expert_system/`, `knowledge_base/expert.pl` | Working memory, applicable rules, inference trace, resource recommendation, and backward proof | Same CSP and Prolog test checks a derived dispatch candidate and a proved goal; **Reasoning → forward/backward** |
 
 The simulation exhibits an intelligent agent's perceive–plan–act cycle through closure input, Python road planning, and authoritative simulated motion. Prolog relations and unification illustrate a fragment of first-order logic. Rules remain educational. The flagship allocation exercises constraint rejection and succeeds without rollback. Use the archived deterministic CSP Backtracking scenario for a verified multi-backtrack example.
+
+## V5 presentation and outputs
+
+| Lab | Input and live inspection | Final output and evidence |
+|---|---|---|
+| 01 | Select a city and show typed bounds, road IDs, snapping, and simulated fields in `geography/network.py` and `scenario.py`. | Pack status and snap distance. See `test_real_city_pack_routes_and_allocates`. |
+| 02 | Examine adjacency, parent maps, visited sets, FIFO deque, stack, and priority heap on source-linked frames. | Compare frontier size and unique visits in Search Lab. |
+| 03 | Same Park Road endpoints, inspect discover and FIFO steps. | The minimum-edge route and measured expansion count. |
+| 04 | Replay the branch stack and backtrack frames. | First found route, maximum stack and depth, and measured execution time. |
+| 05 | Enter a shallow maximum and then a sufficient one. Inspect cutoffs. | Actual iteration table, repeated expansions, and depth-limit result. |
+| 06 | Inspect cumulative road cost, rejected improvements and the heap. | Minimum objective cost under nonnegative weights. See `test_traffic_changes_measured_cost_and_respects_heuristic`. |
+| 07 | Inspect Haversine g, h, f and candidate road choices. | Compare objective cost against UCS for the same endpoints and traffic settings. |
+| 08 | Show candidate swaps and recorded cost changes. | Initial and best visit order, actual improvement and local termination. |
+| 10 | Replay parent choice, crossover, mutation, fitness and survivor events. | Actual bounded generations and per-generation best, average and worst fitness. |
+| 11 | Inspect candidate domains, equipment rejection, attempts, and rollback. | Satisfiability, assigned and unassigned incidents, and measured counters. |
+| 12 | Use the allowlisted eligibility query and open the source. | SWI-Prolog returns actual bindings or zero solutions. |
+| 13 | Run recursive reachability and inspect the scoped road facts. | Returned geographical entity relationships derived by SWI-Prolog. |
+| 14 | Inspect initial facts and fired rules, then switch to backward chaining. | Derived conclusions or a proof tree with supporting facts and unresolved branches. |
+
+The V5 browser execution tests use the real local API and the [benchmarks](../artifacts/v5/measurements.json) record exact routes, measured search work, and dataset loading. Both the simulation and the guided explanation preserve the perceive–plan–act loop and make simulation status explicit.

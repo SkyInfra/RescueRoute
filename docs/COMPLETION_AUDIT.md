@@ -1,50 +1,42 @@
-# RescueRoute AI V4 completion audit
+# RescueRoute AI V5 completion audit
 
-The geographical audit ran on 17 December 2026 in Google Chrome on macOS. V4 is the default route and the previous grid exercises are archived at `/legacy.html`. The checkpoint is `rescueroute-v2-checkpoint` at `9ee5ebc`. Prior verification remains in the [V2 completion audit](V2_COMPLETION_AUDIT.md).
+V5 preserves the V4 checkpoint at `2a2f213` on `rescueroute-v4-checkpoint`. The archived lab remains at `/legacy.html`. The latest geographical system starts with the Park Road lesson, and the city selector exposes all ten target cities and the nationwide overview. [V4 audit](V4_COMPLETION_AUDIT.md)
+
+## Verified geographical coverage and route measurements
+
+The regional correctness suite opened each actual routing pack, executed manual A*, checked the selected arc geometries against their endpoints, and solved the compatible resource allocation. The browser city-switch test covered Islamabad, Lahore, Karachi, and Swabi. Rawalpindi was verified as the intercity destination in the shared graph. No fully disconnected city graphs are stitched together.
+
+On the estimated-time objective, A* and UCS both measured a **19,006.83 m** Islamabad–Rawalpindi route with **193 directed edges** and **1,259.95 seconds** of estimated travel. A* expanded 46,174 intersections and UCS expanded 63,736. BFS found a route with **136 edges**, covering **30,462.15 m** and an estimated **1,620.09 seconds**. These figures refer to the recorded endpoints, road conditions, and dataset version. They demonstrate the difference between minimum graph edges and minimum estimated time.
+
+A set of cold pack loads measured about 63 ms for Swabi, 4.2 seconds for the shared metro pack, and 9.4 seconds for Karachi in the recorded run. This includes reading, validation and graph indexing. The metropolitan benchmark ran each search five times with tracing enabled. Median A*, UCS and BFS computation times were approximately 294 ms, 309 ms and 456 ms respectively. Browser playback and drawing are separate. [Raw route IDs, equipment allocation, timing, and coverage](../artifacts/v5/measurements.json) · [Geographical data and source](GEOGRAPHICAL_DATA.md)
 
 ## Chrome evidence
 
-| Workspace | Observed workflow | Screenshot |
-|---|---|---|
-| Emergency Operations | Local roads and facilities, guided presentation, route preparation, simulated movement over a WebSocket, held vehicle with an alternative route, and hospital arrival | [Default map](../artifacts/v4/01-operations.png) · [Held for replanning](../artifacts/v4/09-active-replan.png) · [Hospital arrival](../artifacts/v4/10-hospital-arrival.png) |
-| AI Search Laboratory | All five searches over cached roads, distinct replay sequences, recorded frontier and g/h/f, highlighted Python line, and selected route | [Source and replay](../artifacts/v4/02-search-code.png) · [Route and trace](../artifacts/v4/02-search-route.png) |
-| Algorithm Comparison | A*, UCS, and BFS share endpoints and network conditions, with synchronized replay and measured expanded nodes, edges, distance, ETA, cost, computation, and frontier size | [Comparison](../artifacts/v4/03-comparison.png) |
-| Rescue Optimization | Hill Climbing and fixed-seed GA measure the directed route costs. Actual GA crossover, mutation, and survivor events were returned. | [Optimization](../artifacts/v4/04-optimization.png) |
-| Resource Allocation | Domain filtering rejects the closer unit for missing extrication equipment. The actual CSP result assigns `rescue_02`. | [Allocation](../artifacts/v4/05-allocation.png) |
-| Knowledge and Expert Reasoning | Genuine Prolog eligibility, recommendations and recursive reachability, plus Python chaining and proof | [Reasoning](../artifacts/v4/06-reasoning.png) |
-| Scenario Builder | Pick a map location, snap to a retained road vertex, persist to SQLite, then restore the flagship scenario | [Builder](../artifacts/v4/07-scenario.png) |
-| Mission Reports | The completed mission appears after simulated hospital arrival, alongside algorithm experiments. JSON export downloads. | [Reports](../artifacts/v4/08-reports.png) |
+| Workflow | Observed output |
+|---|---|
+| Pakistan overview | Actual OSM major roads and Natural Earth context, dashed coverage, and city controls with external traffic blocked |
+| Metropolitan routing | A continuous Islamabad–Rawalpindi route and the measured A* result |
+| City switching | Distinct local street geometry, city names, hospitals, and real search results for Lahore, Karachi, and Swabi |
+| Search Lab | Actual BFS, DFS, IDS, UCS, and A* outcomes with source inspection, replay, and JSON export. IDS depth limit produces a limit result. |
+| Optimization | Hill Climbing and seeded GA results use measured road costs. The flagship went from about 450.74 s to 378.36 s under both methods. |
+| Allocation | The closer simulated ambulance lacks extrication equipment. CSP assigns the compatible rescue unit. |
+| Reasoning | Real SWI-Prolog bindings, Python forward conclusions, and the backward proof tree |
+| Reports | Persistent execution records, replay when a trace is available, per-result JSON and CSV measurements |
+| Dataset manager | Offline catalogue, verified installed data and actual graph counts |
+| Park Road | Source-linked replay, simulated GPS motion, closure replanning and hospital delivery |
 
-Viewport evidence includes [1280 × 800](../artifacts/v4/layout-1280.png) and [390 × 844](../artifacts/v4/layout-390.png). A separate Chrome run against the production build clicked a blue route segment directly, closed it, and held the simulated vehicle after producing an alternative. [Production map closure](../artifacts/v4/production-map-closure.png) · [Chrome recording](../artifacts/v4/flagship-demo.webm)
+Screenshots and recordings are listed with the test evidence in [the artifacts index](../artifacts/v5/README.md).
 
-Representative interactions are covered by [the browser tests](../frontend/tests/geospatial.spec.ts). The tests do not exercise every permutation of scenario inputs.
+## Test results
 
-## Deterministic results
+Pytest passed 100 tests. The 29 Chrome cases passed across the full regression and the focused flagship rerun, including 25 archived tests. The frontend unit test, ESLint, Prettier, Ruff and the production build passed. The production Chrome smoke observed positive simulated travel for all three assigned vehicles and a genuine replacement after a direct map click. The production build retains upstream directive and large-bundle notices. [Production fleet replanning](../artifacts/v5/production-fleet-replan.png) · [Verification summary](../artifacts/v5/verification.txt)
 
-The initial route goes from `5136463866` to `6644698087` on the time objective. Computation time varies by run. The reported measurements use 15 runs per algorithm.
+## Security and operational boundaries
 
-| Algorithm | Expanded nodes | Selected directed edges | Distance | Estimated travel |
-|---|---:|---:|---:|---:|
-| BFS | 201 | 15 | 2,075.85 m | 194.40 s |
-| DFS | 396 | 59 | 8,364.24 m | 951.28 s |
-| IDS | 1,778 | 15 | 2,075.85 m | 194.40 s |
-| UCS | 125 | 15 | 2,075.85 m | 194.40 s |
-| A* | 60 | 15 | 2,075.85 m | 194.40 s |
+The flagship and city-switching browser tests blocked non-loopback traffic. The Mac network interface remained enabled. Both managed services use localhost. Origins and hosts are restricted, maintenance HTTPS is bounded and restricted to the Geofabrik host, dataset identifiers and paths come from the fixed catalogue, and installation validates a staged gzip pack before replacement. The Python and npm advisory scans found zero known advisories for the scanned environments.
 
-A* and UCS agreed on the optimum for distance, estimated time, and hazard-adjusted time. The dynamic closure fixture holds the vehicle while preserving its position on an open segment. Closing `1674164806:5136463888:0` adds approximately 117.41 m and 31.00 s to the remaining route. The test then resumes and reaches the selected hospital's road access. Separate cases close the vehicle’s current exit or a downstream segment. Both report an unreachable route and the latter preserves the vehicle’s position on the open segment. Hill Climbing and seeded GA both reduce the demo visit order from approximately 450.74 s to 378.36 s. Actual route IDs, recorded counters, and timed results are in the [measurements artifact](../artifacts/v4/measurements.json).
+The nationwide display is browsing coverage. Routing stays inside the installed packs and connected Islamabad–Rawalpindi graph. The darkest and analysis views reuse geographical data. Satellite imagery and terrain elevation are unavailable. Addresses depend on the cached facility fields. Closures, traffic speed, responders and hospital capacity are simulated. Fleet movement represents concurrent dispatch on actual directed roads and waits before entering an occupied corridor. If the same unit is assigned repeatedly in one allocation, later incidents are shown as queued and need a subsequent dispatch. Active missions are process-local. Route-time estimates omit live road conditions and turn restrictions. Reasoning uses educational policies.
 
-## Tests and service lifecycle
+The geography test suite verified corrupted pack rejection, installation and recoverable removal, geographic input validation, independent city missions, no-solution inference, execution history isolation, traffic penalties, closure recovery, source linkage, and route geometry. The browser tests exercise representative workflows. The final evidence distinguishes browser checks from Python checks for the remaining test combinations.
 
-Pytest passed 84 tests, Vitest passed one test, and Chrome passed all 27 browser tests, including 25 archived-lab regressions. Ruff lint and formatting, ESLint, Prettier, TypeScript, and the Vite production build passed. The build emits existing package directive and bundle-size notices. The Python test runner emits the existing Starlette TestClient dependency deprecation warning. [Run summary](../artifacts/v4/verification.txt)
-
-The local launcher stopped both services and restarted them successfully. Vite and FastAPI remain bound to loopback on ports 5173 and 8000.
-
-## Offline operation and security
-
-Chrome used a non-listening external proxy plus request interception that rejects non-loopback requests. The flagship suite recorded no external page requests and exercised the packaged geographical map, search, optimization, CSP, SWI-Prolog, Python inference, and simulated dispatch. This test constrained Chrome's traffic. The Mac network interface remained enabled.
-
-FastAPI uses the inherited localhost, trusted-host, origin, and request size protections. Geographical coordinates and references are bounded and validated against the extract. The dataset is loaded from a fixed path, code retrieval uses an allowlist, and SWI-Prolog receives internally constructed facts and fixed query templates. Worker concurrency, deadlines, cancellation, and trace limits remain enforced. The npm and installed Python dependency advisory scans reported zero known vulnerabilities.
-
-## Limits
-
-The shipped extract covers part of Islamabad. Rawalpindi, traffic telemetry, turn-restriction relations, operational road safety, and live hospital systems are outside the model. The local offline vector renderer needs WebGL in Chrome. One simulation runs per process. Simulation history persists when a mission completes. Saved inputs and reports persist locally, while the active mission resets on process restart. Exact geographical scope and source provenance appear in [geographical data](GEOGRAPHICAL_DATA.md).
+The browser verified manager catalogue and pack verification. Local installation, corrupt input and recovery were exercised by Python tests. A complete fresh download and build through the manager controls was outside browser verification. The provisioned Geofabrik source was acquired and processed separately.

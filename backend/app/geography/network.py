@@ -2,15 +2,17 @@
 
 from dataclasses import dataclass
 from functools import lru_cache
-from math import asin, cos, radians, sin, sqrt
-from pathlib import Path
+from gzip import open as gzip_open
+from math import asin, cos, floor, radians, sin, sqrt
 from typing import Annotated, Literal
 
 from pydantic import Field, StringConstraints, model_validator
 
 from ..models import Input
+from .registry import COVERAGE, DEFAULT_REGION, Region, pack_path
 
-DATA = Path(__file__).resolve().parents[3] / "data/geography/islamabad.json"
+PACK_LIMIT = 190_000_000
+BUCKET_DEGREES = 0.003
 Longitude = Annotated[float, Field(strict=True, ge=-180, le=180)]
 Latitude = Annotated[float, Field(strict=True, ge=-90, le=90)]
 Position = tuple[Longitude, Latitude]
@@ -48,6 +50,7 @@ class Facility(Input):
     id: Annotated[str, StringConstraints(pattern=r"^[nw]\d{1,20}$")]
     position: Position
     name: str = Field(max_length=200)
+    address: str = Field(default="", max_length=300)
     kind: Literal["hospital", "clinic", "fire_station", "university"]
 
 
@@ -93,11 +96,11 @@ class MapFeature(Input):
 
 class Extract(Input):
     metadata: dict
-    nodes: dict[Node, Position] = Field(min_length=2, max_length=22_000)
-    edges: list[Road] = Field(min_length=1, max_length=56_000)
-    facilities: list[Facility] = Field(max_length=500)
+    nodes: dict[Node, Position] = Field(min_length=2, max_length=200_000)
+    edges: list[Road] = Field(min_length=1, max_length=550_000)
+    facilities: list[Facility] = Field(max_length=4_000)
     features: list[MapFeature] = Field(max_length=25_000)
-    places: list[Place] = Field(max_length=500)
+    places: list[Place] = Field(max_length=4_000)
 
     @model_validator(mode="after")
     def validate_edges(self):
@@ -126,6 +129,10 @@ class Dataset:
         self.nodes = extract.nodes
         self.edges = {}
         self.adjacency = {node: [] for node in self.nodes}
+        self.spatial = {}
+        for node, position in self.nodes.items():
+            key = tuple(floor(value / BUCKET_DEGREES) for value in position)
+            self.spatial.setdefault(key, []).append(node)
         for road in extract.edges:
             # Preserve saved OSMnx length; repair only rounding below the geometric lower bound.
             meters = max(road.length_m, degrees_distance(self.nodes[road.u], self.nodes[road.v]))
@@ -135,26 +142,86 @@ class Dataset:
         self.facilities = {item.id: item for item in extract.facilities}
 
     def snap(self, point: Position, limit=175):
-        node = min(self.nodes, key=lambda identifier: degrees_distance(point, self.nodes[identifier]))
-        meters = degrees_distance(point, self.nodes[node])
+        x, y = point
+        longitude = limit / (110_000 * max(0.01, cos(radians(y))))
+        latitude = limit / 110_000
+        steps_x = range(
+            floor((x - longitude) / BUCKET_DEGREES), floor((x + longitude) / BUCKET_DEGREES) + 1
+        )
+        steps_y = range(
+            floor((y - latitude) / BUCKET_DEGREES), floor((y + latitude) / BUCKET_DEGREES) + 1
+        )
+        best = min(
+            (
+                (degrees_distance(point, self.nodes[node]), node)
+                for i in steps_x
+                for j in steps_y
+                for node in self.spatial.get((i, j), ())
+            ),
+            default=(float("inf"), ""),
+        )
+        meters, node = best
         if meters > limit:
             raise ValueError(f"No mapped road vertex within {limit} m of this position.")
         return node, round(meters, 1)
 
-    def view(self, objective: Objective, closed=(), penalties=None):
-        return RoadNetwork(self, objective, frozenset(closed), penalties or {})
+    def nodes_between(self, west, south, east, north):
+        for x in range(floor(west / BUCKET_DEGREES), floor(east / BUCKET_DEGREES) + 1):
+            for y in range(floor(south / BUCKET_DEGREES), floor(north / BUCKET_DEGREES) + 1):
+                for node in self.spatial.get((x, y), ()):
+                    lon, lat = self.nodes[node]
+                    if west <= lon <= east and south <= lat <= north:
+                        yield node
+
+    def view(self, objective: Objective, closed=(), penalties=None, traffic=None):
+        return RoadNetwork(self, objective, frozenset(closed), penalties or {}, traffic or {})
 
 
-@lru_cache(maxsize=1)
-def dataset():
-    if DATA.stat().st_size > 35_000_000:
-        raise ValueError("The local map extract exceeds the size limit.")
-    return Dataset(Extract.model_validate_json(DATA.read_bytes()))
+def read_pack(path, region):
+    """Validate compressed data with a cap on expanded bytes."""
+    if path.stat().st_size > PACK_LIMIT:
+        raise ValueError("The local map pack exceeds the size limit.")
+    opener = gzip_open if path.suffix == ".gz" else open
+    try:
+        with opener(path, "rb") as source:
+            body = source.read(PACK_LIMIT + 1)
+    except (OSError, EOFError) as exc:
+        raise ValueError("The routing pack is corrupt or truncated.") from exc
+    if len(body) > PACK_LIMIT:
+        raise ValueError("The expanded map pack exceeds the size limit.")
+    extract = Extract.model_validate_json(body)
+    bounds = COVERAGE[region][3]
+    if (
+        tuple(extract.metadata.get("bounds", ())) != bounds
+        or extract.metadata.get("nodes") != len(extract.nodes)
+        or extract.metadata.get("edges") != len(extract.edges)
+        or extract.metadata.get("license") != "ODbL"
+    ):
+        raise ValueError("Map pack metadata does not match its expected coverage and counts.")
+    w, s, e, n = bounds
+    if any(
+        not (w - 0.04 <= x <= e + 0.04 and s - 0.04 <= y <= n + 0.04) for x, y in extract.nodes.values()
+    ):
+        raise ValueError("Map pack contains nodes beyond its routing boundary buffer.")
+    return extract
+
+
+def dataset(region: Region = DEFAULT_REGION):
+    path = pack_path(region)
+    if not path.is_file():
+        raise ValueError("No routing pack is installed for this region.")
+    return cached_dataset(region, path, path.stat().st_mtime_ns)
+
+
+@lru_cache(maxsize=2)
+def cached_dataset(region, path, _version):
+    return Dataset(read_pack(path, region))
 
 
 class RoadNetwork:
-    def __init__(self, data, objective, closed, penalties):
+    def __init__(self, data, objective, closed, penalties, traffic):
         self.data, self.objective, self.closed, self.penalties = data, objective, closed, penalties
+        self.traffic = traffic
 
     def contains(self, node):
         return node in self.data.nodes
@@ -166,8 +233,11 @@ class RoadNetwork:
         if self.objective == "distance":
             return edge.meters
         if self.objective == "time":
-            return edge.seconds
-        return edge.seconds + self.penalties.get(edge.road.corridor, 0)
+            return self.travel_time(edge)
+        return self.travel_time(edge) + self.penalties.get(edge.road.corridor, 0)
+
+    def travel_time(self, edge):
+        return edge.seconds * self.traffic.get(edge.road.corridor, 1)
 
     def outgoing(self, source):
         for edge in self.data.adjacency[source]:
@@ -185,6 +255,6 @@ class RoadNetwork:
             "objective": self.objective,
             "cost_unit": UNITS[self.objective],
             "distance_m": round(sum(edge.meters for edge in segments), 2),
-            "travel_seconds": round(sum(edge.seconds for edge in segments), 2),
+            "travel_seconds": round(sum(self.travel_time(edge) for edge in segments), 2),
             "path_cost": round(sum(self.price(edge) for edge in segments), 6),
         }

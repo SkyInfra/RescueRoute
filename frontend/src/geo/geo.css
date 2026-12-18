@@ -1076,3 +1076,286 @@ thead {
     left: 8px;
   }
 }
+
+.region-selector {
+  position: relative;
+}
+.region-selector > button,
+.connections > button {
+  min-height: 24px;
+  padding: 3px 7px;
+  background: #fff;
+  font-size: 11px;
+}
+.region-menu,
+.geo-modal,
+.country-toolbar {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  box-shadow: 0 7px 20px #153b4a30;
+}
+.region-menu {
+  position: absolute;
+  z-index: 25;
+  top: 30px;
+  left: 0;
+  width: 275px;
+  padding: 8px;
+  display: grid;
+  gap: 5px;
+}
+.region-menu input {
+  padding: 7px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  width: 100%;
+}
+.region-options {
+  max-height: 275px;
+  overflow: auto;
+  display: grid;
+  gap: 3px;
+}
+.region-options button {
+  justify-content: space-between;
+}
+.region-options small,
+.dataset-list small,
+.country-toolbar small {
+  display: block;
+  color: var(--muted);
+  font-size: 10px;
+}
+.geo-modal {
+  position: absolute;
+  top: 65px;
+  left: 15px;
+  width: min(510px, calc(100% - 30px));
+  z-index: 18;
+  padding: 12px;
+  max-height: calc(100% - 92px);
+  overflow: auto;
+}
+.geo-modal header,
+.run-output header,
+.dataset-list > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+}
+.geo-modal h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.dataset-list > div {
+  border-top: 1px solid var(--line);
+  padding: 6px;
+}
+.dataset-list > div > div {
+  flex: 1;
+}
+.country-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  background: #eaf0f1;
+}
+.country-toolbar {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  padding: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  max-width: 85%;
+}
+.country-attribution {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  background: #fff;
+  padding: 3px 6px;
+  border-radius: 4px;
+}
+.country-pin {
+  background: #143e63;
+  color: #fff;
+  min-height: 23px;
+  padding: 4px 8px;
+  border-color: #fff;
+  font-size: 11px;
+  box-shadow: 0 1px 5px #17344b44;
+}
+.country-pin:hover:not(:disabled) {
+  color: #163e63;
+}
+.map-mode {
+  border: 0;
+  border-radius: 5px;
+  background: #eef4f7;
+  font-size: 10px;
+  padding: 3px;
+  max-width: 80px;
+}
+.run-output {
+  border: 1px solid #a5c5d9;
+  border-top: 3px solid #1c638e;
+  border-radius: 7px;
+  padding: 8px 9px;
+  background: #f3f9fc;
+  font-size: 12px;
+}
+.run-output header span,
+.execution-status {
+  font-size: 10px;
+  letter-spacing: 0.45px;
+  color: #335974;
+  font-weight: 700;
+}
+.run-output header button {
+  min-height: 24px;
+  padding: 2px;
+}
+.run-output h2 {
+  font-size: 16px;
+  margin: 0;
+}
+.run-output p,
+.execution-status {
+  margin: 4px 0;
+}
+.run-output dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 3px 10px;
+  margin: 7px 0;
+}
+.run-output dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 650;
+}
+.run-output summary,
+.candidate-table summary,
+.reading summary {
+  cursor: pointer;
+}
+.run-output pre {
+  font-size: 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 150px;
+  overflow: auto;
+}
+.run-output .actions {
+  margin-top: 6px;
+}
+.outcome-success {
+  color: #17644e;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+.outcome-failure {
+  color: #9c3928;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+.proof-node {
+  border-left: 2px solid #a4c9dd;
+  margin: 7px 0 4px 8px;
+  padding: 2px 0 3px 7px;
+}
+.proof-node span {
+  padding-left: 6px;
+  color: #206852;
+}
+.metric-bars {
+  display: grid;
+  gap: 4px;
+  margin: 5px 0;
+}
+.metric-bars > div {
+  display: grid;
+  grid-template-columns: 35px minmax(0, 1fr) 40px;
+  align-items: center;
+  gap: 4px;
+}
+.metric-bars i {
+  display: block;
+  height: 7px;
+  background: #2776a2;
+  border-radius: 4px;
+}
+.history-list > div {
+  display: flex;
+  gap: 4px;
+  margin: 2px 0;
+}
+.history-list > div > button:first-child {
+  flex: 1;
+}
+.selected-candidate {
+  background: #fff1cc;
+}
+.presentation {
+  grid-template-rows: 48px 35px minmax(0, 1fr) 25px;
+}
+.presentation .geo-header nav button {
+  font-size: 10px;
+}
+.presentation .panel-scroll {
+  font-size: 15px;
+}
+.presentation .panel-scroll h1 {
+  font-size: 24px;
+}
+.presentation .run-output {
+  font-size: 16px;
+}
+.presentation .run-output h2 {
+  font-size: 21px;
+}
+.presentation .timeline {
+  min-height: 55px;
+}
+@media (max-width: 650px) {
+  .map-mode {
+    max-width: 57px;
+  }
+  .region-selector > button,
+  .connections > button {
+    font-size: 9px;
+  }
+  .connections > span:nth-child(2) {
+    display: none;
+  }
+  .country-toolbar {
+    max-width: 78%;
+  }
+}
+.dataset-actions,
+.genes {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.dataset-actions button {
+  padding: 4px;
+  min-height: 24px;
+  font-size: 10px;
+}
+.genes span {
+  border: 1px solid #c2d6e6;
+  background: #eaf3f9;
+  border-radius: 4px;
+  padding: 2px 5px;
+  font-size: 11px;
+}
+.genes .gene-marked {
+  border-color: #c26b31;
+  background: #fff0d5;
+}

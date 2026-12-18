@@ -38,6 +38,7 @@ def genetic_algorithm(
                 "sequence": best,
                 "best_fitness": observations[0]["fitness"],
                 "average_fitness": sum(item["fitness"] for item in observations) / size,
+                "worst_fitness": observations[-1]["fitness"],
             }
         )
         trace.emit(

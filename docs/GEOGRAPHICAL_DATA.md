@@ -1,27 +1,43 @@
-# Islamabad geographical data
+# Pakistan geographical data and routing packs
 
-The bundled WGS84 extract covers longitude 73.125 to 73.177° E and latitude 33.636 to 33.671° N around COMSATS University Islamabad, Park Road, Chak Shahzad, and Tarlai. It contains 1,254 retained intersections and 2,697 directed road segments. It does not cover Rawalpindi. The source data was acquired on 17 December 2026. [OpenStreetMap bounded source extract](https://api.openstreetmap.org/api/0.6/map?bbox=73.125,33.636,73.177,33.671)
+V5 acquired the public Geofabrik Pakistan PBF on 18 December 2026 Pakistan time. The PBF reports replication timestamp `2026-12-17T21:20:51Z` and SHA-256 `d1b3226c635f37882ea7d7f203459e13b615455d36eb32337458498eee2f6090`. It is the public extract without contributor-account metadata. [Geofabrik Pakistan download](https://download.geofabrik.de/asia/pakistan.html)
 
-The Overpass servers queried during preparation returned errors. The shipped cache comes from a single bounded OpenStreetMap API response. Its SHA-256 is `a563923b7e44a1f2b5c6415ba0910615491f36223c90119bf5c23385d3bb2bc5`. Use a supplied local export or one bounded Overpass export to rebuild. The preparation script strips contributor metadata, retains selected driving and contextual map tags, clips ways at the boundary, and uses OSMnx 2.2.0 to consolidate non-intersection vertices while preserving edge geometries. The result carries source way identifiers, posted speed tags where available, mapped one-way direction, physical corridor IDs, and separate IDs for parallel directed arcs. Routing executes in the project's Python algorithms. [OSMnx user reference](https://osmnx.readthedocs.io/en/latest/user-reference.html)
+Routing packs are bounded urban extracts. The bounds use west, south, east, north in WGS84. The city selector shows the chosen city and a dashed outline indicates its routing extent. The Islamabad and Rawalpindi city markers activate the same metropolitan pack. The Park Road lesson uses the separately verified V4 extract.
+
+| Routing region | Bounds | Road vertices | Directed edges | Mapped facilities |
+|---|---|---:|---:|---:|
+| Islamabad–Rawalpindi | 72.93, 33.51, 73.24, 33.79 | 90,606 | 219,327 | 253 |
+| Lahore | 74.19, 31.39, 74.48, 31.66 | 133,872 | 344,141 | 349 |
+| Karachi | 66.89, 24.78, 67.26, 25.09 | 170,987 | 481,357 | 1,541 |
+| Peshawar | 71.39, 33.91, 71.72, 34.11 | 31,216 | 78,573 | 106 |
+| Faisalabad | 72.94, 31.30, 73.22, 31.56 | 57,535 | 162,760 | 134 |
+| Multan | 71.32, 30.06, 71.63, 30.34 | 40,801 | 104,927 | 125 |
+| Quetta | 66.88, 30.08, 67.13, 30.34 | 30,826 | 75,175 | 32 |
+| Hyderabad | 68.22, 25.28, 68.52, 25.51 | 19,445 | 52,562 | 92 |
+| Swabi | 72.36, 34.02, 72.58, 34.22 | 2,508 | 5,797 | 2 |
+| Park Road classroom pack | 73.125, 33.636, 73.177, 33.671 | 1,254 | 2,697 | 9 |
+
+See the [measurements file](../artifacts/v5/measurements.json) for compressed byte sizes, hospital counts, input digests, and per-city verified routes. The V4 source and digest are preserved in the [V4 audit](V4_COMPLETION_AUDIT.md) and original Git checkpoint.
+
+## Build or update regional data
+
+The installed application uses the shipped packs as-is. The optional preparation dependencies and these commands work with a supplied copy of the PBF.
 
 ```bash
 .venv/bin/python -m pip install -r requirements-geography.txt
-.venv/bin/python scripts/prepare_geography.py /path/to/your-bounded.osm \
-  --acquired 2026-12-17 \
-  --source-url 'https://api.openstreetmap.org/api/0.6/map?bbox=73.125,33.636,73.177,33.671'
+.venv/bin/python -m scripts.manage_regions download
+.venv/bin/python -m scripts.extract_regions .local/geography/download/pakistan.osm.pbf .run/regions
+.venv/bin/python -m scripts.build_regions .run/regions --output .run/prepared
+.venv/bin/python -m scripts.manage_regions install swabi .run/prepared/swabi.json.gz
+.venv/bin/python -m scripts.manage_regions verify swabi
 ```
 
-The release includes the prepared GeoJSON-compatible graph bundle under `data/geography/islamabad.json`. Two independent builds from the saved source produced identical bytes. The bundle SHA-256 is `9a9a335468417117dafafaf379bdb61827a46947e3eb0176cf19bfe306c8654d`. FastAPI validates it and MapLibre draws vector layers locally. No public tiles, font endpoints, or basemap service requests are needed. The interface shows the cached map and backend connection separately. A request to an attribution link opens the external OpenStreetMap website only when chosen.
+In the dataset manager, **Update** downloads the fixed Geofabrik source, processes the chosen region in the background, validates the prepared gzip pack, and activates it atomically. The manager shows downloaded bytes and the processing stage. Cancelling stops the maintenance subprocess. **Remove** disables a routing pack locally, moves any override to a recovery directory, and preserves the bundled copy for **Restore bundled**. CLI changes can be picked up by restarting the app. The dataset catalog shows installed status and size. Disk and download limits apply before activation.
 
-| Mapped hospital | Facility identifier |
-|---|---|
-| Shakeela Shabir Hospital | `n1668718996` |
-| Begam Jan Hospital | `n1668719004` |
-| HBS General Hospital | `n7417878942` |
-| Islamabad Medical Complex | `w263922691` |
+PyOsmium clips the PBF, and OSMnx prepares directed geometry and parallel arcs. Runtime search uses RescueRoute's Python algorithms. The offline country view includes simplified OSM motorways, trunks, and primary roads, plus Natural Earth boundaries and mapped place labels. Its dashed boxes show installed routing. For finer nationwide browsing, enable the online OpenFreeMap style explicitly. The app downloads no tiles for offline caching. [Natural Earth terms](https://www.naturalearthdata.com/about/terms-of-use/) · [OpenFreeMap integration and attribution](https://openfreemap.org/quick_start/)
 
-The four names above are OpenStreetMap labels. Road access uses the nearest retained road vertex within 200 metres, and point selection requires a vertex within 175 metres. Geographic proximity does not verify entrances or road access permissions. The dataset purposely excludes an OSM fire-station tag named “fire extinguisher”, which does not establish a verifiable fire station. The rescue units in the exercise are simulated. Live hospital status, bed availability, traffic, speed changes, emergencies, road closures, and GPS locations are outside the dataset.
+## Licensing and interpretation
 
-Where a supported numeric posted speed is present, routing uses it. Else it uses a documented class default in `scripts/prepare_geography.py`. Times are model estimates. OSM completeness, local vehicle access restrictions, and intersection turn restrictions require independent verification for operational use. The graph models direction and parallel arcs. It does not include OSM turn-restriction relations or emergency priority maneuvers.
+OpenStreetMap roads and facilities are © OpenStreetMap contributors and released under the ODbL. Retain attribution and the database share-alike obligations for derivative dataset distributions. Natural Earth context is public domain. The default shipped map requires no API keys. Satellite imagery and elevation rendering require a separately authorized provider and are unavailable in this release. [OpenStreetMap copyright and ODbL](https://www.openstreetmap.org/copyright) · [OSMF attribution guidance](https://osmfoundation.org/wiki/Attribution_Guidelines)
 
-The bundled geographical database is derived from © OpenStreetMap contributors and distributed under the ODbL. Preserve attribution and the database share-alike obligations when redistributing a derivative. The application source is separate from the OSM database. [OpenStreetMap copyright and ODbL](https://www.openstreetmap.org/copyright) · [OSMF attribution guidelines](https://osmfoundation.org/wiki/Attribution_Guidelines)
+The project uses numeric posted speeds where available and otherwise applies road-class estimates. It models direction and parallel arcs, and filters known restricted-access ways. OSM completeness, transient traffic, and legal vehicle access require independent verification. Turn-restriction relations are outside the graph model. Hospital access is a nearby mapped road vertex, and facility records carry no verified live capacity, equipment, or status. Regional facility addresses are generally absent from the prepared packs.

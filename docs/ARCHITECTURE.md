@@ -25,3 +25,13 @@ The simulation holds one active mission per local API process. The asyncio lock 
 CSP filters incident domains by equipment, type, capacity, simulated hospital resources, route reachability, and time. The solver chooses the smallest remaining domain, forward-checks future choices, and rolls back failed assignments. Route-order optimization computes each directed pair once before evaluating candidate permutations. SWI-Prolog receives fixed server-generated facts and recursively derives reachability. Python chaining provides working memory and proof results for the selected incident.
 
 Scenarios and measured results persist to SQLite. Geographical changes and the current vehicle position are in-memory simulation state. See [geographical data](GEOGRAPHICAL_DATA.md) and the [verification audit](COMPLETION_AUDIT.md).
+
+## V5 regional data and execution records
+
+A fixed region type binds every geographic request to a routing pack. Islamabad and Rawalpindi share the `metro` identifier. Map browsing and detailed route overlays use separate local data products. The loader validates metadata, coordinates, bounds, lengths, IDs, geometry, and expansion size before constructing adjacency lists and a spatial bucket index. The process caches two recently loaded datasets. An active mission also holds the graph it is using. Per-region mission slots isolate runtime state, and regional scenario imports retain their dataset identifier.
+
+The national overview draws real major roads with local Natural Earth context. The city map sends a smaller initial street layer and loads detailed streets near the viewport when zoomed in. Route and trace overlays resolve exact directed IDs through the local geometry API. Browser navigation and playback do not run the pathfinder.
+
+Execution history stores inputs, measured computation, bounded trace and output in SQLite. The browser shows recorded replay independently of Python execution. An origin-validated live socket streams sampled backend events where computation lasts long enough to observe them. City-specific reports and execution history use bound SQL parameters.
+
+The manager runs a single allowlisted maintenance process. It stages new compressed packs, validates them before activation, and supports cancellation and recovery. Host, origin, body, deadline, concurrency, and source allowlists remain in place.

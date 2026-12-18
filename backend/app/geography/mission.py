@@ -10,10 +10,13 @@ from .scenario import allocate, facility_access
 
 
 class Mission:
-    def __init__(self, scenario, algorithm, objective, allocation=None):
+    def __init__(self, scenario, algorithm, objective, allocation=None, incident_id=None):
         self.scenario, self.algorithm, self.objective = scenario, algorithm, objective
         self.allocation = allocation or allocate(scenario)
-        self.incident = scenario.emergencies[0]
+        self.data = dataset(scenario.region)
+        self.incident = next(
+            (item for item in scenario.emergencies if item.id == incident_id), scenario.emergencies[0]
+        )
         chosen = self.allocation["assignments"].get(self.incident.id)
         self.unit = next((unit for unit in scenario.units if unit.id == chosen), None)
         self.phase = "response"
@@ -27,7 +30,7 @@ class Mission:
         self.route = None
         self.previous = None
         self.replan = None
-        self.position = dataset().nodes[self.node]
+        self.position = self.data.nodes[self.node]
         self.bearing = 0.0
         self.events = []
         self.revision = 0
@@ -46,14 +49,14 @@ class Mission:
         self.revision += 1
 
     def graph(self):
-        return self.scenario.conditions.network(self.objective)
+        return self.scenario.conditions.network(self.objective, self.scenario.region)
 
     def plan(self, origin=None):
         self.route = search(self.graph(), origin or self.node, self.goal, self.algorithm)
         self.edge_index = 0
         if origin is None:
             self.offset = 0.0
-            self.position = dataset().nodes[self.node]
+            self.position = self.data.nodes[self.node]
         if not self.route["path"]:
             self.status = "unreachable"
             self.add_event(
@@ -81,7 +84,7 @@ class Mission:
             raise ValueError(f"Cannot {action} a mission that is {self.status}.")
 
     def close(self, identifier):
-        roads = dataset().edges
+        roads = self.data.edges
         if identifier not in roads or len(self.scenario.conditions.closures) >= 100:
             raise ValueError("Choose a cached road segment and keep at most 100 closures.")
         corridor = roads[identifier].road.corridor
@@ -92,8 +95,8 @@ class Mission:
         self.scenario.conditions.closures.append(identifier)
         name = roads[identifier].road.name or "the selected road segment"
         self.add_event("closure", f"Simulation closed {name} in both mapped directions of this segment.")
-        if self.status not in {"ready", "moving", "paused", "held"} or not intended_closure(
-            old, corridor
+        if self.status not in {"ready", "moving", "paused", "held"} or not any(
+            roads[key].road.corridor == corridor for key in old
         ):
             return
         # Keep the actual position while finishing an open current segment.
@@ -129,16 +132,32 @@ class Mission:
                 "The closure intersected the current route. The vehicle is held for review of the alternative.",
             )
 
+    def reopen(self, identifier):
+        if identifier not in self.data.edges:
+            raise ValueError("Choose a cached road segment.")
+        corridor = self.data.edges[identifier].road.corridor
+        closes = self.scenario.conditions.closures
+        active = [key for key in closes if self.data.edges[key].road.corridor == corridor]
+        if not active:
+            return
+        self.scenario.conditions.closures = [key for key in closes if key not in active]
+        self.add_event("reopened", "The simulated road closure was removed.")
+        if self.status == "unreachable" and self.unit:
+            self.plan()
+            if self.route["path"]:
+                self.status = "held"
+                self.add_event("replan", "An open route is now available. Resume when ready.")
+
     def remaining(self):
         remaining = self.route["edge_ids"][self.edge_index :] if self.route else []
         graph = self.graph()
         values = graph.describe(remaining)
         if remaining:
-            segment = dataset().edges[remaining[0]]
+            segment = self.data.edges[remaining[0]]
             completed = self.offset / segment.meters
             values["distance_m"] = max(0, round(values["distance_m"] - self.offset, 2))
             values["travel_seconds"] = max(
-                0, round(values["travel_seconds"] - completed * segment.seconds, 2)
+                0, round(values["travel_seconds"] - completed * graph.travel_time(segment), 2)
             )
             values["path_cost"] = max(
                 0, round(values["path_cost"] - completed * graph.price(segment), 6)
@@ -158,7 +177,7 @@ class Mission:
             (degrees(atan2((b[0] - a[0]) * cos(radians(a[1])), b[1] - a[1])) + 360) % 360
         )
 
-    def tick(self, seconds):
+    def tick(self, seconds, may_enter=None):
         if self.status != "moving" or not self.route:
             return
         self.revision += 1
@@ -167,7 +186,7 @@ class Mission:
             if self.edge_index == len(self.route["edge_ids"]):
                 if self.phase == "response" and self.incident.transport:
                     self.phase = "transport"
-                    self.goal = facility_access()[self.scenario.facility][0]
+                    self.goal = facility_access(self.scenario.region)[self.scenario.facility][0]
                     self.add_event(
                         "pickup",
                         "Reached the emergency. Simulated pickup complete; planning transport to the mapped hospital access point.",
@@ -182,8 +201,10 @@ class Mission:
                         else "Reached the emergency. Simulated on-site response complete.",
                     )
                 continue
-            segment = dataset().edges[self.route["edge_ids"][self.edge_index]]
-            velocity = segment.meters / segment.seconds
+            segment = self.data.edges[self.route["edge_ids"][self.edge_index]]
+            if not self.offset and may_enter and not may_enter(segment.road.corridor):
+                return
+            velocity = segment.meters / self.graph().travel_time(segment)
             needed = (segment.meters - self.offset) / velocity
             used = min(needed, remaining)
             self.offset += used * velocity
@@ -196,13 +217,29 @@ class Mission:
                 self.edge_index += 1
                 self.offset = 0.0
 
+    def current_corridor(self):
+        edges = self.route["edge_ids"] if self.route else ()
+        return (
+            self.data.edges[edges[self.edge_index]].road.corridor
+            if self.edge_index < len(edges)
+            else None
+        )
+
+    def current_road(self):
+        edges = self.route["edge_ids"] if self.route else ()
+        return self.data.edges[edges[self.edge_index]].road.name if self.edge_index < len(edges) else ""
+
     def snapshot(self, trace=False):
         route = self.route
         if route and not trace:
             route = {key: value for key, value in route.items() if key != "trace"}
         return {
+            "region": self.scenario.region,
             "status": self.status,
             "phase": self.phase,
+            "speed": getattr(self, "speed", 1),
+            "destination": self.goal,
+            "current_road": self.current_road(),
             "algorithm": self.algorithm,
             "incident": self.incident.id,
             "vehicle": self.unit.id if self.unit else None,
@@ -220,5 +257,82 @@ class Mission:
         }
 
 
-def intended_closure(edges, corridor):
-    return any(dataset().edges[identifier].road.corridor == corridor for identifier in edges)
+class FleetMission:
+    """Bound concurrent responders, holding a vehicle before an occupied road segment."""
+
+    def __init__(self, scenario, algorithm, objective):
+        self.scenario, self.algorithm, self.objective = scenario, algorithm, objective
+        self.allocation = allocate(scenario)
+        self.members = [Mission(scenario.model_copy(deep=True), algorithm, objective, self.allocation)]
+        assigned = {self.members[0].unit.id} if self.members[0].unit else set()
+        self.queued = []
+        for incident in scenario.emergencies[1:]:
+            unit = self.allocation["assignments"].get(incident.id)
+            if unit in assigned:
+                self.queued.append(incident.id)
+            elif unit:
+                member = Mission(
+                    scenario.model_copy(deep=True),
+                    algorithm,
+                    objective,
+                    self.allocation,
+                    incident_id=incident.id,
+                )
+                self.members.append(member)
+                assigned.add(unit)
+        self.speed = 1
+        self.reported = False
+
+    @property
+    def status(self):
+        statuses = {member.status for member in self.members}
+        for status in ("moving", "held", "paused", "ready", "unreachable"):
+            if status in statuses:
+                return status
+        return self.members[0].status
+
+    @property
+    def revision(self):
+        return sum(member.revision for member in self.members) + int(2 * self.speed)
+
+    def tick(self, seconds):
+        for member in self.members:
+
+            def may_enter(corridor, member=member):
+                return all(
+                    other is member or not other.offset or other.current_corridor() != corridor
+                    for other in self.members
+                )
+
+            member.tick(seconds, may_enter)
+
+    def control(self, action):
+        handled = False
+        for member in self.members:
+            try:
+                member.control(action)
+                handled = True
+            except ValueError:
+                continue
+        if not handled:
+            raise ValueError(f"No vehicle can {action} from its current state.")
+
+    def close(self, edge):
+        for member in self.members:
+            member.close(edge)
+        self.scenario.conditions.closures = self.members[0].scenario.conditions.closures.copy()
+
+    def reopen(self, edge):
+        for member in self.members:
+            member.reopen(edge)
+        self.scenario.conditions.closures = self.members[0].scenario.conditions.closures.copy()
+
+    def snapshot(self, trace=False):
+        primary = self.members[0].snapshot(trace)
+        primary.update(
+            status=self.status,
+            speed=self.speed,
+            fleet=[member.snapshot() for member in self.members],
+            queued=self.queued,
+        )
+        return primary

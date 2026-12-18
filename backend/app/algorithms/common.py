@@ -2,6 +2,7 @@
 
 from contextvars import ContextVar
 from inspect import currentframe
+from os.path import basename
 from threading import Event
 from time import perf_counter
 from uuid import uuid4
@@ -50,6 +51,7 @@ class Trace:
                 "step": self.total,
                 "event": event,
                 "line": source_line or frame.f_lineno,
+                "file": basename((frame.f_back if source_line else frame).f_code.co_filename),
                 **details,
             }
             self.events.append(payload)
@@ -77,6 +79,8 @@ class SearchRun:
         self.network = getattr(city, "outgoing", None)
         self.expanded = 0
         self.peak = 0
+        self.max_depth = 0
+        self.iterations = []
 
     def transitions(self, point):
         if self.network is not None:
@@ -99,6 +103,7 @@ class SearchRun:
         self.visited.add(node)
         self.iteration_visited.add(node)
         self.expanded += 1
+        self.max_depth = max(self.max_depth, details.get("depth", 0))
         if node in self.incoming:
             self.explored_edges.add(self.incoming[node])
         self.measure_frontier(frontier)
@@ -157,4 +162,7 @@ class SearchRun:
             if not path:
                 result["path_cost"] = None
             result["explored_edges"] = len(self.explored_edges)
+            result["max_depth"] = self.max_depth
+            result["iterations"] = self.iterations
+            result["trace_total"] = self.trace.total
         return result
