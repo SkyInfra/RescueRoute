@@ -1,5 +1,6 @@
 """Fixed catalogue of routing regions and separate city browsing locations."""
 
+import os
 from pathlib import Path
 from typing import Literal
 
@@ -18,7 +19,7 @@ Region = Literal[
     "swabi",
 ]
 ROOT = Path(__file__).resolve().parents[3] / "data/geography"
-DATA_HOME = Path(__file__).resolve().parents[3] / ".local/geography"
+DATA_HOME = Path(os.environ.get("RESCUEROUTE_GEOGRAPHY_HOME", ROOT.parents[1] / ".local/geography"))
 DEFAULT_REGION = "park-road"
 PARK = (73.125, 33.636, 73.177, 33.671)
 COVERAGE = {

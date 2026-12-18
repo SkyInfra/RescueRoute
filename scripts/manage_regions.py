@@ -7,6 +7,8 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from time import monotonic
+from urllib.error import URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import uuid4
@@ -39,23 +41,37 @@ def download():
         SOURCE, headers={"User-Agent": "RescueRouteAI/5 local university dataset preparation"}
     )
     try:
-        with (
-            build_opener(RegionalRedirect()).open(request, timeout=25) as response,
-            temporary.open("wb") as file,
-        ):
-            final = urlsplit(response.geturl())
-            if final.scheme != "https" or final.hostname != "download.geofabrik.de":
-                raise ValueError("Download redirected outside the approved geographical source.")
-            total = int(response.headers.get("Content-Length", 0))
-            size = 0
-            if total > MAX_DOWNLOAD:
-                raise ValueError("The source advertises a download beyond the size cap.")
-            while block := response.read(1024 * 512):
-                size += len(block)
-                if size > MAX_DOWNLOAD:
-                    raise ValueError("The source exceeded the download cap.")
-                file.write(block)
-                print(json.dumps({"phase": "download", "bytes": size, "total": total}), flush=True)
+        deadline = monotonic() + 310
+        opener = build_opener(RegionalRedirect())
+        for attempt in range(2):
+            try:
+                with opener.open(request, timeout=45) as response, temporary.open("wb") as file:
+                    final = urlsplit(response.geturl())
+                    if final.scheme != "https" or final.hostname != "download.geofabrik.de":
+                        raise ValueError("Download redirected outside the approved geographical source.")
+                    total = int(response.headers.get("Content-Length", 0))
+                    size = 0
+                    if total > MAX_DOWNLOAD:
+                        raise ValueError("The source advertises a download beyond the size cap.")
+                    while block := response.read(1024 * 512):
+                        size += len(block)
+                        if size > MAX_DOWNLOAD:
+                            raise ValueError("The source exceeded the download cap.")
+                        if monotonic() >= deadline:
+                            raise ValueError("The Geofabrik transfer reached the download time limit.")
+                        file.write(block)
+                        print(
+                            json.dumps({"phase": "download", "bytes": size, "total": total}), flush=True
+                        )
+                    if total and size != total:
+                        raise ConnectionError("Geofabrik sent an incomplete file.")
+                break
+            except (TimeoutError, ConnectionError, URLError) as error:
+                if attempt or monotonic() >= deadline:
+                    raise ValueError(
+                        "Geofabrik could not finish the download. Retry later or restore the bundled pack."
+                    ) from error
+                print(json.dumps({"phase": "retrying_download", "bytes": 0}), flush=True)
         with temporary.open("rb") as file:
             if b"OSMHeader" not in file.read(32):
                 raise ValueError("The downloaded file is not an OSM PBF.")

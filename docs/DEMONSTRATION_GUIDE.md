@@ -37,3 +37,11 @@ Start on Park Road and keep the original short walkthrough for a guaranteed fini
 5. In Scenario Builder apply heavy congestion to a real road. Compare the measured UCS and A* time costs. In Reports reopen or export a recorded result.
 
 For the fifteen-minute presentation, spend two minutes on the country view and intercity route, four on the existing search sequence, three on optimization and CSP, two on Prolog and the Python proof, and four on dispatch and reports.
+
+## V6 presentation flow
+
+Open the local app and start on the Park Road example. In **Search Lab**, choose A* and press **Run algorithm**. Point to the blue route and the **Route found** result without waiting for replay. Show the measured distance and estimated travel time. Pause playback and use **Inspect source** to match an actual execution event and values.
+
+For the five-minute demonstration, spend about one minute on this workflow, one minute comparing BFS, UCS and A*, one minute opening real CSP and Prolog results, and two minutes on an active mission and closure. In Operations pick the simulated accident, prepare the route, dispatch, then choose a road on the remaining route. Compare the stated old and new costs and resume on the new route. The completed mission shows traveled distance, simulated duration and planned travel estimate separately.
+
+For the fifteen-minute version, use the detailed lesson sequence above. Add a shallow IDS failure, inspect a genetic crossover and a backward proof, then open a saved run from Reports. Use the fixed **View result** control to return to the conclusion after reading details. The [V6 screenshots and recordings](../artifacts/v6/README.md) show the checked workflows.

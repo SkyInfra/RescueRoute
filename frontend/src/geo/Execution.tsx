@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   ArrowDownToLine,
   Braces,
@@ -22,6 +23,7 @@ import {
   type Optimization,
   type Route,
 } from './model';
+import { compareConclusion, outcomeName } from './Outcomes';
 
 export const searchExplanation = {
   bfs: 'The FIFO queue visits intersections by increasing road-edge count. This is the fewest-edge route if a route is found.',
@@ -40,6 +42,10 @@ export function RunOutput({
   open,
   close,
   onCode,
+  comparison,
+  city,
+  onShowRoute,
+  onReplay,
 }: {
   route?: Route;
   allocation?: Allocation;
@@ -49,15 +55,21 @@ export function RunOutput({
   open: boolean;
   close: () => void;
   onCode: () => void;
+  comparison?: Route[];
+  city: string;
+  onShowRoute: () => void;
+  onReplay: () => void;
 }) {
   const output = route ?? allocation ?? inference ?? optimization;
   if (!output || !open) return null;
   const status = output.status ?? 'complete';
-  const heading = route
-    ? algorithmName[route.algorithm]
-    : allocation
-      ? 'Resource allocation'
-      : (inference?.engine ?? label(optimization?.algorithm ?? 'Optimization'));
+  const heading = comparison?.length
+    ? 'Search comparison'
+    : route
+      ? algorithmName[route.algorithm]
+      : allocation
+        ? 'Resource allocation'
+        : (inference?.engine ?? label(optimization?.algorithm ?? 'Optimization'));
   const success = ['found', 'solved', 'complete', 'proved', 'solutions'].includes(status);
   return (
     <section className="run-output" aria-label="Final algorithm output">
@@ -69,16 +81,37 @@ export function RunOutput({
       </header>
       <h2>{heading}</h2>
       <p className={success ? 'outcome-success' : 'outcome-failure'}>
-        {label(status)} · {metric(output.compute_ms)} ms computation
+        {comparison?.length
+          ? `${comparison.filter((item) => item.status === 'found').length} of ${comparison.length} searches found routes`
+          : `${outcomeName(status)} · ${metric(output.compute_ms)} ms computation`}
       </p>
-      {route && (
+      <p className="result-context">
+        {city}
+        {route?.path.length
+          ? ` · ${String(params.originName ?? params.origin ?? route.path[0])} → ${String(params.destinationName ?? params.destination ?? route.path.at(-1))}`
+          : ''}
+      </p>
+      {!!comparison?.length && <p>{compareConclusion(comparison)}</p>}
+      {route && !comparison?.length && (
         <>
           <p>
             {route.status === 'found'
               ? `${route.path_length} road segments · ${distance(route.distance_m)} · estimated ${duration(route.travel_seconds)}`
-              : 'The run returned no valid route.'}
+              : route.status === 'depth_limit' || route.status === 'budget'
+                ? 'This run reached its search limit. Increase the depth limit or try closer endpoints.'
+                : 'The run found no connected route. Check road closures or choose different endpoints.'}
           </p>
           <p className="help">{searchExplanation[route.algorithm]}</p>
+          <p className="help">
+            Objective ·{' '}
+            {
+              {
+                time: 'Estimated travel time',
+                distance: 'Road distance',
+                hazard: 'Hazard-adjusted time',
+              }[route.objective]
+            }
+          </p>
           <dl>
             <dt>Objective cost</dt>
             <dd>
@@ -99,7 +132,7 @@ export function RunOutput({
           </dl>
           {!!route.iterations?.length && (
             <details>
-              <summary>IDS iteration history</summary>
+              <summary>IDS iteration history · {route.iterations.length} completed passes</summary>
               <ol>
                 {route.iterations.map((step) => (
                   <li key={step.limit}>
@@ -125,11 +158,34 @@ export function RunOutput({
             <dt>Backtracks</dt>
             <dd>{allocation.backtracks}</dd>
           </dl>
-          {Object.entries(allocation.assignments).map(([incident, vehicle]) => (
-            <p key={incident}>
-              {label(incident)} → <strong>{label(vehicle)}</strong>
+          {Object.keys(allocation.domains).length > 0 && (
+            <table className="result-table">
+              <thead>
+                <tr>
+                  <th>Emergency</th>
+                  <th>Assigned vehicle</th>
+                </tr>
+              </thead>
+              <tbody>
+                {Object.keys(allocation.domains).map((incident) => (
+                  <tr key={incident}>
+                    <td>{label(incident)}</td>
+                    <td>
+                      {allocation.assignments[incident]
+                        ? label(allocation.assignments[incident])
+                        : 'Unassigned'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          {allocation.status !== 'solved' && (
+            <p>
+              Change the resource requirements or available vehicles in Scenario Builder, then rerun
+              allocation.
             </p>
-          ))}
+          )}
           {!!allocation.unassigned?.length && (
             <p>Unassigned · {allocation.unassigned.map(label).join(', ')}</p>
           )}
@@ -154,7 +210,25 @@ export function RunOutput({
             <dt>Termination</dt>
             <dd>{label(optimization.termination ?? status)}</dd>
           </dl>
-          {optimization.best && <p>{optimization.best.map(label).join(' → ')}</p>}
+          {!!optimization.initial?.length && (
+            <p>
+              <strong>Before</strong> · {optimization.initial.map(label).join(' → ')}
+            </p>
+          )}
+          {!!optimization.best?.length && (
+            <p>
+              <strong>After</strong> · {optimization.best.map(label).join(' → ')}
+            </p>
+          )}
+          {optimization.status === 'unreachable_pair' && (
+            <p>
+              Some incident locations have no connecting route. Change the closure or move an affected
+              incident.
+            </p>
+          )}
+          {optimization.improvement === 0 && (
+            <p>The tested candidates did not improve the starting cost.</p>
+          )}
           <p className="help">
             Candidates use cached directed road costs. A measured improvement carries no global-optimum
             guarantee.
@@ -169,6 +243,23 @@ export function RunOutput({
               : inference.conclusions?.map(label).join(' · ') ||
                 'Inspect the recorded proof and supporting facts.'}
           </p>
+          {inference.query && (
+            <p>
+              <strong>Query</strong> · {label(inference.query)}
+            </p>
+          )}
+          {inference.bindings?.slice(0, 4).map((row, i) => (
+            <p key={i}>
+              {Object.entries(row)
+                .map(([name, value]) => `${label(name)} = ${label(String(value))}`)
+                .join(' · ')}
+            </p>
+          ))}
+          {inference.bindings?.length === 0 && (
+            <p>
+              Check simulated availability, equipment, and open routes before running this query again.
+            </p>
+          )}
           {inference.road_scope && <p className="help">Road facts · {inference.road_scope}</p>}
           {inference.proof != null && (
             <details>
@@ -187,10 +278,24 @@ export function RunOutput({
         <pre>{JSON.stringify(params, null, 2)}</pre>
       </details>
       <div className="actions">
+        {!!route?.edge_ids.length && (
+          <button className="navy" onClick={onShowRoute}>
+            Show route on map
+          </button>
+        )}
+        {!!output.trace?.length && <button onClick={onReplay}>Replay trace</button>}
         <button onClick={onCode}>
           <Code2 size={14} /> Inspect source
         </button>
-        <button onClick={() => file('rescueroute-execution.json', { input: params, output })}>
+        <button
+          onClick={() =>
+            file('rescueroute-execution.json', {
+              input: params,
+              output,
+              ...(comparison?.length ? { comparison } : {}),
+            })
+          }
+        >
           <ArrowDownToLine size={14} /> Export result
         </button>
       </div>
@@ -235,7 +340,7 @@ export function CandidateTable({
   if (expansion < 0) return null;
   const next = trace.findIndex((frame, i) => i > expansion && frame.event === 'expand_node');
   const candidates = trace
-    .slice(expansion + 1, next === -1 ? undefined : next)
+    .slice(expansion + 1, Math.min(index + 1, next === -1 ? trace.length : next))
     .filter((frame) => frame.event === 'relax' || frame.event === 'reject');
   if (!candidates.length) return null;
   return (
@@ -347,10 +452,72 @@ export function ExecutionHistory({
   onReplay: () => void;
   onDelete: (id: string) => void;
 }) {
+  const [pinned, setPinned] = useState<RunData>();
+  const reference =
+    pinned && rows.some((row) => row.id === pinned.output.execution_id) ? pinned : undefined;
+  const comparison =
+    reference && selected && reference.output.execution_id !== selected.output.execution_id
+      ? [reference, selected]
+      : undefined;
+  const searchKey = (run: RunData) =>
+    JSON.stringify([
+      run.output.dataset_version,
+      run.input.region,
+      run.input.start,
+      run.input.goal,
+      run.input.objective,
+      run.input.conditions,
+      run.input.depth,
+    ]);
   return (
     <section className="reading">
       <h2>Execution history</h2>
       <a href={`/api/geo/history.csv?region=${region}`}>Download measurements CSV</a>
+      {reference && (
+        <div className="history-reference">
+          <p>Pinned result · {label(String(reference.output.algorithm))}</p>
+          <button onClick={() => setPinned(undefined)}>Clear pinned result</button>
+        </div>
+      )}
+      {comparison && (
+        <section aria-label="Saved run comparison" className="history-comparison">
+          <h3>Saved run comparison</h3>
+          <p>
+            {comparison.every((run) => typeof run.input.start === 'string') &&
+            searchKey(comparison[0]) === searchKey(comparison[1])
+              ? 'These searches used the same endpoints, dataset and road conditions.'
+              : 'These runs used different inputs or methods. Read the measurements in their own context.'}
+          </p>
+          <table className="result-table">
+            <thead>
+              <tr>
+                <th>Run</th>
+                <th>Outcome</th>
+                <th>Compute</th>
+                <th>Route</th>
+              </tr>
+            </thead>
+            <tbody>
+              {comparison.map(({ output }) => (
+                <tr key={String(output.execution_id)}>
+                  <td>{label(String(output.algorithm))}</td>
+                  <td>{outcomeName(String(output.status))}</td>
+                  <td>
+                    {typeof output.compute_ms === 'number'
+                      ? metric(output.compute_ms) + ' ms'
+                      : 'Unavailable'}
+                  </td>
+                  <td>
+                    {output.status === 'found' && typeof output.distance_m === 'number'
+                      ? distance(output.distance_m)
+                      : 'Unavailable'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
       <div className="history-list">
         {rows.map((row) => (
           <div key={row.id}>
@@ -375,6 +542,7 @@ export function ExecutionHistory({
             <button onClick={onReplay} disabled={!Array.isArray(selected.output.trace)}>
               Replay recorded execution
             </button>
+            <button onClick={() => setPinned(selected)}>Pin for comparison</button>
             <button onClick={() => file('rescueroute-history.json', selected)}>Export JSON</button>
           </div>
           <pre>

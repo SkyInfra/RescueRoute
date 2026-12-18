@@ -56,6 +56,7 @@ import {
   duration,
   file,
   geoApi as api,
+  GeoRequestError,
   label,
   metric,
   tools,
@@ -92,6 +93,7 @@ import type {
   Road,
   RunData,
 } from './model';
+import { MissionOutcome, outcomeName } from './Outcomes';
 import './geo.css';
 
 const tabs = [
@@ -284,7 +286,19 @@ function App() {
   const [historical, setHistorical] = useState<RunData>();
   const [liveFrame, setLiveFrame] = useState<Event>();
   const [resultsOpen, setResultsOpen] = useState(true);
-  const [runInputs, setRunInputs] = useState<Record<string, unknown>>({});
+  const [workspaceInputs, setWorkspaceInputs] = useState<
+    Partial<Record<Workspace, Record<string, unknown>>>
+  >({});
+  const [routeWorkspace, setRouteWorkspace] = useState<Workspace>('search');
+  const [failure, setFailure] = useState<{ workspace: Workspace; status: string; detail: string }>();
+  const [cancelling, setCancelling] = useState(false);
+  const [visibleLayers, setVisibleLayers] = useState({
+    explored: true,
+    frontier: true,
+    facilities: true,
+  });
+  const panelScroll = useRef<HTMLDivElement>(null);
+  const activeOperation = useRef(false);
   const [multi, setMulti] = useState(false);
   const [selectedVehicle, setSelectedVehicle] = useState('');
   const [traffic, setTraffic] = useState<'normal' | 'moderate' | 'heavy' | 'construction'>('heavy');
@@ -334,6 +348,7 @@ function App() {
   const [follow, setFollow] = useState(false);
   const [reveal, setReveal] = useState(false);
   const [connected, setConnected] = useState(false);
+  const [connectionLost, setConnectionLost] = useState(false);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -347,6 +362,19 @@ function App() {
   const track = useRef(false);
   const job = useRef('');
   const mounted = useRef(true);
+  const runInputs = workspaceInputs[workspace] ?? {};
+  function setRunInputs(value: Record<string, unknown>, target = workspace) {
+    setWorkspaceInputs((previous) => ({ ...previous, [target]: value }));
+  }
+  function clearResults() {
+    setRoutes([]);
+    setAllocation(undefined);
+    setOptimization(undefined);
+    setInference(undefined);
+    setFailure(undefined);
+    setWorkspaceInputs({});
+    resetPlayback();
+  }
 
   const resetPlayback = () => {
     setIndex(0);
@@ -355,6 +383,7 @@ function App() {
   };
   function adopt(scenario: Scenario) {
     setSetup(scenario);
+    clearResults();
     setRankings(undefined);
     setHistorical(undefined);
     setSelectedPlace(undefined);
@@ -380,11 +409,16 @@ function App() {
     api<Catalog>('regions')
       .then(setCatalog)
       .catch((err) => setError(err.message));
-    Promise.all([geoApi<MapData>('map'), geoApi<Scenario>('demo')])
-      .then(([map, scenario]) => {
+    Promise.all([geoApi<MapData>('map'), geoApi<Scenario>('demo'), geoApi<Mission | null>('mission')])
+      .then(([map, scenario, prior]) => {
         if (mounted.current) {
           setData(map);
           adopt(scenario);
+          if (prior) {
+            track.current = true;
+            setMission(prior);
+            setMissionTrace(prior.route?.trace ?? []);
+          }
         }
       })
       .catch((err) => setError(err.message));
@@ -458,18 +492,40 @@ function App() {
     let socket: WebSocket;
     let timer: ReturnType<typeof setTimeout>;
     let stopped = false;
+    let reconnect = false;
     const connect = () => {
       socket = new WebSocket(
         `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/api/geo/ws?region=${region}`,
       );
-      socket.onopen = () => setConnected(true);
+      socket.onopen = () => {
+        if (stopped) return;
+        setConnected(true);
+        setConnectionLost(false);
+        if (reconnect && track.current) {
+          const opened = socket;
+          geoApi<Mission | null>('mission')
+            .then((state) => {
+              if (!stopped && socket === opened && track.current && !state) {
+                track.current = false;
+                setMission(null);
+                setMissionTrace([]);
+                setNotice('The local backend restarted. Prepare a route to start another simulation.');
+              }
+            })
+            .catch(() => {
+              /* The socket retry continues if the service goes away again. */
+            });
+        }
+      };
       socket.onmessage = (message) => {
         const state = JSON.parse(message.data) as Mission;
         if (track.current && (state.region ?? 'park-road') === region) setMission(state);
       };
       socket.onclose = () => {
         if (!stopped) {
+          reconnect = true;
           setConnected(false);
+          setConnectionLost(true);
           timer = setTimeout(connect, 1200);
         }
       };
@@ -510,66 +566,78 @@ function App() {
     setNotice('');
     resetPlayback();
     window.history.replaceState({}, '', `#${next}`);
-    if (next === 'reports')
-      geoApi<HistoryRow[]>('history')
-        .then(setHistory)
-        .catch((err) => setError(err.message));
-    if (next === 'reports')
-      geoApi<Report[]>('reports')
-        .then(setReports)
-        .catch((err) => setError(err.message));
-    if (next === 'builder')
-      geoApi<Saved[]>('scenarios')
-        .then(setSaved)
-        .catch((err) => setError(err.message));
   }
   useEffect(() => {
-    if (workspace === 'reports')
-      geoApi<Report[]>('reports')
-        .then(setReports)
-        .catch((err) => setError(err.message));
-    if (workspace === 'builder')
-      geoApi<Saved[]>('scenarios')
-        .then(setSaved)
-        .catch((err) => setError(err.message));
     const onHash = () => go(initialWorkspace());
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
     // The initially selected workspace is restored once on page load.
   }, []);
   useEffect(() => {
+    let current = true;
     if (workspace === 'reports') {
-      geoApi<HistoryRow[]>('history')
-        .then(setHistory)
-        .catch((error) => setError(error.message));
-      geoApi<Report[]>('reports')
-        .then(setReports)
-        .catch((error) => setError(error.message));
+      Promise.all([geoApi<HistoryRow[]>('history'), geoApi<Report[]>('reports')])
+        .then(([runs, items]) => {
+          if (current) {
+            setHistory(runs);
+            setReports(items);
+          }
+        })
+        .catch((error) => {
+          if (current) setError(error.message);
+        });
     }
     if (workspace === 'builder')
       geoApi<Saved[]>('scenarios')
-        .then(setSaved)
-        .catch((error) => setError(error.message));
+        .then((items) => {
+          if (current) setSaved(items);
+        })
+        .catch((error) => {
+          if (current) setError(error.message);
+        });
+    return () => {
+      current = false;
+    };
   }, [workspace, region]);
-  async function during(message: string, run: () => Promise<void>) {
+  async function during(message: string, run: () => Promise<void>, execution = false) {
+    if (activeOperation.current) return;
+    activeOperation.current = true;
+    if (execution) {
+      setFailure(undefined);
+      setResultsOpen(true);
+      setCancelling(false);
+      resetPlayback();
+      panelScroll.current?.scrollTo({ top: 0 });
+    }
     setError('');
     setNotice('');
     setBusy(message);
     setLiveFrame(undefined);
-    setResultsOpen(true);
     try {
       await run();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      const detail = err instanceof Error ? err.message : String(err);
+      if (execution) {
+        const status =
+          err instanceof GeoRequestError
+            ? (err.outcome ?? (err.status === 504 ? 'execution_limit' : 'failed'))
+            : 'failed';
+        setFailure({ workspace, status, detail });
+      } else setError(detail);
+      panelScroll.current?.scrollTo({ top: 0 });
     } finally {
+      activeOperation.current = false;
+      setCancelling(false);
       setBusy('');
       job.current = '';
     }
   }
   const routeList =
-    workspace === 'search'
-      ? routes.filter((route) => route.algorithm === algorithm)
-      : routes.filter((route) => compare.includes(route.algorithm));
+    routeWorkspace !== workspace
+      ? []
+      : workspace === 'search'
+        ? routes.filter((route) => route.algorithm === algorithm)
+        : routes.filter((route) => compare.includes(route.algorithm));
   const trace =
     workspace === 'allocation'
       ? allocation?.trace
@@ -590,13 +658,13 @@ function App() {
   );
   const event = trace?.[Math.min(index, trace.length - 1)];
   useEffect(() => {
-    if (!playing) return;
+    if (!playing || index >= maxIndex) return;
     const timer = setInterval(
       () => setIndex((current) => (current < maxIndex ? current + 1 : current)),
       Math.max(30, 180 / speed),
     );
     return () => clearInterval(timer);
-  }, [playing, maxIndex, speed]);
+  }, [playing, maxIndex, speed, index >= maxIndex]);
   const ended = index >= maxIndex;
   const activeEvents = playing && !ended;
   const exploration = useMemo(
@@ -617,8 +685,15 @@ function App() {
     [routes, index],
   );
 
+  function changeInput<T>(setter: (value: T) => void, value: T) {
+    if (activeOperation.current) return;
+    clearResults();
+    setter(value);
+  }
   function configure(next: Scenario) {
     setSetup(next);
+    setRankings(undefined);
+    clearResults();
     setHospitalRoute(undefined);
   }
   function updateIncident(fields: Partial<Emergency>) {
@@ -740,8 +815,14 @@ function App() {
     }
     await during('Snapping to the cached network…', async () => {
       const [node, meters] = await geoApi<[string, number]>('snap', { position: pick.position });
-      if (tool === 'start') setStart(node);
-      if (tool === 'goal') setGoal(node);
+      if (tool === 'start') {
+        clearResults();
+        setStart(node);
+      }
+      if (tool === 'goal') {
+        clearResults();
+        setGoal(node);
+      }
       if (tool === 'vehicle') {
         updateUnit({ node });
         setStart(node);
@@ -790,85 +871,107 @@ function App() {
   }
   async function search() {
     if (!setup) return;
-    await during('Python is searching the directed road network…', async () => {
-      const list = workspace === 'compare' ? compare : [algorithm];
-      const body: GeoSearchBody = {
-        start,
-        goal,
-        objective,
-        algorithms: list,
-        conditions: setup.conditions,
-        depth,
-        job_id: crypto.randomUUID(),
-        region,
-      };
-      job.current = body.job_id;
-      setRunInputs(body);
-      setRoutes([]);
-      const values = await geoApi<Route[]>('search', body);
-      await ensureRoads(values.flatMap((route) => route.edge_ids));
-      setRoutes(values);
-      resetPlayback();
-      setPlaying(true);
-    });
+    await during(
+      'Python is searching the directed road network…',
+      async () => {
+        const list = workspace === 'compare' ? compare : [algorithm];
+        const body: GeoSearchBody = {
+          start,
+          goal,
+          objective,
+          algorithms: list,
+          conditions: setup.conditions,
+          depth,
+          job_id: crypto.randomUUID(),
+          region,
+        };
+        job.current = body.job_id;
+        setRunInputs({
+          ...body,
+          originName: nodeLabel(start, 'unit'),
+          destinationName: nodeLabel(goal, 'incident'),
+        });
+        setRouteWorkspace(workspace);
+        setRoutes([]);
+        const values = await geoApi<Route[]>('search', body);
+        await ensureRoads(values.flatMap((route) => route.edge_ids));
+        setRoutes(values);
+        resetPlayback();
+        setReveal(true);
+        setPlaying(true);
+      },
+      true,
+    );
   }
   async function optimize() {
-    await during('Computing and caching directed route costs…', async () => {
-      job.current = crypto.randomUUID();
-      setRunInputs({
-        region,
-        objective,
-        generations,
-        seed,
-        population,
-        mutation,
-        crossover,
-        conditions: setup?.conditions,
-        incidents: setup?.emergencies,
-      });
-      setOptimization(undefined);
-      setOptimization(
-        await geoApi<Optimization>('optimize', {
-          scenario: setup,
-          algorithm: optMethod,
+    await during(
+      'Computing and caching directed route costs…',
+      async () => {
+        job.current = crypto.randomUUID();
+        setRunInputs({
+          region,
           objective,
           generations,
           seed,
           population,
           mutation,
           crossover,
-          job_id: job.current,
-        }),
-      );
-      resetPlayback();
-      setPlaying(true);
-    });
+          conditions: setup?.conditions,
+          incidents: setup?.emergencies,
+        });
+        setOptimization(undefined);
+        setOptimization(
+          await geoApi<Optimization>('optimize', {
+            scenario: setup,
+            algorithm: optMethod,
+            objective,
+            generations,
+            seed,
+            population,
+            mutation,
+            crossover,
+            job_id: job.current,
+          }),
+        );
+        resetPlayback();
+        setPlaying(true);
+      },
+      true,
+    );
   }
   async function allocate() {
-    await during('Evaluating resource constraints…', async () => {
-      job.current = crypto.randomUUID();
-      setRunInputs({ region, scenario: setup });
-      setAllocation(undefined);
-      setAllocation(await geoApi<Allocation>(`allocation?job_id=${job.current}`, setup));
-      resetPlayback();
-      setPlaying(true);
-    });
+    await during(
+      'Evaluating resource constraints…',
+      async () => {
+        job.current = crypto.randomUUID();
+        setRunInputs({ region, scenario: setup });
+        setAllocation(undefined);
+        setAllocation(await geoApi<Allocation>(`allocation?job_id=${job.current}`, setup));
+        resetPlayback();
+        setPlaying(true);
+      },
+      true,
+    );
   }
   async function infer() {
-    await during('Evaluating the selected knowledge query…', async () => {
-      job.current = crypto.randomUUID();
-      setRunInputs({ region, mode: reasonMode, incident: incident?.id, scenario: setup });
-      setInference(undefined);
-      setInference(
-        await geoApi<Inference>(`reason?job_id=${job.current}`, {
-          scenario: setup,
-          mode: reasonMode,
-          incident: incident?.id,
-        }),
-      );
-      resetPlayback();
-      setPlaying(true);
-    });
+    await during(
+      'Evaluating the selected knowledge query…',
+      async () => {
+        job.current = crypto.randomUUID();
+        setRunInputs({ region, mode: reasonMode, incident: incident?.id, scenario: setup });
+        setInference(undefined);
+        setInference(
+          await geoApi<Inference>(`reason?job_id=${job.current}`, {
+            scenario: setup,
+            mode: reasonMode,
+            incident: incident?.id,
+          }),
+        );
+        resetPlayback();
+        setPlaying(true);
+      },
+      true,
+    );
   }
   async function estimate() {
     if (!setup || !hospital?.access_node || !incident) return;
@@ -891,9 +994,11 @@ function App() {
         algorithm,
         objective,
         fleet: multi,
+        incident: incident?.id,
       });
       track.current = true;
       setMission(result);
+      panelScroll.current?.scrollTo({ top: 0 });
       setMissionTrace(result.route?.trace ?? []);
       setAllocation(result.allocation);
       resetPlayback();
@@ -909,12 +1014,32 @@ function App() {
     );
   }
   async function cancel() {
-    if (job.current) await fetch(`/api/jobs/${job.current}/cancel`, { method: 'POST' });
+    if (!job.current || cancelling) return;
+    setCancelling(true);
+    try {
+      const response = await fetch(`/api/jobs/${job.current}/cancel`, { method: 'POST' });
+      if (response.status === 404) {
+        setNotice('The computation has already stopped. Waiting for the result.');
+        return;
+      }
+      if (!response.ok)
+        throw Error('Cancellation could not be requested. Wait for the operation to finish.');
+    } catch (error) {
+      setError((error as Error).message);
+      setCancelling(false);
+    }
+  }
+  function nodeLabel(node: string, preference: 'unit' | 'incident') {
+    const unit = setup?.units.find((item) => item.node === node)?.id;
+    const incident = setup?.emergencies.find((item) => item.node === node)?.id;
+    return label(
+      (preference === 'unit' ? (unit ?? incident) : (incident ?? unit)) ?? `Intersection ${node}`,
+    );
   }
   function openCode(key: string, frame = event) {
-    setSource(undefined);
+    if (sourceKey !== key) setSource(undefined);
     setSourceEvent(frame);
-    setSourceKey(sourceKey === key ? '' : key);
+    setSourceKey(key);
   }
   const openingCode =
     workspace === 'optimize'
@@ -933,8 +1058,11 @@ function App() {
             ? (mission?.algorithm ?? algorithm)
             : algorithm;
   useEffect(() => {
-    if (sourceKey === openingCode) setSourceEvent(event);
-  }, [event, sourceKey, openingCode]);
+    if (workspace === 'compare' && algorithms.includes(sourceKey as Algorithm)) {
+      const frames = routes.find((route) => route.algorithm === sourceKey)?.trace;
+      setSourceEvent(frames?.[Math.min(index, frames.length - 1)]);
+    } else if (sourceKey === openingCode) setSourceEvent(event);
+  }, [event, sourceKey, openingCode, index, workspace, routes]);
   useEffect(() => {
     if (!mission || !track.current || mission.status !== 'complete' || workspace !== 'reports') return;
     geoApi<Report[]>('reports')
@@ -943,24 +1071,30 @@ function App() {
   }, [mission, workspace]);
 
   async function intercity() {
-    await during('Routing through the connected metropolitan road graph…', async () => {
-      const origin = city?.id === 'rawalpindi' ? 'rawalpindi' : 'islamabad';
-      const destination = origin === 'islamabad' ? 'rawalpindi' : 'islamabad';
-      const trip = await geoApi<{ route: Route; start: string; goal: string }>('intercity', {
-        origin,
-        destination,
-        algorithm,
-        objective,
-      });
-      await ensureRoads(trip.route.edge_ids);
-      setStart(trip.start);
-      setGoal(trip.goal);
-      go('search');
-      setRoutes([trip.route]);
-      focus(data?.nodes[trip.start], data?.nodes[trip.goal]);
-      setRunInputs({ origin, destination, objective, region });
-      setPlaying(true);
-    });
+    await during(
+      'Routing through the connected metropolitan road graph…',
+      async () => {
+        const origin = city?.id === 'rawalpindi' ? 'rawalpindi' : 'islamabad';
+        const destination = origin === 'islamabad' ? 'rawalpindi' : 'islamabad';
+        const trip = await geoApi<{ route: Route; start: string; goal: string }>('intercity', {
+          origin,
+          destination,
+          algorithm,
+          objective,
+        });
+        await ensureRoads(trip.route.edge_ids);
+        setStart(trip.start);
+        setGoal(trip.goal);
+        go('search');
+        setRouteWorkspace('search');
+        setRoutes([trip.route]);
+        setReveal(true);
+        focus(data?.nodes[trip.start], data?.nodes[trip.goal]);
+        setRunInputs({ origin, destination, objective, region }, 'search');
+        setPlaying(true);
+      },
+      true,
+    );
   }
   function focus(...points: (Position | undefined)[]) {
     const valid = points.filter((point): point is Position => !!point);
@@ -973,22 +1107,20 @@ function App() {
     setSelectedPlace(place);
     focus(place.position);
     setQuery('');
-    if (
-      place.facility &&
-      setup?.facility !== place.facility &&
-      data?.facilities.some(
-        (item) => item.id === place.facility && item.kind === 'hospital' && item.access_node,
-      )
-    )
-      pickFacility(place.facility);
   }
   async function usePlace(action: 'start' | 'goal' | 'incident') {
     if (!selectedPlace) return;
     const point = selectedPlace;
     await during('Finding a routable intersection…', async () => {
       const [node, meters] = await geoApi<[string, number]>('snap', { position: point.position });
-      if (action === 'start') setStart(node);
-      if (action === 'goal') setGoal(node);
+      if (action === 'start') {
+        clearResults();
+        setStart(node);
+      }
+      if (action === 'goal') {
+        clearResults();
+        setGoal(node);
+      }
       if (action === 'incident') {
         updateIncident({ node });
         setGoal(node);
@@ -1044,6 +1176,7 @@ function App() {
     if (algorithms.includes(run as Algorithm)) {
       go('search');
       setAlgorithm(run as Algorithm);
+      setRouteWorkspace('search');
       setRoutes([output as unknown as Route]);
       if (typeof previous.start === 'string') setStart(previous.start);
       if (typeof previous.goal === 'string') setGoal(previous.goal);
@@ -1059,7 +1192,15 @@ function App() {
       setReasonMode(run as keyof typeof reasonModes);
       setInference(output as unknown as Inference);
     }
-    setRunInputs(previous);
+    const target = algorithms.includes(run as Algorithm)
+      ? 'search'
+      : run === 'csp'
+        ? 'allocation'
+        : run === 'hill_climbing' || run === 'genetic_algorithm'
+          ? 'optimize'
+          : 'reason';
+    setRunInputs(previous, target);
+    setReveal(true);
     setResultsOpen(true);
     setPlaying(true);
   }
@@ -1118,6 +1259,38 @@ function App() {
     );
   const mappedHospitals = data.facilities.filter((item) => item.kind === 'hospital' && item.access_node);
   const result = routeList[0];
+  const executionResult =
+    workspace === 'search' || workspace === 'compare'
+      ? result
+      : workspace === 'allocation'
+        ? allocation
+        : workspace === 'reason'
+          ? inference
+          : workspace === 'optimize'
+            ? optimization
+            : undefined;
+  const outcome = busy
+    ? cancelling
+      ? 'Cancelling computation'
+      : 'Working'
+    : failure?.workspace === workspace
+      ? outcomeName(failure.status)
+      : executionResult
+        ? outcomeName(executionResult.status ?? 'complete')
+        : workspace === 'operations' && mission
+          ? outcomeName(mission.status)
+          : 'Ready';
+  const descriptions: Record<Workspace, string> = {
+    operations: 'Choose an emergency and dispatch a simulated responder.',
+    search: 'Choose two intersections and find a route on real roads.',
+    compare: 'Run several searches on the same endpoints and road conditions.',
+    optimize: 'Improve the order in which responders visit incidents.',
+    allocation: 'Match incidents with vehicles that meet their requirements.',
+    reason: 'Ask a question about available resources and inspect the evidence.',
+    builder: 'Edit the emergencies, responders and road conditions used by the labs.',
+    reports: 'Review and export measured runs and completed missions.',
+  };
+
   const workspaceName = tabs.find(([key]) => key === workspace)?.[1];
   const localStatus = mission?.status ? label(mission.status) : 'Awaiting dispatch';
   const changeRoute = guides[guide ?? 0];
@@ -1126,7 +1299,6 @@ function App() {
   const focusedUnit = mission?.fleet?.find(
     (unit) => unit.vehicle === (selectedVehicle || mission.vehicle),
   );
-  const course = 'CSC 462 · COMSATS Islamabad';
   const selecting = tool !== 'inspect';
   const sequence = eventOrder(event);
   const candidateEdges = sequence?.flatMap(
@@ -1161,6 +1333,7 @@ function App() {
     fitToken: mapReset,
     panel: panel && !sourceKey,
     preferRoute: tool === 'close',
+    visibleLayers,
     camera,
     mode,
     location: geoPosition,
@@ -1177,7 +1350,7 @@ function App() {
         overview={!large}
         view={large ? undefined : comparisonView}
         onView={large ? undefined : setComparisonView}
-        route={route ?? (large ? mission?.route : undefined)}
+        route={route ?? (large ? currentMission?.route : undefined)}
         frame={
           (busy ? liveFrame : undefined) ??
           playback?.frame ??
@@ -1192,7 +1365,7 @@ function App() {
                 .map((frame) => frame.edge_id!)
             : undefined)
         }
-        reveal={reveal || (ended && !!route)}
+        reveal={reveal}
         mission={large ? currentMission : null}
         trackedPosition={focusedUnit?.position}
         start={workspace === 'compare' || workspace === 'search' ? start : undefined}
@@ -1243,7 +1416,7 @@ function App() {
     <>
       <div className="field-grid">
         <Field name="Origin">
-          <select value={start} onChange={(e) => setStart(e.target.value)}>
+          <select value={start} onChange={(e) => changeInput(setStart, e.target.value)}>
             {!setup.units.some((item) => item.node === start) && (
               <option value={start}>Map intersection · {start}</option>
             )}
@@ -1255,7 +1428,7 @@ function App() {
           </select>
         </Field>
         <Field name="Destination">
-          <select value={goal} onChange={(e) => setGoal(e.target.value)}>
+          <select value={goal} onChange={(e) => changeInput(setGoal, e.target.value)}>
             {![
               ...setup.emergencies.map((item) => item.node),
               ...mappedHospitals.map((item) => item.access_node),
@@ -1286,7 +1459,10 @@ function App() {
   const routingOptions = (
     <div className="field-grid">
       <Field name="Objective">
-        <select value={objective} onChange={(e) => setObjective(e.target.value as Objective)}>
+        <select
+          value={objective}
+          onChange={(e) => changeInput(setObjective, e.target.value as Objective)}
+        >
           <option value="time">Estimated time</option>
           <option value="distance">Road distance</option>
           <option value="hazard">Hazard-adjusted time</option>
@@ -1297,7 +1473,7 @@ function App() {
           <select
             value={algorithm}
             onChange={(e) => {
-              setAlgorithm(e.target.value as Algorithm);
+              changeInput(setAlgorithm, e.target.value as Algorithm);
               resetPlayback();
             }}
           >
@@ -1311,7 +1487,13 @@ function App() {
       )}
       {((workspace === 'compare' && compare.includes('ids')) ||
         (workspace === 'search' && algorithm === 'ids')) && (
-        <NumberField name="IDS depth limit" value={depth} min={0} max={40} set={setDepth} />
+        <NumberField
+          name="IDS depth limit"
+          value={depth}
+          min={0}
+          max={40}
+          set={(value) => changeInput(setDepth, value)}
+        />
       )}
     </div>
   );
@@ -1412,9 +1594,8 @@ function App() {
     return (
       <>
         <td>{label(route.status)}</td>
-        <td>
-          {route.explored_edges} / {route.expanded}
-        </td>
+        <td>{route.expanded}</td>
+        <td>{route.unique ?? '—'}</td>
         <td>{metric(route.path_length)}</td>
         <td>{route.path_cost == null ? '—' : distance(route.distance_m)}</td>
         <td>{route.path_cost == null ? '—' : duration(route.travel_seconds)}</td>
@@ -1454,6 +1635,7 @@ function App() {
             <button
               key={key}
               aria-current={workspace === key ? 'page' : undefined}
+              disabled={!!busy}
               onClick={() => go(key)}
             >
               <Icon size={16} />
@@ -1493,7 +1675,11 @@ function App() {
           </button>
           <span className={connected ? 'online' : 'offline'}>
             <span />
-            {connected ? 'Backend connected' : 'Connecting to backend'}
+            {connected
+              ? 'Backend connected'
+              : connectionLost
+                ? 'Live connection lost · retrying'
+                : 'Connecting to backend'}
           </span>
         </div>
       </div>
@@ -1554,7 +1740,9 @@ function App() {
                   <X size={15} />
                 </button>
               ) : (
-                <span>MAP</span>
+                <button aria-label="Use my location" title="Use my location" onClick={locateMe}>
+                  <Crosshair size={15} />
+                </button>
               )}
             </div>
             {query && (
@@ -1611,6 +1799,12 @@ function App() {
                 <div className="actions">
                   <button onClick={() => usePlace('start')}>Use as origin</button>
                   <button onClick={() => usePlace('goal')}>Use as destination</button>
+                  {selectedPlace.facility &&
+                    mappedHospitals.some((item) => item.id === selectedPlace.facility) && (
+                      <button onClick={() => pickFacility(selectedPlace.facility!)}>
+                        Choose as mission hospital
+                      </button>
+                    )}
                   <button onClick={() => usePlace('incident')}>Place incident here</button>
                 </div>
               </div>
@@ -1725,13 +1919,54 @@ function App() {
                 <PanelRightClose size={17} />
               </button>
             </div>
-            <div className="panel-scroll">
-              <h1>{workspace === 'operations' ? 'Emergency operations' : workspaceName}</h1>
-              <div className="subtitle">
-                {workspace === 'operations'
-                  ? 'Plan a simulated rescue on real Islamabad roads.'
-                  : course}
+            <div className="outcome-strip" aria-live="polite">
+              <div>
+                <small>
+                  {cityName}
+                  {workspace === 'search' || workspace === 'operations'
+                    ? ` · ${algorithmName[mission && workspace === 'operations' ? mission.algorithm : algorithm]}`
+                    : ''}
+                </small>
+                <strong>{outcome}</strong>
               </div>
+              {(executionResult ||
+                failure?.workspace === workspace ||
+                (workspace === 'operations' && mission)) && (
+                <button
+                  onClick={() => {
+                    setResultsOpen(true);
+                    panelScroll.current?.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                >
+                  View result
+                </button>
+              )}
+              {executionResult && (
+                <button
+                  onClick={() =>
+                    panelScroll.current
+                      ?.querySelector('[data-execution-inputs]')
+                      ?.scrollIntoView({ block: 'start' })
+                  }
+                >
+                  Inputs
+                </button>
+              )}
+            </div>
+            <div className="panel-scroll" ref={panelScroll}>
+              <h1>{workspace === 'operations' ? 'Emergency operations' : workspaceName}</h1>
+              <p className="subtitle">{descriptions[workspace]}</p>
+              {failure?.workspace === workspace && !busy && (
+                <section className="run-output" role="alert">
+                  <h2>{outcomeName(failure.status)}</h2>
+                  <p>{failure.detail}</p>
+                  <p>
+                    {failure.status === 'cancelled'
+                      ? 'Your inputs are ready if you want to run again.'
+                      : 'Review the inputs or try a smaller search. If the service is disconnected, restart the local launcher.'}
+                  </p>
+                </section>
+              )}
               {error && (
                 <div role="alert" className="feedback error">
                   {error}
@@ -1745,7 +1980,11 @@ function App() {
               {busy && (
                 <div role="status" className="feedback">
                   {busy}
-                  {job.current && <button onClick={cancel}>Cancel job</button>}
+                  {job.current && (
+                    <button disabled={cancelling} onClick={cancel}>
+                      {cancelling ? 'Cancelling…' : 'Cancel job'}
+                    </button>
+                  )}
                 </div>
               )}
               {busy && liveFrame && (
@@ -1764,8 +2003,10 @@ function App() {
                         ? 'Replaying recorded trace'
                         : traceExists && !ended
                           ? 'Replay paused'
-                          : result || allocation || inference || optimization
-                            ? 'Execution ready to inspect'
+                          : executionResult
+                            ? traceExists
+                              ? 'Replay finished'
+                              : 'Result ready'
                             : 'Ready to run'}{' '}
                     · {cityName}
                   </p>
@@ -1775,14 +2016,25 @@ function App() {
                     optimization={workspace === 'optimize' ? optimization : undefined}
                     inference={workspace === 'reason' ? inference : undefined}
                     params={runInputs}
+                    comparison={workspace === 'compare' ? routeList : undefined}
+                    city={cityName}
+                    onShowRoute={() => {
+                      setReveal(true);
+                      if (workspace === 'search' && result?.path.length)
+                        focus(data.nodes[result.path[0]], data.nodes[result.path.at(-1)!]);
+                    }}
+                    onReplay={() => {
+                      setIndex(0);
+                      setPlaying(true);
+                    }}
                     open={resultsOpen && !busy}
                     close={() => setResultsOpen(false)}
                     onCode={() => openCode(openingCode)}
                   />
-                  {!resultsOpen && (
+                  {!resultsOpen && executionResult && (
                     <button onClick={() => setResultsOpen(true)}>View complete output</button>
                   )}
-                  {(result || allocation || optimization || inference) && (
+                  {executionResult && (
                     <button
                       onClick={() => {
                         setResultsOpen(false);
@@ -1800,6 +2052,14 @@ function App() {
               )}
               {workspace === 'operations' && (
                 <>
+                  {mission && observed && (
+                    <MissionOutcome
+                      mission={mission}
+                      vehicle={observed}
+                      resume={() => control('start')}
+                      locate={() => focus(data.nodes[observed.incident_node ?? ''])}
+                    />
+                  )}
                   <div className="operation-state">
                     <Radio size={16} />
                     <div>
@@ -1934,20 +2194,6 @@ function App() {
                       <p>{eventText(event)}</p>
                     </details>
                   )}
-                  {mission?.replan && (
-                    <Summary>
-                      <strong>Route recalculation</strong>
-                      <p>
-                        {mission.status === 'unreachable'
-                          ? 'No open alternative. Vehicle held.'
-                          : `Distance change ${metric(mission.replan.distance_delta_m)} m · time change ${metric(mission.replan.time_delta_s)} s`}
-                      </p>
-                      <small>
-                        Grey dashes mark the previous route. Red marks the closed segment. Blue marks the
-                        available route.
-                      </small>
-                    </Summary>
-                  )}
                   {!!mission?.remaining.edge_ids.length && (
                     <Field name="Close a segment on the remaining route">
                       <select
@@ -2029,6 +2275,7 @@ function App() {
               )}
               {(workspace === 'search' || workspace === 'compare') && (
                 <>
+                  <h2 data-execution-inputs>Run inputs</h2>
                   <p className="help">
                     {workspace === 'search'
                       ? algorithmDescription[algorithm]
@@ -2043,7 +2290,8 @@ function App() {
                           key={item}
                           aria-pressed={compare.includes(item)}
                           onClick={() => {
-                            setCompare(
+                            changeInput(
+                              setCompare,
                               compare.includes(item)
                                 ? compare.filter((value) => value !== item)
                                 : [...compare, item],
@@ -2083,7 +2331,8 @@ function App() {
                             <tr>
                               <th>Search</th>
                               <th>Status</th>
-                              <th>Roads / nodes</th>
+                              <th>Expanded</th>
+                              <th>Unique</th>
                               <th>Edges</th>
                               <th>Distance</th>
                               <th>ETA</th>
@@ -2125,6 +2374,7 @@ function App() {
               )}
               {workspace === 'optimize' && (
                 <>
+                  <h2 data-execution-inputs>Run inputs</h2>
                   <p className="help">
                     Visit the simulated incidents from {label(setup.units[0].id)} using cached pairwise
                     directed road costs.
@@ -2133,7 +2383,7 @@ function App() {
                     <select
                       value={optMethod}
                       onChange={(e) => {
-                        setOptMethod(e.target.value as typeof optMethod);
+                        changeInput(setOptMethod, e.target.value as typeof optMethod);
                         setOptimization(undefined);
                         resetPlayback();
                       }}
@@ -2149,10 +2399,16 @@ function App() {
                       value={generations}
                       min={1}
                       max={40}
-                      set={setGenerations}
+                      set={(value) => changeInput(setGenerations, value)}
                     />
                     {optMethod === 'genetic_algorithm' && (
-                      <NumberField name="Random seed" value={seed} min={0} max={2000000} set={setSeed} />
+                      <NumberField
+                        name="Random seed"
+                        value={seed}
+                        min={0}
+                        max={2000000}
+                        set={(value) => changeInput(setSeed, value)}
+                      />
                     )}
                   </div>
                   <div className="actions">
@@ -2168,7 +2424,7 @@ function App() {
                         value={population}
                         min={4}
                         max={30}
-                        set={setPopulation}
+                        set={(value) => changeInput(setPopulation, value)}
                       />
                       <Field name="Mutation rate">
                         <input
@@ -2177,7 +2433,7 @@ function App() {
                           max={1}
                           step={0.05}
                           value={mutation}
-                          onChange={(e) => setMutation(+e.target.value)}
+                          onChange={(e) => changeInput(setMutation, +e.target.value)}
                         />
                       </Field>
                       <Field name="Crossover rate">
@@ -2187,7 +2443,7 @@ function App() {
                           max={1}
                           step={0.05}
                           value={crossover}
-                          onChange={(e) => setCrossover(+e.target.value)}
+                          onChange={(e) => changeInput(setCrossover, +e.target.value)}
                         />
                       </Field>
                     </div>
@@ -2241,6 +2497,7 @@ function App() {
               )}
               {workspace === 'allocation' && (
                 <>
+                  <h2 data-execution-inputs>Run inputs</h2>
                   <p className="help">
                     Minimum Remaining Values, forward checking and backtracking apply simulated
                     availability, equipment, vehicle type, capacity, reachability, budget and hospital
@@ -2287,12 +2544,16 @@ function App() {
               )}
               {workspace === 'reason' && (
                 <>
+                  <h2 data-execution-inputs>Run inputs</h2>
                   <p className="help">
                     Query geographical relationships and simulated capabilities. The advisor uses
                     educational rules.
                   </p>
                   <Field name="Simulated incident">
-                    <select value={incidentIndex} onChange={(e) => setIncidentIndex(+e.target.value)}>
+                    <select
+                      value={incidentIndex}
+                      onChange={(e) => changeInput(setIncidentIndex, +e.target.value)}
+                    >
                       {setup.emergencies.map((item, i) => (
                         <option key={item.id} value={i}>
                           {label(item.id)}
@@ -2304,7 +2565,7 @@ function App() {
                     <select
                       value={reasonMode}
                       onChange={(e) => {
-                        setReasonMode(e.target.value as keyof typeof reasonModes);
+                        changeInput(setReasonMode, e.target.value as keyof typeof reasonModes);
                         setInference(undefined);
                         resetPlayback();
                       }}
@@ -2684,6 +2945,7 @@ function App() {
               {workspace === 'reports' && (
                 <>
                   <ExecutionHistory
+                    key={region}
                     rows={history}
                     region={region}
                     selected={historical}
@@ -2763,8 +3025,16 @@ function App() {
               {source?.source.split('\n').map((line, i) => (
                 <div
                   key={i}
-                  ref={i + 1 === sourceEvent?.line ? codeLine : undefined}
-                  className={i + 1 === sourceEvent?.line ? 'line-active' : ''}
+                  ref={
+                    sourceEvent?.file === source?.file && i + 1 === sourceEvent?.line
+                      ? codeLine
+                      : undefined
+                  }
+                  className={
+                    sourceEvent?.file === source?.file && i + 1 === sourceEvent?.line
+                      ? 'line-active'
+                      : ''
+                  }
                 >
                   <span>{i + 1}</span>
                   {line || ' '}
@@ -2778,22 +3048,29 @@ function App() {
             <i className="legend-incident" />
             Incident
           </span>
-          <span>
-            <i className="legend-hospital" />
-            Hospital access
-          </span>
+          <button
+            aria-pressed={visibleLayers.facilities}
+            onClick={() => setVisibleLayers({ ...visibleLayers, facilities: !visibleLayers.facilities })}
+          >
+            <i className="legend-hospital" /> Hospitals
+          </button>
           <span>
             <i className="legend-route" />
             Route
           </span>
-          <span>
-            <i className="legend-explore" />
-            Explored
-          </span>
-          <span>
-            <i className="legend-frontier" />
-            Frontier
-          </span>
+          <button
+            aria-pressed={visibleLayers.explored}
+            onClick={() => setVisibleLayers({ ...visibleLayers, explored: !visibleLayers.explored })}
+          >
+            <i className="legend-explore" /> Visited roads
+          </button>
+          <button
+            title="Intersections waiting to be explored"
+            aria-pressed={visibleLayers.frontier}
+            onClick={() => setVisibleLayers({ ...visibleLayers, frontier: !visibleLayers.frontier })}
+          >
+            <i className="legend-frontier" /> Waiting to explore
+          </button>
           <span>
             <i className="legend-closed" />
             Closure
@@ -2805,7 +3082,15 @@ function App() {
             <div>
               <strong>{workspace === 'operations' ? 'Mission timeline' : 'Execution replay'}</strong>
               <span>
-                {workspace === 'operations' ? localStatus : event ? label(event.event) : 'Awaiting run'}
+                {workspace === 'operations'
+                  ? localStatus
+                  : busy
+                    ? 'Computing'
+                    : ended && traceExists
+                      ? 'Replay finished'
+                      : event
+                        ? label(event.event)
+                        : 'Awaiting run'}
               </span>
             </div>
           </div>
@@ -2871,7 +3156,7 @@ function App() {
                 title="Restart replay"
                 disabled={!traceExists}
                 onClick={() => {
-                  resetPlayback();
+                  setIndex(0);
                   setPlaying(true);
                 }}
               >

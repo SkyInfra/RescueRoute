@@ -1,4 +1,4 @@
-# RescueRoute AI V5
+# RescueRoute AI V6
 
 **Intelligent Emergency Response and Geospatial Decision Support**
 
@@ -19,6 +19,8 @@ Install Python 3.12, Node.js with npm, and SWI-Prolog. On macOS use `brew instal
 
 Open [RescueRoute AI](http://127.0.0.1:5173), [backend health](http://127.0.0.1:8000/api/health), or [the API documentation](http://127.0.0.1:8000/docs). After setup, the bundled maps and academic workflows use local files and loopback. Use `./scripts/rescueroute status` to check the services or `./scripts/rescueroute stop` to stop them.
 
+V6 shows the computed route and final result immediately, then replays the recorded algorithm separately. The fixed result control returns to the outcome after scrolling. Check the closure impact and the final mission summary in Operations.
+
 Use the city selector to browse Pakistan or activate an installed routing pack. Islamabad and Rawalpindi share one connected graph. Lahore, Karachi, Peshawar, Faisalabad, Multan, Quetta, Hyderabad, and Swabi each use separate bounded packs. The app shows routing boundaries. Routes connecting other cities require separate connected data. The [archived grid teaching lab](http://127.0.0.1:5173/legacy.html) remains available.
 
 The Search Lab and Compare workspaces replay recorded Python events on real roads. Operations runs simulated dispatch and rerouting. Optimization, Allocation, and Reasoning show their own inputs, decisions, final results, and source. Reports can reopen recorded runs and export their data. Choose **Presentation** for larger result labels and **Guided demo** for the walkthrough.
@@ -32,6 +34,7 @@ The Search Lab and Compare workspaces replay recorded Python events on real road
 .venv/bin/python -m scripts.benchmark_regions
 ```
 
+- [Functional verification matrix](docs/FUNCTIONAL_AUDIT.md)
 - [Completion audit and evidence](docs/COMPLETION_AUDIT.md)
 - [Geographical coverage, data management, and license](docs/GEOGRAPHICAL_DATA.md)
 - [Five- and fifteen-minute demonstration](docs/DEMONSTRATION_GUIDE.md)

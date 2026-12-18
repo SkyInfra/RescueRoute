@@ -126,7 +126,9 @@ export type Route = {
   trace?: Event[];
   trace_truncated: boolean;
 };
-export type Measures = Pick<Route, 'edge_ids' | 'distance_m' | 'travel_seconds' | 'path_cost'>;
+export type Measures = Pick<Route, 'edge_ids' | 'distance_m' | 'travel_seconds' | 'path_cost'> & {
+  cost_unit?: string;
+};
 export type Allocation = {
   execution_id?: string;
   compute_ms?: number;
@@ -143,6 +145,11 @@ export type Mission = {
   speed?: number;
   current_road?: string;
   destination?: string;
+  hospital_name?: string;
+  incident_node?: string;
+  estimated_travel_s?: number | null;
+  replan_count?: number;
+  road_change?: { name: string; affected: boolean; reopened: boolean };
   fleet?: Mission[];
   status: string;
   phase: string;
@@ -248,8 +255,10 @@ export const tools: Record<MapTool, string> = {
 };
 export const distance = (value: number) =>
   value >= 1000 ? `${(value / 1000).toFixed(2)} km` : `${Math.round(value)} m`;
-export const duration = (value: number) =>
-  value >= 60 ? `${Math.floor(value / 60)}m ${Math.round(value % 60)}s` : `${Math.round(value)} s`;
+export const duration = (value: number) => {
+  const seconds = Math.round(value);
+  return seconds >= 60 ? `${Math.floor(seconds / 60)}m ${seconds % 60}s` : `${seconds} s`;
+};
 export const metric = (value: number | null | undefined) =>
   value == null ? '—' : new Intl.NumberFormat('en', { maximumFractionDigits: 2 }).format(value);
 export const label = (value: string) => value.replaceAll('_', ' ');
@@ -262,6 +271,15 @@ export function file(name: string, data: unknown) {
   link.download = name;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 500);
+}
+export class GeoRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly outcome?: string,
+  ) {
+    super(message);
+  }
 }
 export async function geoApi<T>(path: string, body?: unknown): Promise<T> {
   const response = await fetch(
@@ -277,12 +295,14 @@ export async function geoApi<T>(path: string, body?: unknown): Promise<T> {
   if (!response.ok) {
     const data = await response.json().catch(() => null);
     const detail = data?.detail;
-    throw new Error(
+    throw new GeoRequestError(
       typeof detail === 'string'
         ? detail
         : Array.isArray(detail)
           ? detail.map((item) => item.msg).join(' · ')
           : `Local service returned HTTP ${response.status}.`,
+      response.status,
+      response.headers.get('X-Execution-Outcome') ?? undefined,
     );
   }
   return response.json() as Promise<T>;

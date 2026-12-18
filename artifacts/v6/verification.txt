@@ -1,0 +1,50 @@
+RescueRoute V6 verification excerpts
+
+Python regression suite
+102 passed, 1 warning in 38.23s
+
+Chrome complete run before test port correction
+  ✓   1 tests/application.spec.ts:3:1 › all ten screens navigate and command center renders a live Pixi city (12.1s)
+  ✓   2 tests/application.spec.ts:28:1 › search runs against Python and exposes actual trace and source (1.7s)
+  ✓   3 tests/application.spec.ts:42:1 › live mission pauses, advances a tick and resumes with a route (2.9s)
+  ✓   4 tests/application.spec.ts:56:1 › optimization, CSP, Prolog and expert reasoning yield real results (5.2s)
+  ✓   5 tests/application.spec.ts:73:1 › editor paints, undoes, saves and reloads a custom city (2.4s)
+  ✓   6 tests/application.spec.ts:89:1 › disconnected state is surfaced without fabricated live values (362ms)
+  ✓   7 tests/application.spec.ts:96:1 › weighted comparison and analytics report the actual cheapest route (3.3s)
+  ✓   8 tests/application.spec.ts:109:1 › genetic fitness, backward proof and Prolog source are available (3.6s)
+  ✓   9 tests/application.spec.ts:125:1 › complete disaster mission delivers four victims and writes the mission report (6.7s)
+  ✓  10 tests/demo-readiness.spec.ts:35:1 › command links, navigation collapse, map zoom, grid, pan and reset (11.4s)
+  ✓  11 tests/demo-readiness.spec.ts:83:1 › all five searches have different replay states and matching Python source (14.0s)
+  ✓  12 tests/demo-readiness.spec.ts:172:1 › live step moves on the assigned route and a manual blockage changes it (5.4s)
+  ✓  13 tests/demo-readiness.spec.ts:215:1 › comparison selects algorithms and advances synchronized trace (2.1s)
+  ✓  14 tests/demo-readiness.spec.ts:232:1 › optimization shows accepted swaps, real fitness and every genetic operator (5.2s)
+  ✓  15 tests/demo-readiness.spec.ts:265:1 › allocation shows domain pruning, rejection, backtracking and a valid result (1.0s)
+  ✓  16 tests/demo-readiness.spec.ts:286:1 › Prolog templates query real SWI-Prolog, bind variables and expose recursive rules (5.9s)
+  ✓  17 tests/demo-readiness.spec.ts:321:1 › expert system presents forward facts, backward proof and Prolog conclusions (863ms)
+  ✓  18 tests/demo-readiness.spec.ts:337:1 › analytics refreshes, filters, expands reports and exports JSON (609ms)
+  ✓  19 tests/demo-readiness.spec.ts:353:1 › editor validates imports, edits incident and victim parameters, exports and resets (3.4s)
+  ✓  20 tests/demo-readiness.spec.ts:429:1 › compact viewport keeps every screen within horizontal bounds (882ms)
+  ✓  22 tests/demo-readiness.spec.ts:487:1 › map fallback supports grid, zoom and coordinate selection without canvas graphics (3.4s)
+  ✓  23 tests/v2.spec.ts:3:1 › fresh city launcher starts the flagship and plays real plans before dispatch (4.2s)
+  ✓  24 tests/v2.spec.ts:34:1 › guided steps open a scoped algorithm and the real source inspector (3.7s)
+  ✓  25 tests/v2.spec.ts:55:1 › direct city tools place an incident and keep the centralized grid in sync (1.7s)
+  ✓  26 tests/v6-results.spec.ts:3:1 › result appears in view, stays visible during replay, and clears on input change (3.5s)
+  ✓  27 tests/v6-results.spec.ts:33:1 › failure and cancelled responses replace previous results and allow retry (2.2s)
+  ✓  28 tests/v6-results.spec.ts:72:1 › saved executions can be pinned and compared without rerunning them (2.7s)
+  ✓  29 tests/v6-results.spec.ts:100:1 › loss and restoration of the live socket are visible while the local map remains usable (2.3s)
+  ✓  30 tests/v6-results.spec.ts:116:1 › geolocation permission and layer controls are explicit, with recovery outside the pack (2.3s)
+  ✓  31 tests/geospatial.spec.ts:15:1 › Islamabad offline flagship with geographical AI and all eight workspaces (43.1s)
+  ✓  32 tests/geospatial.spec.ts:153:1 › MacBook and phone map layout remains operable (4.2s)
+  ✓  33 tests/v5-regions.spec.ts:28:1 › Pakistan offline overview, connected corridor and switching city packs (33.7s)
+  ✓  34 tests/v5-regions.spec.ts:100:1 › visible actual algorithm outputs, replay and exports (12.2s)
+    Error: page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:8001/docs
+  1 failed
+  33 passed (3.7m)
+
+Chrome affected case after test port correction (isolated API port 8011)
+  ✓  1 tests/demo-readiness.spec.ts:449:1 › Chrome with external networking blocked still runs local search and Prolog (8.8s)
+  1 passed (11.7s)
+
+TypeScript and Vite production build
+(!) Some chunks are larger than 500 kB after minification. Consider:
+✓ built in 5.17s

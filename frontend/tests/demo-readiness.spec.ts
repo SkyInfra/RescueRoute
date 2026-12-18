@@ -475,7 +475,8 @@ test('Chrome with external networking blocked still runs local search and Prolog
     await select(page, /Query template/).selectOption('connections');
     await button(page, 'Execute query').click();
     await expect(page.getByText(/\d+ solutions/)).toBeVisible();
-    const docs = await page.goto('http://127.0.0.1:8001/docs');
+    const apiPort = process.env.RESCUEROUTE_TEST_API_PORT ?? '8001';
+    const docs = await page.goto(`http://127.0.0.1:${apiPort}/docs`);
     expect(docs?.ok()).toBe(true);
     await expect(page.getByRole('heading', { name: 'RescueRoute', exact: false }).first()).toBeVisible();
     expect(external).toEqual([]);

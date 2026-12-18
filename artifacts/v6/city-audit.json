@@ -1,0 +1,132 @@
+[
+  {
+    "city": "Islamabad",
+    "region": "metro",
+    "center": [
+      73.0479,
+      33.6844
+    ],
+    "facility": "Advanced International Hospital G-8 Markaz",
+    "roadDistanceM": 397.89,
+    "routedHospital": "Max Health Hospital",
+    "vehicleMovedM": 133.33,
+    "workflowMs": 15154
+  },
+  {
+    "city": "Rawalpindi",
+    "region": "metro",
+    "center": [
+      73.0479,
+      33.5651
+    ],
+    "facility": "Officers Family Ward CMH Rawalpindi",
+    "roadDistanceM": 214.28,
+    "routedHospital": "Combined Military Hospital",
+    "vehicleMovedM": 66.67,
+    "workflowMs": 4939
+  },
+  {
+    "city": "Lahore",
+    "region": "lahore",
+    "center": [
+      74.343,
+      31.551
+    ],
+    "facility": "Mother Care Center",
+    "roadDistanceM": 17.79,
+    "routedHospital": "Defence National Hospital",
+    "vehicleMovedM": 102.14,
+    "workflowMs": 12065
+  },
+  {
+    "city": "Karachi",
+    "region": "karachi",
+    "center": [
+      67.035,
+      24.861
+    ],
+    "facility": "Cantonment General Hospital",
+    "roadDistanceM": 98.36,
+    "routedHospital": "Zainab Panjwani Memorial Hospital",
+    "vehicleMovedM": 111.11,
+    "workflowMs": 19654
+  },
+  {
+    "city": "Peshawar",
+    "region": "peshawar",
+    "center": [
+      71.577,
+      34.008
+    ],
+    "facility": "103",
+    "roadDistanceM": 9.72,
+    "routedHospital": "Al Haj.Siraj Mh & sons Khatna Clinic",
+    "vehicleMovedM": 33.33,
+    "workflowMs": 7241
+  },
+  {
+    "city": "Faisalabad",
+    "region": "faisalabad",
+    "center": [
+      73.08,
+      31.421
+    ],
+    "facility": "Faisalabad Institute of Cardiology",
+    "roadDistanceM": 24.67,
+    "routedHospital": "Faisalabad Institute of Cardiology",
+    "vehicleMovedM": 66.67,
+    "workflowMs": 13137
+  },
+  {
+    "city": "Multan",
+    "region": "multan",
+    "center": [
+      71.468,
+      30.197
+    ],
+    "facility": "Civil Hospital",
+    "roadDistanceM": 36.55,
+    "routedHospital": "Civil Hospital",
+    "vehicleMovedM": 33.33,
+    "workflowMs": 7333
+  },
+  {
+    "city": "Quetta",
+    "region": "quetta",
+    "center": [
+      66.996,
+      30.184
+    ],
+    "facility": "Railway Hospital",
+    "roadDistanceM": 249.65,
+    "routedHospital": "Imdad Hospital",
+    "vehicleMovedM": 133.33,
+    "workflowMs": 5987
+  },
+  {
+    "city": "Hyderabad",
+    "region": "hyderabad",
+    "center": [
+      68.369,
+      25.392
+    ],
+    "facility": "Lady Dufferin Hospital",
+    "roadDistanceM": 170.07,
+    "routedHospital": "Lady Dufferin Hospital",
+    "vehicleMovedM": 66.67,
+    "workflowMs": 6736
+  },
+  {
+    "city": "Swabi",
+    "region": "swabi",
+    "center": [
+      72.47,
+      34.12
+    ],
+    "facility": "Shahmansoor Hospital / شامنصورھسپتال",
+    "roadDistanceM": 63.76,
+    "routedHospital": "Bacha Khan Medical Complex, Shahmansor, Swabi",
+    "vehicleMovedM": 66.67,
+    "workflowMs": 3856
+  }
+]

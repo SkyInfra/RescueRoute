@@ -109,6 +109,7 @@ export function DatasetManager({
   const [state, setState] = useState('');
   const [job, setJob] = useState<{
     phase: string;
+    action?: string;
     region?: string;
     bytes?: number;
     total?: number;
@@ -178,6 +179,40 @@ export function DatasetManager({
         OpenStreetMap routing is available inside the published bounds. Installed packs work offline.
         Dataset tools in the repository prepare and validate updates.
       </p>
+      {job?.phase && job.phase !== 'idle' && (
+        <p role="status">
+          {catalog?.regions.find((pack) => pack.id === job.region)?.name ?? job.region} ·{' '}
+          {job.phase === 'complete'
+            ? job.action === 'remove'
+              ? 'Disabled locally'
+              : 'Validated and available'
+            : job.phase.replaceAll('_', ' ')}
+          {job.bytes != null ? ` · ${(job.bytes / 1_000_000).toFixed(1)} MB` : ''}
+          {job.total ? ` / ${(job.total / 1_000_000).toFixed(1)} MB` : ''}
+          {job.detail && ` · ${job.detail}`}
+          {working && (
+            <button
+              onClick={() => geoApi('dataset/cancel', {}).catch((error) => setState(error.message))}
+            >
+              Cancel dataset task
+            </button>
+          )}
+        </p>
+      )}
+      {state && <p role="status">{state}</p>}
+      {details && (
+        <div className="reading">
+          <strong>{details.name}</strong>
+          <p>
+            {details.nodes.toLocaleString()} intersections · {details.edges.toLocaleString()} directed
+            roads · {details.facilities} facilities
+          </p>
+          <p>
+            Bounds {details.bounds.join(', ')} · {details.version ?? 'Park Road classroom release'}
+          </p>
+          <small>Acquired {details.acquired} · OpenStreetMap / ODbL</small>
+        </div>
+      )}
       <div className="dataset-list">
         {catalog?.regions.map((pack) => (
           <div key={pack.id}>
@@ -221,35 +256,6 @@ export function DatasetManager({
           </div>
         ))}
       </div>
-      {job?.phase && job.phase !== 'idle' && (
-        <p role="status">
-          {job.region} · {job.phase}
-          {job.bytes != null ? ` · ${(job.bytes / 1_000_000).toFixed(1)} MB` : ''}
-          {job.total ? ` / ${(job.total / 1_000_000).toFixed(1)} MB` : ''}
-          {job.detail && ` · ${job.detail}`}
-          {working && (
-            <button
-              onClick={() => geoApi('dataset/cancel', {}).catch((error) => setState(error.message))}
-            >
-              Cancel dataset task
-            </button>
-          )}
-        </p>
-      )}
-      {state && <p role="status">{state}</p>}
-      {details && (
-        <div className="reading">
-          <strong>{details.name}</strong>
-          <p>
-            {details.nodes.toLocaleString()} intersections · {details.edges.toLocaleString()} directed
-            roads · {details.facilities} facilities
-          </p>
-          <p>
-            Bounds {details.bounds.join(', ')} · {details.version ?? 'Park Road classroom release'}
-          </p>
-          <small>Acquired {details.acquired} · OpenStreetMap / ODbL</small>
-        </div>
-      )}
     </section>
   );
 }

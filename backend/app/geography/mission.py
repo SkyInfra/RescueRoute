@@ -30,6 +30,9 @@ class Mission:
         self.route = None
         self.previous = None
         self.replan = None
+        self.road_change = None
+        self.replan_count = 0
+        self.leg_estimates = {}
         self.position = self.data.nodes[self.node]
         self.bearing = 0.0
         self.events = []
@@ -64,6 +67,7 @@ class Mission:
                 f"{self.algorithm.upper()} found no open directed route to the destination.",
             )
             return
+        self.leg_estimates.setdefault(self.phase, self.route["travel_seconds"])
         self.add_event(
             "route",
             f"{self.algorithm.upper()} selected {self.route['path_length']} road segments "
@@ -95,10 +99,15 @@ class Mission:
         self.scenario.conditions.closures.append(identifier)
         name = roads[identifier].road.name or "the selected road segment"
         self.add_event("closure", f"Simulation closed {name} in both mapped directions of this segment.")
-        if self.status not in {"ready", "moving", "paused", "held"} or not any(
+        affected = self.status in {"ready", "moving", "paused", "held"} and any(
             roads[key].road.corridor == corridor for key in old
-        ):
+        )
+        self.road_change = {"name": name, "affected": affected, "reopened": False}
+        self.replan = None
+        if not affected:
+            self.add_event("route_unchanged", "The closed segment is outside the remaining route.")
             return
+        self.replan_count += 1
         # Keep the actual position while finishing an open current segment.
         # If the current edge itself closed, resume planning at its last confirmed vertex.
         current = roads[old[0]] if old else None
@@ -141,9 +150,25 @@ class Mission:
         if not active:
             return
         self.scenario.conditions.closures = [key for key in closes if key not in active]
+        recovering = self.status == "unreachable" and self.unit is not None
+        self.road_change = {
+            "name": self.data.edges[identifier].road.name or "Unnamed road",
+            "affected": recovering,
+            "reopened": True,
+        }
+        if not recovering:
+            self.replan = None
         self.add_event("reopened", "The simulated road closure was removed.")
-        if self.status == "unreachable" and self.unit:
+        if recovering:
+            before = self.remaining()
+            self.replan_count += 1
             self.plan()
+            self.replan = {
+                "previous": before,
+                "replacement": self.remaining(),
+                "distance_delta_m": None,
+                "time_delta_s": None,
+            }
             if self.route["path"]:
                 self.status = "held"
                 self.add_event("replan", "An open route is now available. Resume when ready.")
@@ -242,6 +267,13 @@ class Mission:
             "current_road": self.current_road(),
             "algorithm": self.algorithm,
             "incident": self.incident.id,
+            "incident_node": self.incident.node,
+            "hospital_name": self.data.facilities[self.scenario.facility].name
+            if self.incident.transport
+            else None,
+            "estimated_travel_s": sum(self.leg_estimates.values()) if self.leg_estimates else None,
+            "replan_count": self.replan_count,
+            "road_change": self.road_change,
             "vehicle": self.unit.id if self.unit else None,
             "position": self.position,
             "bearing": self.bearing,

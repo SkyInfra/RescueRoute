@@ -5,3 +5,7 @@ V5 ships a nationwide offline browsing map, nine bounded regional routing packs,
 The geographical workspaces retain the existing Python and SWI-Prolog engines and expose result panels, source-linked replay, measured comparisons, and local execution history. The application also supports routed hospital rankings, simulated traffic, recoverable closures, and optional fleet dispatch.
 
 The initial V4 milestone is available at branch `rescueroute-v4-checkpoint` and the archived lab remains at `/legacy.html`. See the [V5 completion audit](docs/COMPLETION_AUDIT.md) for verified scope and gaps.
+
+## V6
+
+V6 adds a functional inventory with row-level evidence, automatic result visibility, explicit failure and replay outcomes, selected-incident preparation, and measurable mission completion summaries. Chrome exercised local routing, mapped hospital discovery and vehicle motion in all ten cities. An isolated Geofabrik download reached actual activation, with the active pack preserved on a subsequent cancellation. [V6 functional audit](docs/FUNCTIONAL_AUDIT.md)

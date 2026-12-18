@@ -42,6 +42,7 @@ lock = asyncio.Lock()
 class MissionInput(Input):
     scenario: Scenario
     fleet: bool = False
+    incident: str | None = Field(default=None, max_length=24)
     algorithm: Algorithm = "astar"
     objective: Objective = "time"
 
@@ -181,7 +182,7 @@ def compressed_map(region):
 
 
 async def advance(mission, seconds):
-    mission.tick(seconds)
+    await asyncio.to_thread(mission.tick, seconds)
     if mission.status == "complete" and not mission.reported:
         await asyncio.to_thread(storage.record_report, "geo_mission", mission.snapshot())
         mission.reported = True
@@ -207,7 +208,9 @@ def geography_router(compute, origins):
             result = await compute(method, request, job_id=job_id, stream=True)
         except HTTPException as exc:
             error = exc
-            status = {504: "execution_limit", 409: "cancelled"}.get(exc.status_code, "failed")
+            status = (exc.headers or {}).get("X-Execution-Outcome") or (
+                "execution_limit" if exc.status_code == 504 else "failed"
+            )
             result = {"status": status, "detail": str(exc.detail), "algorithm": algorithm}
         elapsed = (perf_counter() - clock_start) * 1000
         finished = datetime.now(UTC).isoformat()
@@ -425,6 +428,7 @@ def geography_router(compute, origins):
         async with lock:
             if pack_jobs.busy(region):
                 raise HTTPException(409, "Wait for maintenance on this routing region to finish.")
+            discard = None
             if region not in missions and len(missions) >= 3:
                 discard = next(
                     (key for key, entry in missions.items() if entry.status != "moving"), None
@@ -433,14 +437,24 @@ def geography_router(compute, origins):
                     raise HTTPException(
                         409, "Pause one of the three moving missions before preparing another."
                     )
-                del missions[discard]
+            scenario = request.scenario.model_copy(deep=True)
+            if request.incident is not None:
+                chosen = next(
+                    (item for item in scenario.emergencies if item.id == request.incident), None
+                )
+                if chosen is None:
+                    raise HTTPException(422, "Select an emergency in the current scenario.")
+                scenario.emergencies.remove(chosen)
+                scenario.emergencies.insert(0, chosen)
             mission = await compute(
                 FleetMission if request.fleet else Mission,
-                request.scenario.model_copy(deep=True),
+                scenario,
                 request.algorithm,
                 request.objective,
             )
             mission.speed, mission.reported = 1, False
+            if discard is not None:
+                del missions[discard]
             missions[region] = mission
             return mission.snapshot(trace=True) | {"allocation": mission.allocation}
 

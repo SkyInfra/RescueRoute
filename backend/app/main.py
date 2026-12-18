@@ -228,7 +228,7 @@ async def compute(method, *args, job_id=None, stream=False):
         try:
             return await run_in_threadpool(calculate)
         except JobCancelled as exc:
-            raise HTTPException(409, str(exc)) from exc
+            raise HTTPException(409, str(exc), headers={"X-Execution-Outcome": "cancelled"}) from exc
         except TimeoutError as exc:
             raise HTTPException(504, str(exc)) from exc
         except ValueError as exc:

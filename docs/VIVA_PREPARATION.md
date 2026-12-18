@@ -41,3 +41,11 @@ With domain Accident={Rescue}, Medical={Ambulance, Rescue}, battery/time budget 
 **Why can I browse a city that I cannot route through?** The country map and routing graph are separately prepared. The browser can show geographical context beyond an installed graph. An intercity route requires continuous directed edges connecting both ends.
 
 **How can I prove a number came from Python?** Pause at a recorded event, inspect the emitting source line, and compare Search Lab's recorded metrics with the route's exported JSON or the execution history. Computation time and replay time describe different processes.
+
+## V6 explanation from the interface
+
+**Why is a result already visible while the timeline moves?** Python has returned. The timeline replays bounded, recorded events for explanation. Pause the replay and inspect a source line to show that these are actual events.
+
+**What happens if the inputs change mid-demonstration?** After an input edit, previous derived output is cleared. Run again to compare against the exact revised inputs. History preserves measured earlier runs independently.
+
+**What happened to the vehicle after a road closure?** The outcome names the affected road, indicates whether the remaining route changed, and reports genuine before/after costs if a route was found. Upon completion, simulated elapsed duration and originally planned travel estimates are displayed separately.

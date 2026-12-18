@@ -39,3 +39,16 @@ The simulation exhibits an intelligent agent's perceive–plan–act cycle throu
 | 14 | Inspect initial facts and fired rules, then switch to backward chaining. | Derived conclusions or a proof tree with supporting facts and unresolved branches. |
 
 The V5 browser execution tests use the real local API and the [benchmarks](../artifacts/v5/measurements.json) record exact routes, measured search work, and dataset loading. Both the simulation and the guided explanation preserve the perceive–plan–act loop and make simulation status explicit.
+
+## V6 output audit
+
+V6 records the final output for all five search algorithms, both optimizers, allocation, Prolog, and forward and backward chaining. Search traces and emitting sources demonstrate Python collections and control flow. The V6 Chrome result test compares visible metrics with the HTTP response, verifies that replay preserves the result, and verifies that changing inputs clears the earlier computation. [V6 evidence index](../artifacts/v6/README.md) · [Functional audit and remaining gaps](FUNCTIONAL_AUDIT.md)
+
+| Topic | Entry points to show | Evidence and scope |
+| --- | --- | --- |
+| Python revision and collections | `Mission.tick`, `bfs`, `dfs`, `ucs` and `astar` | Follow loops and dataclass fields, then match the deque, stack and heap to a recorded expansion. |
+| Search and optimization | `bfs`, `dfs`, `ids`, `depth_limited`, `ucs`, `astar`, `hill_climbing`, `genetic_algorithm`, `order_crossover` and `swap_mutation` | Replay the fixed Park Road lesson and the seed-42 optimizer. The browser results and Python checks cover the outputs and recorded operators. |
+| CSP | `solve_csp` and `assign_domains` | View geographical resource rejection and assignment. Use the archived classroom case to demonstrate rollback. |
+| First-order logic and inference | `eligible/2`, `suitable_vehicle/2`, `reachable/2` and `recommendation/4` | Show variables binding to actual returned constants and derive a multi-edge connection recursively. The application exposes a fixed set of predicates. |
+| Expert systems | `forward_chaining`, `backward_chaining` and `recommendation/4` | Compare the fired-rule sequence and the proof tree for fixed policy facts, then run the SWI-Prolog recommendation query. |
+| Intelligent agent | `Mission.close`, `Mission.plan` and `Mission.tick` | Close the demonstrated road, inspect the changed plan, then watch the responder move in the simulated environment. The offline city audit covers actual local roads in all ten installed cities. |

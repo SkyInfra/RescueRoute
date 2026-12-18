@@ -54,7 +54,10 @@ test('Pakistan offline overview, connected corridor and switching city packs', a
   const data = await response.json();
   expect(data.route.distance_m).toBeGreaterThan(10_000);
   await expect(page.getByRole('region', { name: 'Final algorithm output' })).toContainText('A*');
-  await page.getByRole('button', { name: 'Route', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Route', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   await capture(page, info, '02-connected-metro');
 
   for (const city of ['Lahore', 'Karachi', 'Swabi']) {
@@ -65,7 +68,10 @@ test('Pakistan offline overview, connected corridor and switching city packs', a
     const [route] = await (await reply).json();
     expect(route.status).toBe('found');
     expect(route.region).toBe(city.toLowerCase());
-    await page.getByRole('button', { name: 'Route', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Route', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     await capture(page, info, `03-${city.toLowerCase()}`);
   }
 
@@ -113,7 +119,10 @@ test('visible actual algorithm outputs, replay and exports', async ({ page }, in
     await final.getByRole('button', { name: 'Inspect source' }).click();
     await expect(page.locator('.source-lines')).toContainText(`def ${algorithm}`);
     await page.getByRole('button', { name: 'Close AI source' }).click();
-    await page.getByRole('button', { name: 'Route', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Route', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     await capture(page, info, `search-${algorithm}`);
   }
   const download = page.waitForEvent('download');

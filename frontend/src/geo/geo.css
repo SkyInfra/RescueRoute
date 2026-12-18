@@ -1359,3 +1359,114 @@ thead {
   border-color: #c26b31;
   background: #fff0d5;
 }
+
+.outcome-strip {
+  flex: none;
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 14px;
+  background: #eef5f8;
+  border-bottom: 1px solid #c9dce8;
+}
+.outcome-strip small,
+.outcome-strip strong {
+  display: block;
+}
+.outcome-strip small {
+  font-size: 10px;
+  color: #425970;
+}
+.outcome-strip strong {
+  font-size: 14px;
+  color: #133c5c;
+  text-transform: capitalize;
+}
+.outcome-strip button {
+  min-height: 28px;
+  font-size: 11px;
+}
+.panel-scroll {
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.panel-scroll > * {
+  flex-shrink: 0;
+}
+.run-output {
+  padding: 11px 12px;
+  border-color: #aac6d7;
+  border-top: 4px solid #175480;
+}
+.run-output h2 {
+  font-size: 19px;
+  line-height: 1.2;
+}
+.run-output .outcome-success,
+.run-output .outcome-failure {
+  font-size: 14px;
+}
+.result-context {
+  color: #345470;
+  line-height: 1.4;
+}
+.run-output .result-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  row-gap: 8px;
+}
+.result-grid dt {
+  color: #45617b;
+  font-size: 10px;
+}
+.result-grid dd {
+  margin-top: 2px;
+  text-align: left;
+}
+.result-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 6px 0;
+}
+.result-table th,
+.result-table td {
+  text-align: left;
+  padding: 5px;
+  border-bottom: 1px solid #ccdce6;
+}
+.road-outcome {
+  margin: 7px 0 4px;
+  padding-top: 8px;
+  border-top: 1px solid #bed3df;
+}
+.map-legend button {
+  min-height: 20px;
+  padding: 1px 4px;
+  font-size: 10px;
+  gap: 4px;
+  border-color: transparent;
+  background: transparent;
+}
+.map-legend button[aria-pressed='false'] {
+  opacity: 0.62;
+  text-decoration: line-through;
+}
+@media (max-width: 650px) {
+  .outcome-strip {
+    min-height: 33px;
+    padding: 3px 8px;
+  }
+  .outcome-strip small {
+    display: none;
+  }
+  .outcome-strip strong {
+    font-size: 11px;
+  }
+  .outcome-strip button {
+    min-height: 24px;
+  }
+  .map-legend button {
+    min-height: 17px;
+  }
+}

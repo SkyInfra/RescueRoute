@@ -40,6 +40,7 @@ type Props = {
   view?: MapView;
   onView?: (view: MapView) => void;
   preferRoute: boolean;
+  visibleLayers: { explored: boolean; frontier: boolean; facilities: boolean };
   mode: MapMode;
   camera?: Camera;
   location?: Position;
@@ -367,8 +368,8 @@ function updateLayers(map: maplibregl.Map, props: Props) {
         properties: { image, selected, bearing, facility },
       });
   };
-  emit(props.explored ?? [], 'exploration');
-  emit(props.frame?.frontier_edges ?? [], 'frontier');
+  if (props.visibleLayers.explored) emit(props.explored ?? [], 'exploration');
+  if (props.visibleLayers.frontier) emit(props.frame?.frontier_edges ?? [], 'frontier');
   if (typeof props.frame?.edge_id === 'string') emit([props.frame.edge_id], 'candidate');
   emit(props.mission?.previous_edges ?? [], 'old');
   props.mission?.fleet?.forEach((unit) => emit(unit.remaining.edge_ids, 'overlay', '#278b8a'));
@@ -403,12 +404,13 @@ function updateLayers(map: maplibregl.Map, props: Props) {
             : 'unit';
       point(data.nodes[unit.node], marker, active);
     });
-  data.facilities
-    .filter((item) => item.kind === 'hospital')
-    .forEach((item) => {
-      const selected = item.id === props.scenario.facility;
-      point(item.position, selected ? 'station' : 'hospital', selected, undefined, item.id);
-    });
+  if (props.visibleLayers.facilities)
+    data.facilities
+      .filter((item) => item.kind === 'hospital')
+      .forEach((item) => {
+        const selected = item.id === props.scenario.facility;
+        point(item.position, selected ? 'station' : 'hospital', selected, undefined, item.id);
+      });
   if (props.start) point(data.nodes[props.start], 'origin');
   if (props.goal) point(data.nodes[props.goal], 'destination');
   if (props.frame?.current_node) point(data.nodes[props.frame.current_node], 'current', true);

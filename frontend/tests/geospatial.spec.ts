@@ -78,7 +78,10 @@ test('Islamabad offline flagship with geographical AI and all eight workspaces',
       await expect(page.locator('.line-active')).toHaveCount(1);
       await capture(page, info, '02-search-code');
       await page.getByRole('button', { name: 'Close AI source' }).click();
-      await page.getByRole('button', { name: 'Route', exact: true }).click();
+      await expect(page.getByRole('button', { name: 'Route', exact: true })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
       await capture(page, info, '02-search-route');
     }
   }
@@ -133,7 +136,9 @@ test('Islamabad offline flagship with geographical AI and all eight workspaces',
   await capture(page, info, '09-active-replan');
   await page.getByRole('button', { name: 'Resume vehicle' }).click();
   await expect(state).toContainText('complete', { timeout: 60_000 });
-  await expect(page.getByText(/Simulated hospital transport complete/)).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Mission outcome' })).toContainText(
+    'Simulated hospital transport complete.',
+  );
   await capture(page, info, '10-hospital-arrival');
   await workspace(page, 'Reports');
   await expect(page.getByText(/mission ·/).first()).toBeVisible();
