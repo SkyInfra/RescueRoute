@@ -2,7 +2,10 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 
 test.use({
-  viewport: { width: 1280, height: 800 },
+  viewport:
+    process.env.RESCUEROUTE_FINAL_EVIDENCE === '1'
+      ? { width: 1440, height: 900 }
+      : { width: 1280, height: 800 },
   video: process.env.RESCUEROUTE_RECORD_AUTO === '1' ? 'on' : 'off',
 });
 
@@ -185,6 +188,10 @@ test('ambulance replays genuine Python search with control, source and synchroni
   for (const [index, method] of methods.entries()) {
     await search.getByLabel('Inspect algorithm').selectOption(method);
     await expect(search.locator(`[data-search="${method}"]`)).toHaveAttribute('data-operation', /.+/);
+    if (process.env.RESCUEROUTE_FINAL_EVIDENCE === '1') {
+      await search.locator('.trace-data').scrollIntoViewIfNeeded();
+      await page.screenshot({ path: info.outputPath(`autonomous-${method}.png`) });
+    }
     await search.getByRole('button', { name: `View ${names[index]} source`, exact: true }).click();
     const source = page.getByLabel('AI source code');
     await expect(source.getByRole('heading')).toHaveText(`${method}.py`);

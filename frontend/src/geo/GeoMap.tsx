@@ -22,7 +22,13 @@ import {
 } from './model';
 
 export type MapView = { center: Position; zoom: number };
-export type MapPick = { position: Position; edge?: string; facility?: string; name?: string };
+export type MapPick = {
+  position: Position;
+  edge?: string;
+  facility?: string;
+  name?: string;
+  responder?: string;
+};
 type Props = {
   data: MapData;
   scenario: Scenario;
@@ -107,6 +113,65 @@ function icon(
   g.textBaseline = 'middle';
   g.fillText(text, width / 2, height / 2, width - 5);
   map.addImage(id, g.getImageData(0, 0, canvas.width, canvas.height), { pixelRatio: 2 });
+}
+
+function responderIcons(map: maplibregl.Map) {
+  for (const [kind, tint] of [
+    ['ambulance', '#1d4ed8'],
+    ['firetruck', '#b43c18'],
+    ['rescue', '#63369a'],
+  ]) {
+    if (map.hasImage(kind)) continue;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 76;
+    const context = canvas.getContext('2d')!;
+    context.scale(2, 2);
+    context.fillStyle = tint;
+    context.strokeStyle = '#ffffff';
+    context.lineWidth = 2.4;
+    context.beginPath();
+    context.arc(19, 19, 16, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
+    context.fillStyle = '#ffffff';
+    context.beginPath();
+    context.moveTo(8, 14);
+    context.lineTo(21, 14);
+    context.lineTo(21, 17);
+    context.lineTo(26, 17);
+    context.lineTo(30, 22);
+    context.lineTo(30, 25);
+    context.lineTo(8, 25);
+    context.closePath();
+    context.fill();
+    context.fillStyle = tint;
+    for (const x of [13, 25]) {
+      context.beginPath();
+      context.arc(x, 25, 2.5, 0, Math.PI * 2);
+      context.fill();
+    }
+    context.lineWidth = 1.8;
+    context.strokeStyle = tint;
+    context.beginPath();
+    if (kind === 'ambulance') {
+      context.moveTo(11, 19);
+      context.lineTo(18, 19);
+      context.moveTo(14.5, 15.5);
+      context.lineTo(14.5, 22.5);
+    } else if (kind === 'firetruck') {
+      context.moveTo(10, 21);
+      context.lineTo(19, 16);
+      context.moveTo(12, 22);
+      context.lineTo(21, 17);
+    } else {
+      context.moveTo(10, 21);
+      context.lineTo(14, 16);
+      context.lineTo(18, 21);
+    }
+    context.stroke();
+    map.addImage(kind, context.getImageData(0, 0, 76, 76), { pixelRatio: 2 });
+  }
+  icon(map, 'heading', '▲', '#fff', '#0b1220', true);
 }
 
 function addLayers(map: maplibregl.Map, data: MapData) {
@@ -382,9 +447,7 @@ function addLayers(map: maplibregl.Map, data: MapData) {
   icon(map, 'destination', 'B', '#fff', '#1e7570', true);
   icon(map, 'current', '•', '#fff', '#ac741d', true);
   icon(map, 'vehicle', '➤', '#fff', '#1767bc', true);
-  icon(map, 'ambulance', '+', '#fff', '#1767bc', true);
-  icon(map, 'firetruck', 'F', '#fff', '#ad4116', true);
-  icon(map, 'rescue', 'R', '#fff', '#6c39a5', true);
+  responderIcons(map);
   icon(map, 'private-location', '•', '#fff', '#7847a9', true);
   icon(map, 'unit', '•', '#fff', '#345e7e', true);
   icon(map, 'rejected', '×', '#fff', '#ae343b', true);
@@ -419,7 +482,12 @@ function addLayers(map: maplibregl.Map, data: MapData) {
     id: 'operation-points',
     type: 'symbol',
     source: 'operation-points',
-    filter: ['all', ['has', 'image'], ['!=', ['get', 'image'], 'hospital']],
+    filter: [
+      'all',
+      ['has', 'image'],
+      ['!=', ['get', 'image'], 'hospital'],
+      ['!=', ['get', 'image'], 'heading'],
+    ],
     layout: {
       'icon-image': ['get', 'image'],
       'icon-size': ['case', ['get', 'selected'], 1.16, 0.89],
@@ -434,6 +502,20 @@ function addLayers(map: maplibregl.Map, data: MapData) {
         ['literal', [-13, 11]],
         ['literal', [0, 0]],
       ],
+    },
+  });
+  map.addLayer({
+    id: 'dispatch-heading',
+    type: 'symbol',
+    source: 'operation-points',
+    filter: ['==', ['get', 'image'], 'heading'],
+    layout: {
+      'icon-image': 'heading',
+      'icon-size': 0.47,
+      'icon-allow-overlap': true,
+      'icon-offset': [0, -44],
+      'icon-rotate': ['get', 'bearing'],
+      'icon-rotation-alignment': 'map',
     },
   });
   map.addLayer({
@@ -484,12 +566,13 @@ function updateLayers(map: maplibregl.Map, props: Props) {
     bearing?: number,
     facility?: string,
     vehicleLabel?: string,
+    responder?: string,
   ) => {
     if (coords)
       points.push({
         type: 'Feature',
         geometry: { type: 'Point', coordinates: coords },
-        properties: { image, selected, bearing, facility, vehicleLabel },
+        properties: { image, selected, bearing, facility, vehicleLabel, responder },
       });
   };
   if (props.visibleLayers.explored) emit(props.explored ?? [], 'exploration');
@@ -615,7 +698,16 @@ function updateLayers(map: maplibregl.Map, props: Props) {
     for (const entry of props.dispatchFleet) {
       const label = 'dispatch-label-' + entry.id;
       icon(map, label, entry.id.replaceAll('_', ' '), '#17314a', '#f9fff6');
-      point(entry.motion.position, entry.type, true, 0, undefined, label);
+      point(entry.motion.position, entry.type, true, 0, undefined, label, entry.id);
+      point(
+        entry.motion.position,
+        'heading',
+        false,
+        entry.motion.bearing,
+        undefined,
+        undefined,
+        entry.id,
+      );
     }
   } else if (props.mission?.position) {
     point(props.mission.position, 'vehicle', true, props.mission.bearing - 90);
@@ -797,10 +889,12 @@ export function GeoMap(props: Props) {
           : undefined;
       const edge = route || features.find((item) => ['road-hit', 'detail-hit'].includes(item.layer.id));
       const facility = features.find((item) => item.properties?.facility);
+      const responder = features.find((item) => item.properties?.responder);
       latest.current.onPick?.({
         position: [event.lngLat.lng, event.lngLat.lat],
         edge: edge?.properties.edge,
         facility: facility?.properties.facility,
+        responder: responder?.properties.responder,
         name: edge?.properties.name,
       });
     });

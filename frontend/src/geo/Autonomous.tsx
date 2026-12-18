@@ -67,6 +67,9 @@ export type AutonomousRun = {
     requirements: { severity: string; equipment: string; vehicle_type: string } | null;
     tasks?: Record<string, { vehicle_type: string; equipment: string }>;
     population_assumed?: boolean;
+    facts?: string[];
+    forward?: Event[];
+    conclusions?: string[];
   } | null;
   hospital: Hospital | null;
   motion: ResponseMotion | null;
@@ -261,11 +264,103 @@ type Props = ReturnType<typeof useAutonomous> & {
   vehicle?: string;
   selectVehicle: (id: string) => void;
   focusDecisions: () => void;
+  presentation: boolean;
+  expertDemo: () => void;
   exploration: Exploration;
   recordedPlan: string;
   recordedOptions: { plan: Comparison; name: string }[];
   selectRecordedPlan: (id: string) => void;
 };
+
+export function AutonomousReportArchive({
+  run,
+  runs,
+  send,
+  exportReport,
+}: ReturnType<typeof useAutonomous>) {
+  const archived = runs.filter(({ status }) =>
+    ['complete', 'partial', 'failed', 'stopped', 'cancelled'].includes(status),
+  );
+  const selected = archived.find(({ id }) => id === run?.id);
+  return (
+    <section className="dispatch-card" aria-label="Autonomous mission reports">
+      <h2>Autonomous mission reports</h2>
+      {!archived.length ? (
+        <p>No autonomous outcomes recorded in this region.</p>
+      ) : (
+        <label>
+          Completed incident
+          <select
+            value={selected?.id ?? ''}
+            onChange={(event) => {
+              if (event.target.value) void send(`autonomous/${event.target.value}`);
+            }}
+          >
+            <option value="">Choose a report</option>
+            {archived.map((entry) => (
+              <option key={entry.id} value={entry.id}>
+                {label(entry.report.category)} · {label(entry.status)} · {entry.id.slice(0, 6)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {selected && run && (
+        <>
+          <dl className="dispatch-readout">
+            <dt>Incident</dt>
+            <dd>{run.id}</dd>
+            <dt>Classification</dt>
+            <dd>
+              {label(run.report.category)} · {run.analysis?.requirements?.severity ?? 'unresolved'}
+            </dd>
+            <dt>Required capabilities</dt>
+            <dd>
+              {Object.keys(run.analysis?.tasks ?? {})
+                .map((task) => capabilityName[task] ?? label(task))
+                .join(' · ') || '—'}
+            </dd>
+            <dt>Missing capabilities</dt>
+            <dd>
+              {run.missing_capabilities
+                ?.map((task) => capabilityName[task] ?? label(task))
+                .join(' · ') || 'None recorded'}
+            </dd>
+            <dt>Outcome</dt>
+            <dd>{label(run.status)}</dd>
+          </dl>
+          {run.responders?.map((entry) => (
+            <details key={entry.id} className="payload">
+              <summary>
+                {vehicleTypeName[entry.type]} · {label(entry.id)} · {label(entry.motion.status)}
+              </summary>
+              <p>
+                {distance(entry.motion.traveled_m)} · {duration(entry.motion.seconds)} simulated
+              </p>
+              {Object.entries(entry.stages).map(
+                ([phase, plan]) =>
+                  plan.selected && (
+                    <p key={phase}>
+                      {label(phase)} · {algorithmName[plan.selected.algorithm]} ·{' '}
+                      {distance(plan.selected.distance_m)} · {duration(plan.selected.travel_seconds)}{' '}
+                      estimated
+                    </p>
+                  ),
+              )}
+              {entry.hospital && <p>Mapped hospital · {entry.hospital.name}</p>}
+              {entry.replans.map((replan, index) => (
+                <p key={index}>
+                  {replan.edge} · {replan.reason}
+                </p>
+              ))}
+            </details>
+          ))}
+          <button onClick={() => void exportReport(run.id)}>Download autonomous JSON</button>
+        </>
+      )}
+    </section>
+  );
+}
 
 export function watchedResponder(run?: AutonomousRun, vehicle?: string) {
   return run?.responders?.find((entry) => entry.id === vehicle) ?? run?.responders?.[0];
@@ -348,6 +443,8 @@ export function AutonomousPanel({
   vehicle,
   selectVehicle,
   focusDecisions,
+  presentation,
+  expertDemo,
   exploration,
   recordedPlan,
   recordedOptions,
@@ -432,6 +529,38 @@ export function AutonomousPanel({
     focusDecisions();
     void send('autonomous', inputs);
   };
+  function optimizedDemo() {
+    setShowForm(false);
+    focusDecisions();
+    void send('autonomous/on-site-sequence', {
+      reports: sequencePoints.map((point) => ({
+        region,
+        city: cityId,
+        position: point,
+        on_site: true,
+        category: 'medical',
+        details: 'Educational on-site visit sequence',
+      })),
+    });
+  }
+  function classroomIncident(
+    category: Category,
+    position: Position,
+    injured: boolean,
+    active_fire = false,
+  ) {
+    setShowForm(false);
+    focusDecisions();
+    void send('autonomous', {
+      region,
+      city: cityId,
+      category,
+      position,
+      injured,
+      active_fire,
+      people: 1,
+    });
+  }
   function supervise(action: string, speed?: number) {
     if (run) void send(`autonomous/${run.id}/control`, { action, speed });
   }
@@ -441,6 +570,68 @@ export function AutonomousPanel({
         <p role="alert" className="dispatch-alert">
           {fail}
         </p>
+      )}
+      {presentation && (
+        <details className="incident-brief">
+          <summary>
+            <strong>Classroom scenarios</strong>
+          </summary>
+          <div className="actions">
+            {region === 'park-road' && (
+              <>
+                <button
+                  disabled={busy}
+                  onClick={() => classroomIncident('medical', [73.1579, 33.6501], true)}
+                >
+                  Medical emergency
+                </button>
+                <button
+                  disabled={busy}
+                  onClick={() => classroomIncident('fire', [73.152, 33.655], false)}
+                >
+                  Building fire
+                </button>
+                <button
+                  disabled={busy}
+                  onClick={() => classroomIncident('accident', [73.1579, 33.6501], true, true)}
+                >
+                  Fire and injury accident
+                </button>
+                <button
+                  disabled={busy || !motion || !active(status) || motion.remaining.edge_ids.length < 4}
+                  onClick={() => {
+                    if (run && motion)
+                      void send(`autonomous/${run.id}/disrupt`, {
+                        edge: motion.remaining.edge_ids[3],
+                        action: 'close',
+                      });
+                  }}
+                >
+                  Close road ahead
+                </button>
+                <button
+                  disabled={
+                    busy ||
+                    !fleet.some((entry) => entry.type === 'firetruck' && active(entry.motion.status))
+                  }
+                  title="Request a second fire response while a fire brigade is assigned"
+                  onClick={() => classroomIncident('fire', [73.152, 33.655], false)}
+                >
+                  Test unavailable fire brigade
+                </button>
+              </>
+            )}
+            <button
+              disabled={busy || sequencePoints.length < 2 || active(status)}
+              onClick={optimizedDemo}
+            >
+              Optimize rescue visits
+            </button>
+            <button disabled={busy} onClick={expertDemo}>
+              Run expert reasoning
+            </button>
+          </div>
+        </details>
       )}
       {!!run?.missing_capabilities?.length && (
         <p role="alert">
@@ -463,6 +654,39 @@ export function AutonomousPanel({
             </button>
           ))}
         </div>
+      )}
+      {run?.analysis && (
+        <details className="incident-brief">
+          <summary>
+            <strong>{label(run.report.category)}</strong>
+            <span>
+              {run.analysis.requirements?.severity
+                ? `${label(run.analysis.requirements.severity)} priority`
+                : 'Classification'}
+            </span>
+          </summary>
+          <dl>
+            <dt>Reported facts</dt>
+            <dd>
+              {run.analysis.facts?.map((fact) => label(fact.replace(':', ' · '))).join(' · ') || '—'}
+            </dd>
+            <dt>Required capabilities</dt>
+            <dd>
+              {Object.keys(run.analysis.tasks ?? {})
+                .map((task) => capabilityName[task] ?? label(task))
+                .join(' · ') || 'Awaiting clarification'}
+            </dd>
+            <dt>Assigned responders</dt>
+            <dd>
+              {fleet.map((entry) => `${vehicleTypeName[entry.type]} · ${label(entry.id)}`).join(' / ') ||
+                'No responder assigned'}
+            </dd>
+          </dl>
+          {run.timeline.find((entry) => entry.agent === 'Resource allocation')?.reason && (
+            <p>{run.timeline.find((entry) => entry.agent === 'Resource allocation')?.reason}</p>
+          )}
+          <button onClick={() => inspect('dispatch_analysis')}>Open reasoning source</button>
+        </details>
       )}
       {run && (active(status) || comparison) && (
         <RouteComparison
@@ -907,24 +1131,7 @@ export function AutonomousPanel({
             </button>
           </div>
           {sequencePoints.length > 1 && !active(status) && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                setShowForm(false);
-                focusDecisions();
-                void send('autonomous/on-site-sequence', {
-                  reports: sequencePoints.map((point) => ({
-                    region,
-                    city: cityId,
-                    position: point,
-                    on_site: true,
-                    category: 'medical',
-                    details: 'Educational on-site visit sequence',
-                  })),
-                });
-              }}
-            >
+            <button type="button" disabled={busy} onClick={optimizedDemo}>
               Run optimized on-site visits
             </button>
           )}

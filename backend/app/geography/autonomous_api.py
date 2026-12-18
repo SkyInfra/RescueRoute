@@ -11,6 +11,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .. import storage
 from ..agents.dispatch_optimization import optimize_dispatch
+from ..agents.dispatch_policy import response_roster
 from ..agents.emergency_orchestrator import Dispatch, EmergencyReport
 from ..algorithms.common import ACTIVE_JOB, Job, JobCancelled
 from ..models import Input
@@ -177,6 +178,20 @@ class DispatchService:
                 entry.dispatch.fail(str(exc))
             await self.publish(entry)
 
+    def reserved(self, region, include_batch=True):
+        units = {
+            responder["id"]
+            for entry in self.entries.values()
+            if entry.region == region and entry.view["status"] in ACTIVE
+            for responder in entry.view["responders"]
+            if responder["motion"]["status"] in ACTIVE
+        }
+        units.update(self.parked.get(region, ()))
+        regional_batch = self.batches.get(region)
+        if include_batch and regional_batch and "unit" in regional_batch:
+            units.add(regional_batch["unit"])
+        return units
+
     def launch(self, report, batch=None, continuation=False):
         regional_batch = self.batches.get(report.region)
         if regional_batch is not None and batch is None and "unit" not in regional_batch:
@@ -193,16 +208,7 @@ class DispatchService:
             for entry in self.entries.values()
         ):
             raise HTTPException(409, "Wait for the current report to finish assigning its resource.")
-        reserved = {
-            responder["id"]
-            for entry in self.entries.values()
-            if entry.region == report.region and entry.view["status"] in ACTIVE
-            for responder in entry.view["responders"]
-            if responder["motion"]["status"] in ACTIVE
-        }
-        reserved.update(self.parked.get(report.region, ()))
-        if regional_batch and batch is None:
-            reserved.add(regional_batch["unit"])
+        reserved = self.reserved(report.region, include_batch=batch is None)
         entry = DispatchEntry(report)
         if batch is not None:
             evidence = batch["evidence"]
@@ -315,6 +321,23 @@ def mount_autonomous(router, legacy_missions, pack_jobs, legacy_lock):
             if isinstance(exc, HTTPException):
                 raise
             raise HTTPException(504 if isinstance(exc, TimeoutError) else 422, str(exc)) from exc
+
+    @router.get("/autonomous-status")
+    async def response_status(region: Region):
+        try:
+            scenario = await run_in_threadpool(response_roster, region)
+        except (OSError, ValueError) as exc:
+            raise HTTPException(422, str(exc)) from exc
+        reserved = dispatch_service.reserved(region)
+        return {
+            "active_incidents": sum(
+                entry.region == region and entry.view["status"] in ACTIVE
+                for entry in dispatch_service.entries.values()
+            ),
+            "available_responders": sum(
+                unit.available and unit.id not in reserved for unit in scenario.units
+            ),
+        }
 
     @router.get("/autonomous")
     def list_emergencies(region: Region):

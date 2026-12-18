@@ -116,8 +116,14 @@ test('weighted comparison and analytics report the actual cheapest route', async
 
 test('genetic fitness, backward proof and Prolog source are available', async ({ page }) => {
   await page.goto('/legacy.html#optimize');
-  await page.getByRole('combobox', { name: 'Optimization method' }).selectOption('genetic_algorithm');
-  await page.getByRole('button', { name: 'Optimize route' }).click();
+  const optimize = page.getByRole('button', { name: 'Optimize route' });
+  await expect(optimize).toBeEnabled();
+  const method = page.getByRole('combobox', { name: 'Optimization method' });
+  await method.selectOption('genetic_algorithm');
+  await expect(method).toHaveValue('genetic_algorithm');
+  const executed = page.waitForResponse('**/api/optimization');
+  await optimize.click();
+  expect((await (await executed).json()).algorithm).toBe('genetic_algorithm');
   await page.getByRole('combobox', { name: 'Convergence metric' }).selectOption('fitness');
   await expect(page.getByText('Population and fitness', { exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Expert System', exact: true }).click();

@@ -84,7 +84,7 @@ def dispatch_graph(scenario, objective, kind):
     return scenario.conditions.network(objective, scenario.region, ROAD_LIMITS.get(kind, ()))
 
 
-def roster(region, center):
+def response_roster(region, center=None):
     scenario = demo_scenario(region, center)
     closest = scenario.units[0]
     scenario.units.extend(
@@ -105,6 +105,11 @@ def roster(region, center):
             ),
         ]
     )
+    return scenario
+
+
+def roster(region, center):
+    scenario = response_roster(region, center)
     data = dataset(region)
     target = scenario.emergencies[0].node
     origin = data.nodes[target]

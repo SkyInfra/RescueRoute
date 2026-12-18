@@ -2,7 +2,10 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 
 test.use({
-  viewport: { width: 1280, height: 800 },
+  viewport:
+    process.env.RESCUEROUTE_FINAL_EVIDENCE === '1'
+      ? { width: 1440, height: 900 }
+      : { width: 1280, height: 800 },
   video: process.env.RESCUEROUTE_RECORD_AUTO === '1' ? 'on' : 'off',
 });
 
@@ -134,7 +137,7 @@ test('seven offline emergency scenarios exercise multi-vehicle routes, protected
   });
   await page.goto('/');
   await expect(page.locator('[data-map-loaded=true]')).toBeVisible({ timeout: 18_000 });
-  const combined = await intake(page, 'accident', scene, 'yes', true);
+  const combined = await intake(page, 'accident', '33.6509, 73.1604', 'yes', true);
   verifyTeam(combined, ['ambulance', 'firetruck']);
   expect(combined.analysis.prolog.bindings.map((row) => row.capability).sort()).toEqual([
     'firefighting',
@@ -161,6 +164,13 @@ test('seven offline emergency scenarios exercise multi-vehicle routes, protected
     })
     .toEqual([true, true]);
   await page.screenshot({ path: info.outputPath('04-combined-dispatch.png') });
+  if (process.env.RESCUEROUTE_FINAL_EVIDENCE === '1') {
+    const brief = page.locator('.incident-brief').filter({ hasText: 'Assigned responders' });
+    await brief.locator('summary').click();
+    await brief.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: info.outputPath('04-classification.png') });
+    await brief.locator('summary').click();
+  }
   const edge = await closureAhead(page, await snapshot(page, combined.id));
   await page.getByText('Introduce a simulated road disruption').click();
   await page.getByLabel('Road segment').selectOption(edge);
@@ -230,6 +240,9 @@ test('seven offline emergency scenarios exercise multi-vehicle routes, protected
   await page.locator('.panel-scroll').evaluate((element) => {
     element.scrollTop = 0;
   });
+  if (process.env.RESCUEROUTE_FINAL_EVIDENCE === '1') {
+    await page.getByLabel('Final mission outcome').scrollIntoViewIfNeeded();
+  }
   await page.screenshot({ path: info.outputPath('01-medical-complete.png') });
 
   const reserved = await intake(page, 'fire', scene, 'no');
@@ -251,6 +264,20 @@ test('seven offline emergency scenarios exercise multi-vehicle routes, protected
   const body = await readFile(await (await exported).path(), 'utf8');
   expect(JSON.parse(body).missing_capabilities).toEqual(['firefighting']);
   await writeFile(info.outputPath('partial-mission.json'), body);
+  await page
+    .getByRole('navigation', { name: 'Workspaces' })
+    .getByRole('button', { name: 'Reports', exact: true })
+    .click();
+  const archive = page.getByRole('region', { name: 'Autonomous mission reports' });
+  await archive.getByLabel('Completed incident').selectOption(partial.id);
+  await expect(archive).toContainText('Firefighting');
+  const reportDownload = page.waitForEvent('download');
+  await archive.getByRole('button', { name: 'Download autonomous JSON' }).click();
+  const stored = JSON.parse(await readFile(await (await reportDownload).path(), 'utf8'));
+  expect(stored.id).toEqual(partial.id);
+  if (process.env.RESCUEROUTE_FINAL_EVIDENCE === '1') {
+    await page.screenshot({ path: info.outputPath('08-autonomous-reports.png') });
+  }
   await writeFile(
     info.outputPath('results.json'),
     JSON.stringify(

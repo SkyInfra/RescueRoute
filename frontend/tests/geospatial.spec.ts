@@ -1,3 +1,4 @@
+import { writeFile } from 'node:fs/promises';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 
 test.use({ video: process.env.RESCUEROUTE_RECORD_GEO === '1' ? 'on' : 'off' });
@@ -16,6 +17,8 @@ test('Islamabad offline flagship with geographical AI and all eight workspaces',
   page,
 }, info) => {
   test.setTimeout(120_000);
+  const evidence: Record<string, unknown> = {};
+  const reporting = process.env.RESCUEROUTE_FINAL_EVIDENCE === '1';
   const external: string[] = [];
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -30,7 +33,7 @@ test('Islamabad offline flagship with geographical AI and all eight workspaces',
     }
     return route.continue();
   });
-  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.setViewportSize(reporting ? { width: 1440, height: 900 } : { width: 1280, height: 800 });
   await page.goto('/#operations');
   await expect(page.locator('[data-map-loaded=true]')).toBeVisible({ timeout: 18000 });
   await expect(page.getByText('Backend connected')).toBeVisible();
@@ -41,7 +44,9 @@ test('Islamabad offline flagship with geographical AI and all eight workspaces',
   await page.getByRole('button', { name: 'Next stage' }).click();
   await expect(page.getByRole('heading', { name: 'Reasoning' })).toBeVisible();
   await page.getByRole('button', { name: 'Close guided demo' }).click();
+  const eligibility = page.waitForResponse('**/api/geo/reason*');
   await page.getByRole('button', { name: 'Run reasoning' }).click();
+  evidence.eligibility = await (await eligibility).json();
   await expect(page.getByRole('heading', { name: 'SWI-Prolog', exact: true })).toBeVisible();
   await expect(page.getByText(/required equipment missing/).first()).toBeVisible();
   await capture(page, info, '06-reasoning');
@@ -49,11 +54,16 @@ test('Islamabad offline flagship with geographical AI and all eight workspaces',
     await page.getByLabel('Reasoning mode').selectOption(mode);
     const response = page.waitForResponse('**/api/geo/reason*');
     await page.getByRole('button', { name: 'Run reasoning' }).click();
-    expect((await response).ok()).toBeTruthy();
+    const result = await response;
+    expect(result.ok()).toBeTruthy();
+    evidence[mode] = await result.json();
+    if (reporting) await capture(page, info, `reason-${mode}`);
   }
 
   await workspace(page, 'Allocation');
+  const csp = page.waitForResponse('**/api/geo/allocation*');
   await page.getByRole('button', { name: 'Run CSP' }).click();
+  evidence.csp = await (await csp).json();
   await expect(page.getByText(/solved · .* backtracks/)).toBeVisible();
   await expect(page.getByRole('cell', { name: 'rescue 02' }).last()).toBeVisible();
   await capture(page, info, '05-allocation');
@@ -65,11 +75,16 @@ test('Islamabad offline flagship with geographical AI and all eight workspaces',
     await page.getByRole('button', { name: 'Run algorithm' }).click();
     const [result] = await (await response).json();
     expect(result.status).toBe('found');
+    evidence[method] = result;
     expect(
       result.trace.some(
         (frame: { event: string; edge_id?: string }) => frame.event === 'expand_node' && frame.edge_id,
       ),
     ).toBeTruthy();
+    if (reporting && method !== 'astar') {
+      await page.getByRole('slider', { name: 'Replay position' }).fill('45');
+      await capture(page, info, `map-${method}`);
+    }
     if (method === 'astar') {
       await page.getByRole('button', { name: 'Pause replay' }).click();
       await page.getByRole('slider', { name: 'Replay position' }).fill('50');
@@ -101,6 +116,11 @@ test('Islamabad offline flagship with geographical AI and all eight workspaces',
     await page.getByRole('button', { name: 'Run optimization' }).click();
     const result = await (await response).json();
     expect(result.best_cost).toBeLessThan(result.initial_cost);
+    evidence[method] = result;
+    if (reporting && method === 'hill_climbing') {
+      await expect(page.getByText('Measured visit-order cost')).toBeVisible();
+      await capture(page, info, 'hill-climbing');
+    }
     if (method === 'genetic_algorithm') {
       expect(result.trace.map((frame: { event: string }) => frame.event)).toEqual(
         expect.arrayContaining(['crossover', 'mutation', 'survivors']),
@@ -110,6 +130,7 @@ test('Islamabad offline flagship with geographical AI and all eight workspaces',
     }
   }
 
+  if (reporting) await writeFile(info.outputPath('laboratory.json'), JSON.stringify(evidence));
   await workspace(page, 'Scenario Builder');
   await page.getByRole('button', { name: 'Set location', exact: true }).click();
   await page.locator('.maplibregl-canvas').click({ position: { x: 540, y: 350 } });

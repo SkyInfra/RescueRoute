@@ -96,6 +96,7 @@ import type {
 import { MissionOutcome, outcomeName } from './Outcomes';
 import {
   AutonomousPanel,
+  AutonomousReportArchive,
   activeComparison,
   activeStage,
   useAutonomous,
@@ -320,7 +321,32 @@ function App() {
     );
   }
   const [workspace, setWorkspace] = useState<Workspace>(initialWorkspace);
-  const autonomous = useAutonomous(region, workspace === 'autonomous');
+  const autonomous = useAutonomous(region, ['autonomous', 'reports'].includes(workspace));
+  const [rosterStatus, setRosterStatus] = useState<{
+    region: string;
+    active_incidents: number;
+    available_responders: number;
+  }>();
+  useEffect(() => {
+    if (workspace !== 'autonomous') return;
+    let stale = false;
+    async function refresh() {
+      try {
+        const status = await api<Omit<NonNullable<typeof rosterStatus>, 'region'>>(
+          `autonomous-status?region=${region}`,
+        );
+        if (!stale) setRosterStatus({ region, ...status });
+      } catch {
+        if (!stale) setRosterStatus(undefined);
+      }
+    }
+    void refresh();
+    const timer = window.setInterval(refresh, 3500);
+    return () => {
+      stale = true;
+      window.clearInterval(timer);
+    };
+  }, [region, workspace]);
   const [autonomousVehicle, setAutonomousVehicle] = useState<string>();
   const selectedResponder = watchedResponder(autonomous.run, autonomousVehicle);
   const autonomousMotion =
@@ -843,7 +869,14 @@ function App() {
       setTool('inspect');
       return;
     }
-    if (tool === 'inspect') return;
+    if (tool === 'inspect') {
+      if (workspace === 'autonomous' && pick.responder) {
+        setAutonomousVehicle(pick.responder);
+        setPanel(true);
+        panelScroll.current?.scrollTo({ top: 0 });
+      }
+      return;
+    }
     if (tool === 'hospital') {
       if (pick.facility) pickFacility(pick.facility);
       else setError('Click a named hospital or use the hospital list.');
@@ -1015,17 +1048,17 @@ function App() {
       true,
     );
   }
-  async function infer() {
+  async function infer(query = reasonMode) {
     await during(
       'Evaluating the selected knowledge query…',
       async () => {
         job.current = crypto.randomUUID();
-        setRunInputs({ region, mode: reasonMode, incident: incident?.id, scenario: setup });
+        setRunInputs({ region, mode: query, incident: incident?.id, scenario: setup });
         setInference(undefined);
         setInference(
           await geoApi<Inference>(`reason?job_id=${job.current}`, {
             scenario: setup,
-            mode: reasonMode,
+            mode: query,
             incident: incident?.id,
           }),
         );
@@ -1842,6 +1875,12 @@ function App() {
           <span>{city ? 'Bounded offline routing' : 'COMSATS University / Park Road'}</span>
         </div>
         <div className="connections">
+          {workspace === 'autonomous' && rosterStatus?.region === region && (
+            <span className="roster-status">
+              <b>{rosterStatus.active_incidents}</b> active · <b>{rosterStatus.available_responders}</b>{' '}
+              available
+            </span>
+          )}
           <span className="simulation">
             <span /> Simulation mode
           </span>
@@ -2182,6 +2221,12 @@ function App() {
                   vehicle={autonomousVehicle}
                   selectVehicle={setAutonomousVehicle}
                   focusDecisions={() => panelScroll.current?.scrollTo({ top: 0 })}
+                  presentation={present}
+                  expertDemo={() => {
+                    go('reason');
+                    setReasonMode('recommendations');
+                    void infer('recommendations');
+                  }}
                   exploration={dispatchExploration}
                   recordedPlan={recordedPlan}
                   recordedOptions={recordedOptions}
@@ -2812,7 +2857,7 @@ function App() {
                     </select>
                   </Field>
                   <div className="actions">
-                    <button className="navy" disabled={!!busy} onClick={infer}>
+                    <button className="navy" disabled={!!busy} onClick={() => void infer()}>
                       <Play /> Run reasoning
                     </button>
                     {codeButton}
@@ -3178,6 +3223,7 @@ function App() {
               )}
               {workspace === 'reports' && (
                 <>
+                  <AutonomousReportArchive {...autonomous} />
                   <ExecutionHistory
                     key={region}
                     rows={history}
