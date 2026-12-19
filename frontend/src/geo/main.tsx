@@ -330,6 +330,7 @@ function App() {
   useEffect(() => {
     if (workspace !== 'autonomous') return;
     let stale = false;
+    let timer: number;
     async function refresh() {
       try {
         const status = await api<Omit<NonNullable<typeof rosterStatus>, 'region'>>(
@@ -339,12 +340,12 @@ function App() {
       } catch {
         if (!stale) setRosterStatus(undefined);
       }
+      if (!stale) timer = window.setTimeout(refresh, 3500);
     }
     void refresh();
-    const timer = window.setInterval(refresh, 3500);
     return () => {
       stale = true;
-      window.clearInterval(timer);
+      window.clearTimeout(timer);
     };
   }, [region, workspace]);
   const [autonomousVehicle, setAutonomousVehicle] = useState<string>();

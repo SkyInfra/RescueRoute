@@ -1,6 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from backend.app.knowledge_base import engine
 from backend.app.knowledge_base.engine import ENGINE, execute
 from backend.app.main import allowed_origins, app
 from backend.app.scenarios import PRESETS
@@ -62,3 +63,10 @@ def test_loopback_origin_aliases_are_scoped_to_frontend_port():
         "http://localhost:5173",
     }
     assert allowed_origins("https://example.invalid") == {"https://example.invalid"}
+
+
+def test_reasoning_deadline_is_enforced(monkeypatch):
+    timestamps = iter((10, 15))
+    monkeypatch.setattr(engine, "monotonic", lambda: next(timestamps))
+    with pytest.raises(RuntimeError, match="deadline|time limit"):
+        execute("capabilities", [["equipment", "unit", "medical"]])

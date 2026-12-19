@@ -9,7 +9,7 @@ RescueRoute AI is a CSC 462 teaching application for COMSATS University Islamaba
 
 ## Run locally
 
-Install Python 3.12 and Node.js 22.12 or newer with npm. Use a supported Node LTS. The Python knowledge base implements the fixed Prolog lesson predicates and needs no external runtime.
+Install Python 3.14 (Python 3.12 is also supported) and Node.js 22.12 or newer with npm. Use a supported Node LTS. The Python knowledge base implements the fixed Prolog lesson predicates and needs no external runtime.
 
 ### macOS on Apple Silicon
 
@@ -24,16 +24,18 @@ Install Python 3.12 and Node.js 22.12 or newer with npm. Use a supported Node LT
 
 ### Windows 11 with PowerShell 5.1
 
-Run from the extracted directory. These commands invoke the Windows Python launcher directly and work without activating the virtual environment or changing PowerShell execution policy.
+Run from the project directory. These commands work without activating the virtual environment or changing PowerShell execution policy.
 
 ```powershell
-py -3.12 .\scripts\launcher.py setup
-py -3.12 .\scripts\launcher.py verify
-py -3.12 .\scripts\launcher.py start
-py -3.12 .\scripts\launcher.py status
-py -3.12 .\scripts\launcher.py stop
-py -3.12 .\scripts\launcher.py test
+.\scripts\rescueroute.cmd setup
+.\scripts\rescueroute.cmd verify
+.\scripts\rescueroute.cmd start
+.\scripts\rescueroute.cmd status
+.\scripts\rescueroute.cmd stop
+.\scripts\rescueroute.cmd test
 ```
+
+The equivalent PowerShell entry points are `setup-windows.ps1`, `verify-windows.ps1`, `start-windows.ps1`, `status-windows.ps1`, `stop-windows.ps1`, and `test-windows.ps1` in `scripts`.
 
 [Cross-platform setup, recovery and verification](docs/CROSS_PLATFORM_RECOVERY.md)
 

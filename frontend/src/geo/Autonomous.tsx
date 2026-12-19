@@ -1,6 +1,6 @@
 import { RouteComparison, type Comparison } from './AutonomousRoutes';
 import { AutonomousExploration, type Exploration } from './AutonomousExploration';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   algorithmName,
   categories,
@@ -8,6 +8,7 @@ import {
   duration,
   file,
   geoApi,
+  GeoRequestError,
   label,
   metric,
   type Category,
@@ -104,6 +105,8 @@ type Overview = Pick<AutonomousRun, 'id' | 'status' | 'report'> & {
 };
 const active = (status?: string) =>
   ['analyzing', 'moving', 'paused', 'unreachable'].includes(status ?? '');
+const interruptionMessage =
+  'The interrupted simulation is no longer available. Report a new emergency to restart.';
 const names: Record<string, string> = {
   analyzing: 'AI analyzing emergency',
   moving: 'Vehicle moving automatically',
@@ -119,17 +122,32 @@ export function useAutonomous(region: string, enabled: boolean) {
   const [runs, setRuns] = useState<Overview[]>([]);
   const [run, setRun] = useState<AutonomousRun>();
   const [fail, setFail] = useState('');
+  const [pollFailure, setPollFailure] = useState<{ region: string; message: string }>();
   const [busy, setBusy] = useState(false);
   const [followSequence, setFollowSequence] = useState(true);
   const current = run?.report.region === region ? run : undefined;
   const identifier = current?.id;
   const batchId = current?.batch?.id;
   const batchStop = current?.batch?.stop;
-  const stopComplete = current?.status === 'complete';
+  const hasNextStop =
+    current?.batch != null && batchStop != null && batchStop < current.batch.sequence.length;
+  const shouldFollowBatch = current?.status === 'complete' && followSequence && hasNextStop;
+  const activeMissionKey = `rescueroute:active-mission:${region}`;
+  const loseMission = useCallback(
+    (id: string) => {
+      setRun((selected) => (selected?.id === id ? undefined : selected));
+      setRuns((entries) => entries.filter((entry) => entry.id !== id));
+      sessionStorage.setItem(activeMissionKey, 'interrupted');
+      setPollFailure({ region, message: interruptionMessage });
+    },
+    [activeMissionKey, region],
+  );
 
   useEffect(() => {
     if (!enabled) return;
     let stale = false;
+    const remembered = sessionStorage.getItem(activeMissionKey);
+    if (remembered === 'interrupted') setPollFailure({ region, message: interruptionMessage });
     Promise.all([
       geoApi<Overview[]>(`autonomous?region=${region}`),
       geoApi<Overview[]>(`autonomous-reports?region=${region}`),
@@ -141,9 +159,19 @@ export function useAutonomous(region: string, enabled: boolean) {
         ];
         if (stale) return;
         setRuns(entries);
-        if (entries[0]) {
-          const newest = await geoApi<AutonomousRun>(`autonomous/${entries[0].id}?traces=false`);
-          if (!stale) setRun(newest);
+        if (remembered === 'interrupted') return;
+        const selected = remembered ?? entries[0]?.id;
+        if (selected) {
+          try {
+            const newest = await geoApi<AutonomousRun>(`autonomous/${selected}?traces=false`);
+            if (!stale) setRun(newest);
+          } catch (error) {
+            if (remembered && error instanceof GeoRequestError && error.status === 404) {
+              if (!stale) loseMission(remembered);
+            } else {
+              throw error;
+            }
+          }
         }
       })
       .catch((error: Error) => {
@@ -152,22 +180,39 @@ export function useAutonomous(region: string, enabled: boolean) {
     return () => {
       stale = true;
     };
-  }, [region, enabled]);
+  }, [region, enabled, activeMissionKey, loseMission]);
 
   useEffect(() => {
-    if (!enabled || !identifier || !active(current?.status)) return;
+    if (!enabled || !identifier) return;
+    if (active(current?.status)) {
+      sessionStorage.setItem(activeMissionKey, identifier);
+    } else if (sessionStorage.getItem(activeMissionKey) === identifier) {
+      sessionStorage.removeItem(activeMissionKey);
+    }
+  }, [enabled, identifier, current?.status, activeMissionKey]);
+
+  useEffect(() => {
+    if (!enabled || busy || !identifier || !active(current?.status)) return;
+    const missionId = identifier;
     let stale = false;
     let timer: ReturnType<typeof setTimeout>;
     async function poll() {
       try {
-        const value = await geoApi<AutonomousRun>(`autonomous/${identifier}?traces=false`);
+        const value = await geoApi<AutonomousRun>(`autonomous/${missionId}?traces=false`);
         if (stale) return;
+        setPollFailure(undefined);
         setRun(value);
         setRuns((entries) => entries.map((entry) => (entry.id === value.id ? value : entry)));
         if (!active(value.status)) return;
       } catch (error) {
         if (stale) return;
-        setFail((error as Error).message);
+        if (error instanceof GeoRequestError && error.status === 404) {
+          loseMission(missionId);
+          return;
+        }
+        setPollFailure({ region, message: (error as Error).message });
+        timer = setTimeout(poll, 1500);
+        return;
       }
       if (!stale) timer = setTimeout(poll, 220);
     }
@@ -176,10 +221,11 @@ export function useAutonomous(region: string, enabled: boolean) {
       stale = true;
       clearTimeout(timer);
     };
-  }, [region, enabled, identifier, current?.status]);
+  }, [region, enabled, busy, identifier, current?.status, loseMission]);
 
   useEffect(() => {
-    if (!enabled || !batchId) return;
+    if (!enabled || busy || !shouldFollowBatch || !batchId || batchStop == null) return;
+    const nextStop = batchStop + 1;
     let stale = false;
     let timer: ReturnType<typeof setTimeout>;
     async function refreshSequence() {
@@ -190,11 +236,9 @@ export function useAutonomous(region: string, enabled: boolean) {
           ...entries,
           ...previous.filter((item) => !entries.some((entry) => entry.id === item.id)),
         ]);
-        const next =
-          stopComplete &&
-          followSequence &&
-          batchStop != null &&
-          entries.find((entry) => entry.batch?.id === batchId && entry.batch?.stop === batchStop + 1);
+        const next = entries.find(
+          (entry) => entry.batch?.id === batchId && entry.batch?.stop === nextStop,
+        );
         if (next) {
           const value = await geoApi<AutonomousRun>(`autonomous/${next.id}?traces=false`);
           if (!stale) setRun((current) => (current?.id === identifier ? value : current));
@@ -210,11 +254,12 @@ export function useAutonomous(region: string, enabled: boolean) {
       stale = true;
       clearTimeout(timer);
     };
-  }, [region, enabled, batchId, batchStop, stopComplete, followSequence, identifier]);
+  }, [region, enabled, busy, batchId, batchStop, shouldFollowBatch, identifier]);
 
   async function send(path: string, body?: unknown) {
     setBusy(true);
     setFail('');
+    setPollFailure(undefined);
     if (path.endsWith('/on-site-sequence')) setFollowSequence(true);
     if (body === undefined) setFollowSequence(false);
     try {
@@ -222,6 +267,9 @@ export function useAutonomous(region: string, enabled: boolean) {
         body === undefined ? `${path}?traces=false` : path,
         body,
       );
+      if (sessionStorage.getItem(activeMissionKey) === 'interrupted') {
+        sessionStorage.removeItem(activeMissionKey);
+      }
       setRun(value);
       setRuns((entries) =>
         entries.some((entry) => entry.id === value.id)
@@ -244,7 +292,7 @@ export function useAutonomous(region: string, enabled: boolean) {
   return {
     run: current,
     runs: runs.filter((entry) => entry.report.region === region),
-    fail,
+    fail: fail || (pollFailure?.region === region ? pollFailure.message : ''),
     busy,
     send,
     exportReport,

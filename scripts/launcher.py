@@ -19,6 +19,7 @@ RUN = ROOT / ".run"
 PYTHON = ROOT / (".venv/Scripts/python.exe" if os.name == "nt" else ".venv/bin/python")
 VITE = FRONTEND / "node_modules/vite/bin/vite.js"
 STOP = RUN / "portable-stop"
+ADDRESS = RUN / "portable-address.json"
 BACKEND_LOG = RUN / "portable-server.log"
 FRONTEND_LOG = RUN / "portable-web.log"
 OPENER = build_opener(ProxyHandler({}))
@@ -131,14 +132,25 @@ def healthy(web_port):
         return False
 
 
+def service_address():
+    try:
+        return json.loads(ADDRESS.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+
+
 def start():
     verify()
     if running():
-        print("RescueRoute is already running. Run status for its address.")
-        return
+        address = service_address()
+        if address and healthy(address["web"]):
+            print(f"RescueRoute is already running at http://127.0.0.1:{address['web']}.")
+            return
+        raise RuntimeError("The current instance is unavailable. Check the logs or run stop.")
     api_port, web_port = listening_ports()
     check_ports((api_port, web_port))
     STOP.unlink(missing_ok=True)
+    ADDRESS.unlink(missing_ok=True)
     options = (
         {"creationflags": subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP}
         if os.name == "nt"
@@ -177,7 +189,9 @@ def serve():
     api_port, web_port = listening_ports()
     with service_lock().acquire(timeout=0):
         os.environ["RESCUEROUTE_ORIGIN"] = f"http://127.0.0.1:{web_port}"
-        (RUN / "portable-address.json").write_text(json.dumps({"api": api_port, "web": web_port}))
+        pending_address = ADDRESS.with_suffix(".tmp")
+        pending_address.write_text(json.dumps({"api": api_port, "web": web_port}), encoding="utf-8")
+        pending_address.replace(ADDRESS)
         environment = {**os.environ, "RESCUEROUTE_BACKEND_PORT": str(api_port)}
         server = uvicorn.Server(
             uvicorn.Config(
@@ -242,11 +256,10 @@ def status():
     if not running():
         print("RescueRoute is stopped.")
         return
-    address_file = RUN / "portable-address.json"
-    if not address_file.exists():
+    address = service_address()
+    if address is None:
         print("RescueRoute is starting.")
         return
-    address = json.loads(address_file.read_text())
     state = "running" if healthy(address["web"]) else "starting or unavailable"
     print(f"RescueRoute is {state} at http://127.0.0.1:{address['web']}.")
 
@@ -268,8 +281,8 @@ def main():
     )
     action = parser.parse_args().action
     os.environ.setdefault("PYTHONUTF8", "1")
-    if sys.version_info[:2] != (3, 12):
-        raise RuntimeError("Use Python 3.12 for this project's locked dependency set.")
+    if sys.version_info[:2] not in {(3, 12), (3, 14)}:
+        raise RuntimeError("Use Python 3.14 or 3.12 for this project's locked dependency set.")
     if action == "setup":
         setup()
         return
@@ -285,10 +298,13 @@ def main():
     if action == "_serve":
         serve()
         return
-    from filelock import FileLock
+    if action in {"start", "stop"}:
+        from filelock import FileLock
 
-    with FileLock(RUN / "portable-control.lock", timeout=65):
-        {"verify": verify, "start": start, "stop": stop, "status": status, "test": test}[action]()
+        with FileLock(RUN / "portable-control.lock", timeout=65):
+            {"start": start, "stop": stop}[action]()
+    else:
+        {"verify": verify, "status": status, "test": test}[action]()
 
 
 if __name__ == "__main__":

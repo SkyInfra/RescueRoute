@@ -253,3 +253,34 @@ test('optimized emergency visits advance automatically and concurrent reports re
     )
     .toEqual(['complete', 'complete']);
 });
+
+test('clears an interrupted mission after the backend loses its live state', async ({
+  page,
+  request,
+}) => {
+  const dispatched = await request.post('/api/geo/autonomous', {
+    data: { region: 'park-road', category: 'accident', demonstration: true },
+  });
+  expect(dispatched.status()).toBe(202);
+  const started = await dispatched.json();
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Vehicle moving automatically' })).toBeVisible();
+  await page.getByRole('button', { name: 'Pause simulation' }).click();
+  await expect(page.getByRole('heading', { name: 'Paused by supervisor' })).toBeVisible();
+
+  // Exercise the 404 returned by the mission endpoint when live state is lost on restart.
+  await page.route(
+    (url) =>
+      url.pathname === `/api/geo/autonomous/${started.id}` && url.searchParams.get('traces') === 'false',
+    (route) => route.fulfill({ status: 404, json: { detail: 'Mission not found.' } }),
+  );
+  await expect(page.getByRole('alert')).toHaveText(
+    'The interrupted simulation is no longer available. Report a new emergency to restart.',
+  );
+  await expect(page.getByRole('heading', { name: 'Paused by supervisor' })).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('alert')).toHaveText(
+    'The interrupted simulation is no longer available. Report a new emergency to restart.',
+  );
+  await expect(page.getByRole('button', { name: 'Report Emergency', exact: true })).toBeEnabled();
+});

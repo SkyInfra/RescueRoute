@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
-if ! command -v python3.12 >/dev/null; then
-  printf '%s\n' 'Install Python 3.12 and ensure python3.12 is on PATH.' >&2
-  exit 1
-fi
-exec python3.12 "$root/scripts/launcher.py" "$@"
+for python in python3.14 python3.12; do
+  if command -v "$python" >/dev/null; then
+    exec "$python" "$root/scripts/launcher.py" "$@"
+  fi
+done
+printf '%s\n' 'Install Python 3.14 or 3.12 and add it to PATH.' >&2
+exit 1

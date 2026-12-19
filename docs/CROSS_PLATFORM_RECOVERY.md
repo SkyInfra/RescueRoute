@@ -2,20 +2,20 @@
 
 ## Installation and commands
 
-Prerequisites are CPython **3.12** and **Node.js 22.12 or newer** with npm. Use a supported Node LTS. Install Google Chrome for the end-to-end suite. Initial dependency installation needs access to Python and npm package registries. Runtime uses bundled map files, local SQLite and the loopback interface. Prolog lessons run through the shared Python knowledge base. Windows uses the native Python launcher and Node, and requires no changes to PowerShell execution policy.
+Prerequisites are CPython **3.14** (or **3.12**) and **Node.js 22.12 or newer** with npm. Use a supported Node LTS. Install Google Chrome for the end-to-end suite. Initial dependency installation needs access to Python and npm package registries. Runtime uses bundled map files, local SQLite and the loopback interface. Prolog lessons run through the shared Python knowledge base. Windows uses the native Python launcher and Node, and requires no changes to PowerShell execution policy.
 
-On macOS Apple Silicon, Homebrew users can install prerequisites with `brew install python@3.12 node`. From the project root, run the commands for the action you intend.
+On macOS Apple Silicon, Homebrew users can install prerequisites with `brew install python@3.14 node`. From the project root, run the commands for the action you intend.
 
 | Action | macOS | Windows 11 and PowerShell 5.1 |
 | --- | --- | --- |
-| Setup | `./scripts/rescueroute setup` | `py -3.12 .\scripts\launcher.py setup` |
-| Verify dependencies and map files | `./scripts/rescueroute verify` | `py -3.12 .\scripts\launcher.py verify` |
-| Start | `./scripts/rescueroute start` | `py -3.12 .\scripts\launcher.py start` |
-| Status | `./scripts/rescueroute status` | `py -3.12 .\scripts\launcher.py status` |
-| Stop | `./scripts/rescueroute stop` | `py -3.12 .\scripts\launcher.py stop` |
-| Tests | `./scripts/rescueroute test` | `py -3.12 .\scripts\launcher.py test` |
+| Setup | `./scripts/rescueroute setup` | `.\scripts\rescueroute.cmd setup` |
+| Verify dependencies and map files | `./scripts/rescueroute verify` | `.\scripts\rescueroute.cmd verify` |
+| Start | `./scripts/rescueroute start` | `.\scripts\rescueroute.cmd start` |
+| Status | `./scripts/rescueroute status` | `.\scripts\rescueroute.cmd status` |
+| Stop | `./scripts/rescueroute stop` | `.\scripts\rescueroute.cmd stop` |
+| Tests | `./scripts/rescueroute test` | `.\scripts\rescueroute.cmd test` |
 
-The Windows `.\scripts\rescueroute.cmd` wrapper accepts the same actions. Run tests after stopping the demo for an isolated walkthrough. The test suite starts its own services, using API port 8001 and frontend port 5174 by default. For tests on other ports, use `RESCUEROUTE_TEST_API_PORT` and `RESCUEROUTE_TEST_WEB_PORT`.
+The Windows PowerShell wrappers in `scripts` use the same launcher. The test suite starts its own services, using API port 8001 and frontend port 5174 by default. For tests on other ports, use `RESCUEROUTE_TEST_API_PORT` and `RESCUEROUTE_TEST_WEB_PORT`.
 
 Open [the application](http://127.0.0.1:5173/) or [its health endpoint](http://127.0.0.1:5173/api/health). Both local browser spellings are accepted on the configured frontend port. For a port conflict, stop the older instance or choose alternate ports before starting.
 
@@ -26,10 +26,12 @@ RESCUEROUTE_API_PORT=8070 RESCUEROUTE_WEB_PORT=5270 ./scripts/rescueroute start
 ```powershell
 $env:RESCUEROUTE_API_PORT = '8070'
 $env:RESCUEROUTE_WEB_PORT = '5270'
-py -3.12 .\scripts\launcher.py start
+.\scripts\rescueroute.cmd start
 ```
 
 A copied pre-existing `.venv` or `node_modules` can contain machine-specific executables. Use a clean extraction and run setup on that computer. The new supervisor uses its own lock files and `.run/portable-server.log` and `.run/portable-web.log`. An older version's listener can still occupy a default port and requires its own shutdown command or an alternate port. The existing maps under `data/geography` are all included. If a file is missing, re-extract the archive or see [geographical data recovery](GEOGRAPHICAL_DATA.md).
+
+After a restart interrupts an active autonomous simulation, use **Report Emergency** to begin a new run. The original tab shows a recovery message, and completed reports are available in the mission history.
 
 ## Observed failure modes
 
@@ -45,7 +47,7 @@ The original SWI-Prolog installation served as a comparison oracle on macOS only
 
 The original working tree's report edits and old submission directory were preserved. The checkpoint is `rescueroute-pre-cross-platform`. Test and packaging results are recorded separately from the working project data. The current portable ZIP uses the exact packaged source for both platforms. macOS runtime results and pending Windows runtime status are distinguished in the final verification record.
 
-### Verified release result
+### Previous archive verification
 
 The final ZIP was extracted into an empty Apple Silicon Mac directory with spaces in its path. Setup installed the dependencies with SWI-Prolog absent from the command path. Start, status, stop and restart worked. The HTTP frontend and API, the geographical and legacy WebSockets, all bundled map packs, and the native reasoning engine were exercised. The extracted suite passed **126 Python tests, 2 frontend unit tests and 41 Chrome tests**. The Chrome run included the seven offline emergency scenarios. Ruff, ESLint, Prettier, TypeScript and the production build passed. Earlier coursework reports describe the former external runtime.
 
