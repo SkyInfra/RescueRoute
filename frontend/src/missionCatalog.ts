@@ -150,7 +150,7 @@ export const demonstrations: {
     title: 'Prolog knowledge base',
     setup: 'prolog',
     problem: 'Which vehicles can reach the patient with the required equipment?',
-    reason: 'SWI-Prolog binds units and victims through rules over the same environment.',
+    reason: 'Python knowledge base binds units and victims through rules over the same environment.',
   },
   {
     page: 'expert',

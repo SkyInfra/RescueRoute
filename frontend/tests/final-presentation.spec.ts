@@ -49,6 +49,6 @@ test('projector, laptop and desktop workspaces render inside the viewport', asyn
   const response = page.waitForResponse('**/api/geo/reason*');
   await page.getByRole('button', { name: 'Run expert reasoning' }).click();
   expect((await response).ok()).toBe(true);
-  await expect(page.getByRole('heading', { name: 'SWI-Prolog', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Python knowledge base', exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });

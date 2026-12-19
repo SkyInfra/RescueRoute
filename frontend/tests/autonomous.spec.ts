@@ -128,10 +128,12 @@ test('offline autonomous Islamabad incident dispatches, replans and exports its 
     1,
   );
   expect(
-    report.timeline.some((entry: { algorithm: string }) => entry.algorithm.includes('SWI-Prolog')),
+    report.timeline.some((entry: { algorithm: string }) =>
+      entry.algorithm.includes('Python knowledge base'),
+    ),
   ).toBe(true);
   await page.screenshot({ path: info.outputPath('05-autonomous-completed.png') });
-  await page.getByRole('button', { name: 'Inspect SWI-Prolog rules' }).click();
+  await page.getByRole('button', { name: 'Inspect Python knowledge base rules' }).click();
   await expect(page.locator('.source-lines')).toContainText('eligible_transport');
   await page.screenshot({ path: info.outputPath('06-autonomous-prolog.png') });
   expect(outside).toEqual([]);

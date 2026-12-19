@@ -1,24 +1,12 @@
-"""Send server-generated facts to fixed Prolog goals over JSON stdin."""
+"""Build scenario facts and expose the historical Prolog lesson interface."""
 
-import json
-import shutil
-import subprocess
 from pathlib import Path
 
 from ..models import City
+from .engine import execute
 
+__all__ = ["ROOT", "execute", "scenario_facts"]
 ROOT = Path(__file__).parent
-QUERIES = (
-    "suitability",
-    "eligibility",
-    "connections",
-    "recommendations",
-    "reasons",
-    "capabilities",
-    "reachable_locations",
-    "transport_eligibility",
-    "response_requirements",
-)
 
 
 def cell(position):
@@ -57,24 +45,3 @@ def scenario_facts(scenario, city=None):
             if city.passable(point):
                 facts.extend(["road", cell(point), cell(neighbor)] for neighbor in city.neighbors(point))
     return facts
-
-
-def execute(query, facts):
-    if query not in QUERIES:
-        raise ValueError("Query is outside the approved Prolog predicates.")
-    executable = shutil.which("swipl")
-    if not executable:
-        raise RuntimeError("SWI-Prolog is unavailable.")
-    try:
-        completed = subprocess.run(
-            [executable, "-q", "-f", "none", "-s", str(ROOT / "runner.pl"), "-g", "main", "-t", "halt"],
-            input=json.dumps({"query": query, "facts": facts}),
-            capture_output=True,
-            timeout=4,
-            text=True,
-            check=True,
-            cwd=ROOT,
-        )
-    except (subprocess.SubprocessError, OSError) as exc:
-        raise RuntimeError("The Prolog inference process failed or exceeded its limit.") from exc
-    return json.loads(completed.stdout)["rows"]

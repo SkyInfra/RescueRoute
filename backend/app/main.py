@@ -6,7 +6,6 @@ import csv
 import inspect
 import io
 import os
-import shutil
 from collections import deque
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
@@ -40,11 +39,29 @@ from .geography.autonomous_api import dispatch_service
 from .geography.mission import Mission as GeographicMission
 from .geography.scenario import allocate as geo_allocate
 from .knowledge_base import prolog_bridge
+from .knowledge_base.engine import ENGINE
 from .models import Algorithm, City, Incident, Input, Point, Scenario, Vehicle, Victim
 from .scenarios import CATALOG, PRESETS
 from .simulation import Simulation
 
-ORIGINS = {os.getenv("RESCUEROUTE_ORIGIN", "http://127.0.0.1:5173")}
+
+def allowed_origins(configured):
+    # Permit both loopback spellings for the same configured port only.
+    from urllib.parse import urlsplit
+
+    origins = {configured}
+    parsed = urlsplit(configured)
+    if (
+        parsed.scheme == "http"
+        and parsed.hostname in {"localhost", "127.0.0.1"}
+        and parsed.port
+        and configured == f"http://{parsed.hostname}:{parsed.port}"
+    ):
+        origins.update(f"http://{host}:{parsed.port}" for host in ("localhost", "127.0.0.1"))
+    return origins
+
+
+ORIGINS = allowed_origins(os.getenv("RESCUEROUTE_ORIGIN", "http://127.0.0.1:5173"))
 SOURCE_FILES = {
     **SEARCH,
     "csp": solve_csp,
@@ -280,7 +297,7 @@ def swagger_asset(name: str):
 
 @app.get("/api/health")
 def health():
-    return {"service": "rescueroute", "status": "online", "prolog": bool(shutil.which("swipl"))}
+    return {"service": "rescueroute", "status": "online", "prolog": True, "reasoning_engine": ENGINE}
 
 
 @app.get("/api/scenarios")
@@ -480,7 +497,7 @@ async def query(request: PrologInput):
         "rows": rows,
         "facts": facts,
         "source": {
-            name: (prolog_bridge.ROOT / name).read_text()
+            name: (prolog_bridge.ROOT / name).read_text(encoding="utf-8")
             for name in ("facts.pl", "rules.pl", "expert.pl")
         },
     }

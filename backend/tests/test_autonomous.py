@@ -21,7 +21,7 @@ def test_autonomous_policy_comparison_and_completion():
     assert run.mission.status == "moving"
     assert run.allocation["assignments"]
     assert run.hospital
-    assert any("SWI-Prolog" in decision["algorithm"] for decision in run.timeline)
+    assert any("Python knowledge base" in decision["algorithm"] for decision in run.timeline)
     stage = run.mission.stages["response"]
     assert len(stage["routes"]) == 5
     assert all(row["trace"][0]["line"] > 0 for row in stage["routes"])

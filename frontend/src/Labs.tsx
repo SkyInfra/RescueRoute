@@ -694,7 +694,7 @@ export function KnowledgeLab({ presets }: { presets: Preset[] }) {
   return (
     <>
       <Heading title="Intelligent Knowledge Base">
-        Explore facts, variable bindings, and recursive relationships computed by SWI-Prolog.
+        Explore facts, variable bindings, and recursive relationships computed by Python knowledge base.
       </Heading>
       <Panel title="Predicate explorer" icon={<Database size={17} />}>
         <div className="question-choices">
@@ -984,7 +984,7 @@ export function ExpertLab({ presets }: { presets: Preset[] }) {
             {applicable
               ? `Rule “${applicable}” was evaluated for this trace step. ${Array.isArray(event?.conditions) ? `Premises: ${event.conditions.join(', ')}.` : ''}`
               : recommendations[0]
-                ? `SWI-Prolog returned ${recommendations[0].vehicle} with reason ${recommendations[0].reason} and priority ${recommendations[0].priority}.`
+                ? `Python knowledge base returned ${recommendations[0].vehicle} with reason ${recommendations[0].reason} and priority ${recommendations[0].priority}.`
                 : data.proof
                   ? `The displayed proof returned status ${(data.proof as Proof).status} for ${data.goal}.`
                   : `The recorded forward-chaining run produced ${data.derived?.length ?? 0} new facts.`}

@@ -427,7 +427,7 @@ def reason(request: ReasonInput):
         roads = [["road", f"node_{u}", f"node_{v}"] for u, v in sorted(pairs)]
         bindings = execute(request.mode, structured + roads)
         return {
-            "engine": "SWI-Prolog",
+            "engine": "Python knowledge base",
             "query": request.mode,
             "bindings": bindings,
             "status": "solutions" if bindings else "no_solution",

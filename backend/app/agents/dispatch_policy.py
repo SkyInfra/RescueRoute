@@ -57,7 +57,7 @@ def analyze(report, node, identifier, verify_logic=False):
         bindings = execute("response_requirements", logic_facts)
         if {row["capability"] for row in bindings} != set(capabilities):
             raise RuntimeError(
-                "Python and SWI-Prolog disagreed on the educational response requirements."
+                "Python and Python knowledge base disagreed on the educational response requirements."
             )
     first = next(iter(tasks.values()), None)
     return (
@@ -189,7 +189,7 @@ def select_hospital(scenario, incident):
         "query": "transport_eligibility",
         "facts": facts,
         "bindings": bindings,
-        "reason": "Minimum estimated road time among hospitals permitted by SWI-Prolog. Hospital capabilities, capacity and availability are simulated.",
+        "reason": "Minimum estimated road time among hospitals permitted by Python knowledge base. Hospital capabilities, capacity and availability are simulated.",
     }
 
 

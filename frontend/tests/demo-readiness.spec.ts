@@ -291,7 +291,7 @@ test('allocation shows domain pruning, rejection, backtracking and a valid resul
   await screenshot(page, '06-resource-allocation');
 });
 
-test('Prolog templates query real SWI-Prolog, bind variables and expose recursive rules', async ({
+test('Prolog templates query real Python knowledge base, bind variables and expose recursive rules', async ({
   page,
 }) => {
   await page.goto('/legacy.html#knowledge');

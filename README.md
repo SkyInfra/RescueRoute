@@ -2,20 +2,40 @@
 
 **Intelligent Emergency Response and Geospatial Decision Support**
 
-RescueRoute AI is a CSC 462 teaching application for COMSATS University Islamabad. It combines an offline map of Pakistan, nine real OpenStreetMap routing packs for ten cities, and interactive views of manually implemented Python algorithms and real SWI-Prolog execution. The original COMSATS / Park Road lesson remains the default demonstration. Incidents, responders, closures, traffic, hospital capacity, and vehicle positions are simulated.
+RescueRoute AI is a CSC 462 teaching application for COMSATS University Islamabad. It combines an offline map of Pakistan, nine real OpenStreetMap routing packs for ten cities, and interactive views of manually implemented Python algorithms and a Python-native knowledge base for the Prolog lessons. The original COMSATS / Park Road lesson remains the default demonstration. Incidents, responders, closures, traffic, hospital capacity, and vehicle positions are simulated.
 
 **Developer** Muhammad Haseeb Akhtar · **Registration** SP25-BSE-024
 **Academic reference** CSC 462 Artificial Intelligence Lab Manual SP22 V3.1
 
 ## Run locally
 
-Install Python 3.12, Node.js with npm, and SWI-Prolog. On macOS use `brew install python@3.12 node swi-prolog` for missing prerequisites.
+Install Python 3.12 and Node.js 22.12 or newer with npm. Use a supported Node LTS. The Python knowledge base implements the fixed Prolog lesson predicates and needs no external runtime.
+
+### macOS on Apple Silicon
 
 ```bash
 ./scripts/rescueroute setup
 ./scripts/rescueroute verify
 ./scripts/rescueroute start
+./scripts/rescueroute status
+./scripts/rescueroute stop
+./scripts/rescueroute test
 ```
+
+### Windows 11 with PowerShell 5.1
+
+Run from the extracted directory. These commands invoke the Windows Python launcher directly and work without activating the virtual environment or changing PowerShell execution policy.
+
+```powershell
+py -3.12 .\scripts\launcher.py setup
+py -3.12 .\scripts\launcher.py verify
+py -3.12 .\scripts\launcher.py start
+py -3.12 .\scripts\launcher.py status
+py -3.12 .\scripts\launcher.py stop
+py -3.12 .\scripts\launcher.py test
+```
+
+[Cross-platform setup, recovery and verification](docs/CROSS_PLATFORM_RECOVERY.md)
 
 Open [RescueRoute AI](http://127.0.0.1:5173), [backend health](http://127.0.0.1:8000/api/health), or [the API documentation](http://127.0.0.1:8000/docs). After setup, the bundled maps and academic workflows use local files and loopback. Use `./scripts/rescueroute status` to check the services or `./scripts/rescueroute stop` to stop them.
 
@@ -75,3 +95,5 @@ The outlined green route marks the AI's validated selection. The comparison tabl
 The final report is prepared for Artificial Intelligence (CSC262), Fall 2026, at COMSATS University Islamabad. It accompanies the final GUI and verified offline evidence.
 
 [Final project report](deliverables/SP25-BSE-024_SP25-BSE-025_RescueRoute_AI_Final_Project_Report.pdf) · [Editable report source and build instructions](deliverables/report-source/README.md) · [Screenshot and test evidence](artifacts/final-report/evidence-manifest.md)
+
+The earlier coursework evidence and PDF describe the original SWI-Prolog-backed release. The current app uses the [shared Python knowledge base](docs/CROSS_PLATFORM_RECOVERY.md).

@@ -1,4 +1,4 @@
-"""Declarative educational capability rules shared with the approved SWI-Prolog query."""
+"""Declarative educational capability rules shared with the approved Python knowledge base query."""
 
 CAPABILITIES = {
     "medical": ("ambulance", "medical"),

@@ -4,6 +4,7 @@ import asyncio
 import json
 import os
 import signal
+import subprocess
 import sys
 from pathlib import Path
 
@@ -38,7 +39,11 @@ class PackJobs:
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.STDOUT,
                 cwd=Path(__file__).resolve().parents[3],
-                start_new_session=True,
+                **(
+                    {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+                    if os.name == "nt"
+                    else {"start_new_session": True}
+                ),
             )
             if self.cancelled:
                 self.signal()
@@ -70,9 +75,20 @@ class PackJobs:
     def signal(self):
         if self.process and self.process.returncode is None:
             try:
-                os.killpg(self.process.pid, signal.SIGTERM)
+                if os.name == "nt":
+                    # Maintenance can spawn map-build children. Cancel its owned tree on Windows.
+                    subprocess.Popen(
+                        ["taskkill.exe", "/PID", str(self.process.pid), "/T", "/F"],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                    )
+                else:
+                    os.killpg(self.process.pid, signal.SIGTERM)
             except ProcessLookupError:
                 pass
+            except OSError:
+                if self.process.returncode is None:
+                    self.process.terminate()
 
     def cancel(self):
         if self.task and not self.task.done():

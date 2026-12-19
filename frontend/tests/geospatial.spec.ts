@@ -47,7 +47,7 @@ test('Islamabad offline flagship with geographical AI and all eight workspaces',
   const eligibility = page.waitForResponse('**/api/geo/reason*');
   await page.getByRole('button', { name: 'Run reasoning' }).click();
   evidence.eligibility = await (await eligibility).json();
-  await expect(page.getByRole('heading', { name: 'SWI-Prolog', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Python knowledge base', exact: true })).toBeVisible();
   await expect(page.getByText(/required equipment missing/).first()).toBeVisible();
   await capture(page, info, '06-reasoning');
   for (const mode of ['reachable_locations', 'recommendations', 'forward', 'backward']) {

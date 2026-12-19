@@ -94,7 +94,7 @@ class AutonomousMission(Mission):
         hospital, evidence = select_hospital(self.scenario, self.incident)
         self.dispatch.event(
             "Hospital selection",
-            "SWI-Prolog + uniform-cost traversal",
+            "Python knowledge base + uniform-cost traversal",
             evidence["reason"],
             inputs={"incident": self.incident.id, "revalidation": True},
             selected=hospital,
@@ -358,7 +358,7 @@ class Dispatch:
         self.scenario = scenario
         self.event(
             "Emergency analysis",
-            "Forward chaining, backward chaining and SWI-Prolog",
+            "Forward chaining, backward chaining and Python knowledge base",
             "Educational rules compared the reported observations and derived response capabilities.",
             inputs={"facts": self.analysis["facts"]},
             selected=self.analysis["tasks"],
@@ -378,7 +378,7 @@ class Dispatch:
             self.hospital, evidence = select_hospital(scenario, transport)
             self.event(
                 "Hospital selection",
-                "SWI-Prolog + uniform-cost traversal",
+                "Python knowledge base + uniform-cost traversal",
                 evidence["reason"],
                 inputs={"incident": transport.id, "stage": "response"},
                 selected=self.hospital,

@@ -125,7 +125,7 @@ const guides: { title: string; text: string; workspace: Workspace }[] = [
   },
   {
     title: 'Reason about the accident',
-    text: 'Execute the SWI-Prolog eligibility query. Check the bindings, then run forward and backward chaining.',
+    text: 'Execute the Python knowledge base eligibility query. Check the bindings, then run forward and backward chaining.',
     workspace: 'reason',
   },
   {
