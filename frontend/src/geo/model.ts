@@ -352,6 +352,7 @@ export type LocationMatch = {
   position: Position;
   facility?: string;
   node?: string;
+  edge?: string;
 };
 export type HospitalMatch = Facility & {
   straight_m: number;

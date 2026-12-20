@@ -102,6 +102,9 @@ import {
   autonomousActive,
   useAutonomous,
   watchedResponder,
+  type LocationValidation,
+  type RoadSnap,
+  type RoutingGeometry,
 } from './Autonomous';
 import { routeColors, routeGroups } from './AutonomousRoutes';
 import { useAutonomousExploration } from './AutonomousExploration';
@@ -381,6 +384,41 @@ function App() {
     : [];
   useEffect(() => setAutonomousVehicle(undefined), [autonomous.run?.id]);
   const [autonomousLocation, setAutonomousLocation] = useState<Position>();
+  const [autonomousRoadHint, setAutonomousRoadHint] = useState<string>();
+  const [locationResult, setLocationResult] = useState<LocationValidation & { key: string }>();
+  const locationKey = `${region}/${city?.id}/${autonomousLocation?.join(',')}/${autonomousRoadHint}`;
+  const locationValidation = locationResult?.key === locationKey ? locationResult : undefined;
+  useEffect(() => {
+    if (workspace !== 'autonomous' || !autonomousLocation) return;
+    let stale = false;
+    api<RoadSnap>('autonomous-location', {
+      region,
+      city: city?.id,
+      position: autonomousLocation,
+      road_hint: autonomousRoadHint,
+      category: 'unknown',
+    })
+      .then((snap) => {
+        if (!stale) setLocationResult({ key: locationKey, snap });
+      })
+      .catch((error: Error) => {
+        if (!stale) setLocationResult({ key: locationKey, error: error.message });
+      });
+    return () => {
+      stale = true;
+    };
+  }, [workspace, region, city?.id, autonomousLocation, autonomousRoadHint, locationKey]);
+  const routingGeometry = useMemo<RoutingGeometry>(() => {
+    const nodes: RoutingGeometry['nodes'] = {};
+    const roads: RoutingGeometry['roads'] = {};
+    for (const mission of autonomous.scene?.missions ?? []) {
+      Object.assign(nodes, mission.routing_geometry?.nodes);
+      Object.assign(roads, mission.routing_geometry?.roads);
+    }
+    Object.assign(nodes, autonomous.run?.routing_geometry?.nodes);
+    Object.assign(roads, autonomous.run?.routing_geometry?.roads);
+    return { nodes, roads };
+  }, [autonomous.scene, autonomous.run?.routing_geometry]);
   const [showCandidates, setShowCandidates] = useState(true);
   const [hiddenCandidates, setHiddenCandidates] = useState<string[]>([]);
   const dispatchComparison =
@@ -894,6 +932,7 @@ function App() {
     if (pick.edge) setSelectedRoad(pick.edge);
     if (workspace === 'autonomous' && tool === 'incident') {
       setAutonomousLocation(pick.position);
+      setAutonomousRoadHint(pick.edge);
       setTool('inspect');
       return;
     }
@@ -1366,7 +1405,9 @@ function App() {
     Object.values(optimization?.legs ?? {})
       .flat()
       .forEach((edge) => edges.add(edge));
-    const missing = [...edges].filter((edge) => !data.roads[edge] && !geometryCache.current.has(edge));
+    const missing = [...edges].filter(
+      (edge) => !data.roads[edge] && !routingGeometry.roads[edge] && !geometryCache.current.has(edge),
+    );
     const packRegion = region;
     for (let i = 0; i < missing.length; i += 1800) {
       const batch = missing.slice(i, i + 1800);
@@ -1394,6 +1435,7 @@ function App() {
     fleetGroups,
     dispatchExploration.traces,
     displayedPlan,
+    routingGeometry,
   ]);
   const selectedDispatchRoute =
     autonomousMotion?.status === 'unreachable'
@@ -1402,11 +1444,20 @@ function App() {
   const mapNodes = data?.nodes;
   const searchStart = displayedPlan?.start;
   const searchGoal = displayedPlan?.goal;
+  const startPoint = searchStart
+    ? (routingGeometry.nodes[searchStart] ?? mapNodes?.[searchStart])
+    : undefined;
+  const goalPoint = searchGoal
+    ? (routingGeometry.nodes[searchGoal] ?? mapNodes?.[searchGoal])
+    : undefined;
+  const [startX, startY] = startPoint ?? [];
+  const [goalX, goalY] = goalPoint ?? [];
   const searchCamera = useMemo(() => {
-    if (!searchStart || !searchGoal || !mapNodes) return;
-    const points = [mapNodes[searchStart], mapNodes[searchGoal]].filter(Boolean);
+    const points: Position[] = [];
+    if (startX != null && startY != null) points.push([startX, startY]);
+    if (goalX != null && goalY != null) points.push([goalX, goalY]);
     if (points.length) return { points, token: Date.now(), avoidPanel: true };
-  }, [mapNodes, searchStart, searchGoal]);
+  }, [startX, startY, goalX, goalY]);
   const fitRoute = useMemo(() => {
     if (!selectedDispatchRoute || !data) return;
     const members = (autonomousFleet ?? []).filter((entry) => entry.motion.status !== 'unreachable');
@@ -1414,14 +1465,15 @@ function App() {
       members.length > 1
         ? members.flatMap((entry) => entry.motion.route?.edge_ids ?? [])
         : selectedDispatchRoute.edge_ids;
-    if (edges.some((edge) => !data.roads[edge])) return;
-    const points = edges.flatMap((edge) => data.roads[edge].shape);
+    const roads = edges.map((edge) => routingGeometry.roads[edge] ?? data.roads[edge]);
+    if (roads.some((road) => !road)) return;
+    const points = roads.flatMap((road) => road.shape);
     const key =
       members.length > 1
         ? members.map((entry) => entry.motion.route?.run_id).join('/')
         : (selectedDispatchRoute.run_id ?? JSON.stringify(edges));
     return { key, points };
-  }, [selectedDispatchRoute, autonomousFleet, data]);
+  }, [selectedDispatchRoute, autonomousFleet, data, routingGeometry.roads]);
   const [dispatchCamera, setDispatchCamera] = useState<Camera>();
   const fittedRoute = useRef('');
   const focusedMission = activeDispatch ? autonomous.run?.id : undefined;
@@ -1581,7 +1633,17 @@ function App() {
     visibleLayers,
     camera: activeDispatch ? (dispatchCamera ?? camera) : camera,
     mode,
-    location: workspace === 'autonomous' ? autonomousLocation : geoPosition,
+    location:
+      workspace === 'autonomous'
+        ? (autonomousLocation ??
+          (activeDispatch && (autonomous.run?.location_snap?.distance_m ?? 0) >= 2
+            ? (autonomous.run?.report.position ?? undefined)
+            : undefined))
+        : geoPosition,
+    snappedLocation:
+      workspace === 'autonomous' && (locationValidation?.snap?.distance_m ?? 0) >= 2
+        ? locationValidation?.snap?.position
+        : undefined,
     onRoads: (roads: Record<string, Road>) =>
       setData((previous) =>
         previous ? { ...previous, roads: { ...previous.roads, ...roads } } : previous,
@@ -1626,6 +1688,7 @@ function App() {
         }
         reveal={reveal}
         autonomous={workspace === 'autonomous'}
+        routingGeometry={dispatchMap ? routingGeometry : undefined}
         dispatchSearch={
           showSearch
             ? dispatchExploration.layers.filter(
@@ -2116,6 +2179,7 @@ function App() {
                     <button
                       onClick={() => {
                         setAutonomousLocation(selectedPlace.position);
+                        setAutonomousRoadHint(selectedPlace.edge);
                         setSelectedPlace(undefined);
                         setTool('inspect');
                       }}
@@ -2301,6 +2365,8 @@ function App() {
                     .flatMap((item) => (data.nodes[item.node] ? [data.nodes[item.node]] : []))
                     .slice(0, 5)}
                   position={autonomousLocation}
+                  roadHint={autonomousRoadHint}
+                  locationValidation={locationValidation}
                   pick={() => setTool('incident')}
                   resetLocation={() => setAutonomousLocation(undefined)}
                   inspect={(key, frame) => openCode(key, frame)}

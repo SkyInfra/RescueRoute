@@ -72,8 +72,10 @@ class Conditions(Input):
         default_factory=dict, max_length=100
     )
 
-    def network(self, objective: Objective, region: Region = DEFAULT_REGION, restricted=()):
-        data = dataset(region)
+    def network(
+        self, objective: Objective, region: Region = DEFAULT_REGION, restricted=(), *, data=None
+    ):
+        data = data or dataset(region)
         for key in (*self.closures, *self.hazards, *self.traffic):
             if key not in data.edges:
                 raise ValueError("One of the road segments is outside the cached network.")
@@ -295,10 +297,10 @@ class OptimizeInput(Input):
     crossover: float = Field(default=0.8, ge=0, le=1)
 
 
-def optimize(request: OptimizeInput):
+def optimize(request: OptimizeInput, *, data=None):
     started = perf_counter()
     scenario = request.scenario
-    graph = scenario.conditions.network(request.objective, scenario.region)
+    graph = scenario.conditions.network(request.objective, scenario.region, data=data)
     points = {"depot": scenario.units[0].node} | {item.id: item.node for item in scenario.emergencies}
     initial = tuple(key for key in points if key != "depot")
     legs = {

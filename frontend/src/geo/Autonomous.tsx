@@ -15,6 +15,7 @@ import {
   type Event,
   type Mission,
   type Position,
+  type Road,
   type Route,
   type UnitKind,
 } from './model';
@@ -88,6 +89,8 @@ export type AutonomousRun = {
   replans?: Replan[];
   leg_distance_m?: Record<string, number>;
   incident_position?: Position;
+  location_snap?: RoadSnap | null;
+  routing_geometry?: RoutingGeometry | null;
   stages: Record<string, Comparison>;
   batch?: {
     id?: string;
@@ -106,6 +109,9 @@ export type AutonomousRun = {
     }[];
   };
 };
+export type RoadSnap = { node: string; position: Position; distance_m: number };
+export type RoutingGeometry = { nodes: Record<string, Position>; roads: Record<string, Road> };
+export type LocationValidation = { snap?: RoadSnap; error?: string };
 type Overview = Pick<AutonomousRun, 'id' | 'status' | 'report' | 'incident_position'> & {
   batch?: { id?: string; stop?: number } | null;
 };
@@ -128,7 +134,11 @@ export type MapResponder = Pick<Responder, 'id' | 'type'> & {
   };
 };
 type DispatchScene = {
-  missions: (Overview & { position: Position | null; responders: MapResponder[] })[];
+  missions: (Overview & {
+    position: Position | null;
+    responders: MapResponder[];
+    routing_geometry?: RoutingGeometry | null;
+  })[];
   outcomes: Overview[];
   positions: Record<string, Position>;
 };
@@ -425,6 +435,8 @@ type Props = ReturnType<typeof useAutonomous> & {
   cityId?: string;
   sequencePoints: Position[];
   position?: Position;
+  roadHint?: string;
+  locationValidation?: LocationValidation;
   pick: () => void;
   resetLocation: () => void;
   inspect: (source: string, frame?: Event) => void;
@@ -624,6 +636,8 @@ export function AutonomousPanel({
   cityId,
   sequencePoints,
   position,
+  roadHint,
+  locationValidation,
   pick,
   resetLocation,
   inspect,
@@ -695,6 +709,7 @@ export function AutonomousPanel({
     '';
   const report = (event?: FormEvent, demonstration = false) => {
     event?.preventDefault();
+    if (!demonstration && position && !locationValidation?.snap) return;
     setEdge('');
     const inputs = demonstration
       ? {
@@ -709,6 +724,7 @@ export function AutonomousPanel({
           region,
           city: cityId,
           position,
+          road_hint: position ? roadHint : undefined,
           category,
           condition,
           details,
@@ -939,6 +955,9 @@ export function AutonomousPanel({
       {run && (
         <section className="dispatch-card" aria-label="Autonomous mission status">
           <h2>{names[run.status] ?? label(run.status)}</h2>
+          {run.location_snap && run.location_snap.distance_m >= 2 && (
+            <p>Routing point {metric(run.location_snap.distance_m)} m from the selected location.</p>
+          )}
           <p aria-live="polite">{activeStage(run)}</p>
           {['complete', 'partial'].includes(run.status) && (
             <section aria-label="Final mission outcome">
@@ -1223,6 +1242,18 @@ export function AutonomousPanel({
                 : 'Classroom example location'}
             </span>
           </label>
+          {position &&
+            (locationValidation?.error ? (
+              <p role="alert">{locationValidation.error}</p>
+            ) : (
+              <p role="status">
+                {locationValidation?.snap
+                  ? locationValidation.snap.distance_m >= 2
+                    ? `Selected pin and road access point are ${metric(locationValidation.snap.distance_m)} m apart.`
+                    : 'Location is on a routable road.'
+                  : 'Checking mapped road access…'}
+              </p>
+            ))}
           <div className="actions">
             <button type="button" onClick={pick}>
               Choose location on map
@@ -1332,7 +1363,11 @@ export function AutonomousPanel({
             />
           </label>
           <div className="actions">
-            <button className="primary" disabled={busy} type="submit">
+            <button
+              className="primary"
+              disabled={busy || Boolean(position && !locationValidation?.snap)}
+              type="submit"
+            >
               Report Emergency
             </button>
             <button type="button" disabled={busy} onClick={() => report(undefined, true)}>

@@ -11,6 +11,7 @@ test.use({
 
 const api = '/api/geo/autonomous';
 const scene = '33.6501, 73.1579';
+type Road = { corridor: string; u: string; v: string };
 type Member = {
   id: string;
   type: string;
@@ -34,6 +35,7 @@ type MissionResult = {
   responders: Member[];
   missing_capabilities: string[];
   analysis: { prolog: { bindings: { capability: string }[] } };
+  routing_geometry?: { nodes: Record<string, unknown>; roads: Record<string, Road> };
 };
 
 async function snapshot(page: Page, id: string): Promise<MissionResult> {
@@ -94,8 +96,7 @@ function verifyTeam(run: MissionResult, expected: string[]) {
 async function closureAhead(page: Page, run: MissionResult) {
   const ambulance = run.responders.find((vehicle) => vehicle.type === 'ambulance')!;
   const engine = run.responders.find((vehicle) => vehicle.type === 'firetruck')!;
-  type Roads = Record<string, { corridor: string; v: string }>;
-  const roads: Roads = await (
+  const baseRoads: Record<string, Road> = await (
     await page.request.post('/api/geo/geometry', {
       data: {
         edges: [
@@ -104,14 +105,26 @@ async function closureAhead(page: Page, run: MissionResult) {
       },
     })
   ).json();
+  const roads = { ...baseRoads, ...run.routing_geometry?.roads };
   const unaffected = new Set(engine.motion.remaining.edge_ids.map((edge) => roads[edge].corridor));
   const medical = ambulance.motion.remaining.edge_ids;
+  const virtualNodes = run.routing_geometry?.nodes ?? {};
+  const start = medical.map((edge) => roads[edge].v).find((node) => !(node in virtualNodes));
+  const goal =
+    ambulance.motion.destination in virtualNodes
+      ? [...medical]
+          .reverse()
+          .map((edge) => roads[edge].u)
+          .find((node) => !(node in virtualNodes))
+      : ambulance.motion.destination;
+  expect(start).toBeTruthy();
+  expect(goal).toBeTruthy();
   for (const edge of medical.slice(2)) {
-    if (unaffected.has(roads[edge].corridor)) continue;
+    if (!baseRoads[edge] || unaffected.has(roads[edge].corridor)) continue;
     const search = await page.request.post('/api/geo/search', {
       data: {
-        start: roads[medical[0]].v,
-        goal: ambulance.motion.destination,
+        start,
+        goal,
         algorithms: ['astar'],
         conditions: { closures: [edge] },
       },

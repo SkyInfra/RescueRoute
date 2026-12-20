@@ -57,8 +57,10 @@ test('offline autonomous Islamabad incident dispatches, replans and exports its 
   for (const route of response.routes) {
     const row = search.locator(`tr[data-algorithm="${route.algorithm}"]`);
     await expect(row).toHaveAttribute('data-status', route.status);
-    await expect(row.getByRole('cell').nth(3)).toHaveText(String(route.path_length));
-    await expect(row.getByRole('cell').nth(4)).toHaveText(route.expanded.toLocaleString());
+    await expect(row.getByRole('cell').nth(3)).toHaveText(
+      route.path_length == null ? '—' : String(route.path_length),
+    );
+    await expect(row.getByRole('cell').nth(4)).toHaveText(route.expanded?.toLocaleString() ?? '—');
   }
   await expect(map).toHaveAttribute('data-selected-route-edges', response.selected.edge_ids.join(','));
   await expect(map).toHaveAttribute('data-candidate-route-groups', '2');

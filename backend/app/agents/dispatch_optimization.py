@@ -1,18 +1,21 @@
 """Visit equal-priority, compatible on-site reports as a sequential teaching mission."""
 
 from ..geography.network import dataset
+from ..geography.road_snap import RoadSnap, with_snaps
 from ..geography.scenario import OptimizeInput, optimize
 from .dispatch_policy import analyze, roster
+from .emergency_orchestrator import snap_emergency
 
 
 def optimize_dispatch(reports, positions):
     region = reports[0].region
     scenario = roster(region, reports[0].city_center())
     data = dataset(region)
+    snaps = [snap_emergency(report, validate_access=False) for report in reports]
+    data = with_snaps(data, [*snaps, *positions.values()])
     incidents = []
-    for index, report in enumerate(reports):
-        node = data.snap(report.position, 250)[0]
-        incident, _, analysis = analyze(report, node, f"stop_{index}")
+    for index, (report, snap) in enumerate(zip(reports, snaps)):
+        incident, _, analysis = analyze(report, snap.node, f"stop_{index}")
         if not incident or len(analysis["tasks"]) != 1:
             raise ValueError("Optimization requires compatible, moderate-priority on-site reports.")
         incidents.append(incident)
@@ -39,11 +42,13 @@ def optimize_dispatch(reports, positions):
     )
     if unit is None:
         raise ValueError("No compatible simulated resource can complete every visit.")
-    unit.node = positions.get(unit.id, unit.node)
+    origin = positions.get(unit.id, unit.node)
+    unit.node = origin.node if isinstance(origin, RoadSnap) else origin
     scenario.units = [unit]
     scenario.emergencies = incidents
     results = [
-        optimize(OptimizeInput(scenario=scenario, algorithm=method, objective="time"))
+        # The report API validates the inputs; temporary nodes only exist in this routing view.
+        optimize(OptimizeInput.model_construct(scenario=scenario, algorithm=method), data=data)
         for method in ("hill_climbing", "genetic_algorithm")
     ]
     eligible = [row for row in results if row["status"] == "complete" and row["best_cost"] <= unit.fuel]

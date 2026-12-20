@@ -137,6 +137,7 @@ def compare_routes(graph, start, goal, objective, budget=0.65, progress=None):
                     sum(
                         graph.travel_time(graph.data.edges[key])
                         + graph.penalties.get(graph.data.edges[key].road.corridor, 0)
+                        * graph.data.edges[key].fraction
                         for key in route["edge_ids"]
                     ),
                     6,

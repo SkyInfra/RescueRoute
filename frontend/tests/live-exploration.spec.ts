@@ -51,7 +51,13 @@ type Responder = {
     destination: string;
   };
 };
-type Report = { id: string; status: string; responders: Responder[] };
+type Road = { corridor: string; u: string; v: string };
+type Report = {
+  id: string;
+  status: string;
+  responders: Responder[];
+  routing_geometry?: { nodes: Record<string, unknown>; roads: Record<string, Road> };
+};
 
 async function readReport(page: Page, id: string): Promise<Report> {
   return (await page.request.get(`${base}/${id}`)).json();
@@ -273,23 +279,37 @@ test('combined emergency keeps independent vehicle traces and records genuine re
   const now = await readReport(page, started.id);
   const aid = now.responders.find((vehicle) => vehicle.id === ambulance.id)!;
   const other = now.responders.find((vehicle) => vehicle.id === engine.id)!;
-  const roads: Record<string, { corridor: string; v: string }> = await (
+  const baseRoads: Record<string, Road> = await (
     await page.request.post('/api/geo/geometry', {
       data: {
         edges: [...new Set([...aid.motion.remaining.edge_ids, ...other.motion.remaining.edge_ids])],
       },
     })
   ).json();
+  const roads = { ...baseRoads, ...now.routing_geometry?.roads };
   const otherRoads = new Set(other.motion.remaining.edge_ids.map((edge) => roads[edge].corridor));
   let closure = '';
   const edges = aid.motion.remaining.edge_ids;
+  const virtualNodes = now.routing_geometry?.nodes ?? {};
+  const start = edges.map((edge) => roads[edge].v).find((node) => !(node in virtualNodes));
+  // Probe the permanent road network to pick a candidate, then assert the real
+  // replanner's result against the projected destination below.
+  const goal =
+    aid.motion.destination in virtualNodes
+      ? [...edges]
+          .reverse()
+          .map((edge) => roads[edge].u)
+          .find((node) => !(node in virtualNodes))
+      : aid.motion.destination;
+  expect(start).toBeTruthy();
+  expect(goal).toBeTruthy();
   for (const edge of edges.slice(4)) {
-    if (otherRoads.has(roads[edge].corridor)) continue;
+    if (!baseRoads[edge] || otherRoads.has(roads[edge].corridor)) continue;
     const [alternative] = await (
       await page.request.post('/api/geo/search', {
         data: {
-          start: roads[edges[0]].v,
-          goal: aid.motion.destination,
+          start,
+          goal,
           algorithms: ['astar'],
           conditions: { closures: [edge] },
         },
@@ -308,6 +328,7 @@ test('combined emergency keeps independent vehicle traces and records genuine re
   const replanned: Report = await (await changed).json();
   const [replacement] = replanned.responders.find((vehicle) => vehicle.id === ambulance.id)!.replans;
   expect(replacement.comparison.id).not.toBe(ambulance.stages.response.id);
+  expect(replacement.comparison.goal).toBe(ambulance.stages.response.goal);
   expect(replacement.comparison.routes.map(({ algorithm }) => algorithm)).toEqual(methods);
   expect(replacement.replacement.path_cost).not.toBe(replacement.previous.path_cost);
   expect(replanned.responders.find((vehicle) => vehicle.id === engine.id)!.replans).toHaveLength(0);

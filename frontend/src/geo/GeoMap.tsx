@@ -3,7 +3,7 @@ import * as maplibregl from 'maplibre-gl';
 import type { GeoJSONSource, StyleSpecification } from 'maplibre-gl';
 import { routeColors, routeDashes, type RouteGroup } from './AutonomousRoutes';
 import type { ExplorationLayer } from './AutonomousExploration';
-import type { MapResponder } from './Autonomous';
+import type { MapResponder, RoutingGeometry } from './Autonomous';
 import along from '@turf/along';
 import length from '@turf/length';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -65,6 +65,8 @@ type Props = {
   mode: MapMode;
   camera?: Camera;
   location?: Position;
+  snappedLocation?: Position;
+  routingGeometry?: RoutingGeometry;
   trackedPosition?: Position;
   onRoads?: (roads: Record<string, Road>) => void;
 };
@@ -455,6 +457,7 @@ function addLayers(map: maplibregl.Map, data: MapData) {
   icon(map, 'vehicle', '➤', '#fff', '#1767bc', true);
   responderIcons(map);
   icon(map, 'private-location', '•', '#fff', '#7847a9', true);
+  icon(map, 'routing-location', '+', '#fff', '#176377', true);
   icon(map, 'unit', '•', '#fff', '#345e7e', true);
   icon(map, 'rejected', '×', '#fff', '#ae343b', true);
   icon(map, 'assigned', '✓', '#fff', '#25755f', true);
@@ -546,11 +549,12 @@ function addLayers(map: maplibregl.Map, data: MapData) {
 }
 function updateLayers(map: maplibregl.Map, props: Props) {
   const data = props.data;
+  const positionOf = (node: string) => props.routingGeometry?.nodes[node] ?? data.nodes[node];
   const lines: Feature<LineString>[] = [];
   const used = new Set<string>();
   const emit = (keys: string[], kind: string, color?: string) => {
     for (const key of keys) {
-      const road = data.roads[key];
+      const road = props.routingGeometry?.roads[key] ?? data.roads[key];
       const token =
         kind +
         ':' +
@@ -601,7 +605,7 @@ function updateLayers(map: maplibregl.Map, props: Props) {
         emit([layer.frame.edge_id], kind + (layer.frame.event === 'reject' ? '-rejected' : '-event'));
       if (props.playbackRoutes) emit(layer.route, 'dispatch-' + layer.algorithm);
       const addSearchNode = (id: string, searchNode: string) => {
-        const coordinates = data.nodes[id];
+        const coordinates = positionOf(id);
         if (coordinates)
           points.push({
             type: 'Feature',
@@ -734,10 +738,11 @@ function updateLayers(map: maplibregl.Map, props: Props) {
         const selected = item.id === props.scenario.facility;
         point(item.position, selected ? 'station' : 'hospital', selected, undefined, item.id);
       });
-  if (props.start) point(data.nodes[props.start], 'origin');
-  if (props.goal) point(data.nodes[props.goal], 'destination');
+  if (props.start) point(positionOf(props.start), 'origin');
+  if (props.goal) point(positionOf(props.goal), 'destination');
   if (props.frame?.current_node) point(data.nodes[props.frame.current_node], 'current', true);
   if (props.location) point(props.location, 'private-location', true);
+  if (props.snappedLocation) point(props.snappedLocation, 'routing-location', true);
   props.mission?.fleet
     ?.filter((unit) => unit.vehicle !== props.mission?.vehicle)
     .forEach((unit) => point(unit.position, 'vehicle', true, unit.bearing - 90));

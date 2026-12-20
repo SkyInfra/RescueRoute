@@ -30,6 +30,7 @@ def index(region):
                     "kind": "road",
                     "position": road.shape[len(road.shape) // 2],
                     "node": road.u,
+                    "edge": road.id,
                 }
             )
             seen.add(name)

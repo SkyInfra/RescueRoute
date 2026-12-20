@@ -1,7 +1,7 @@
 """Validated local road graph with direction, parallel edges and Haversine bounds."""
 
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import cached_property, lru_cache
 from gzip import open as gzip_open
 from math import asin, cos, floor, radians, sin, sqrt
 from typing import Annotated, Literal
@@ -121,6 +121,8 @@ class Segment:
     road: Road
     meters: float
     seconds: float
+    fraction: float = 1.0
+    parent_id: str | None = None
 
 
 class Dataset:
@@ -140,6 +142,12 @@ class Dataset:
             self.edges[road.id] = segment
             self.adjacency[road.u].append(segment)
         self.facilities = {item.id: item for item in extract.facilities}
+
+    @cached_property
+    def road_locator(self):
+        from .road_snap import RoadLocator
+
+        return RoadLocator(self)
 
     def snap(self, point: Position, limit=175):
         x, y = point
@@ -237,7 +245,7 @@ class RoadNetwork:
             return edge.meters
         if self.objective == "time":
             return self.travel_time(edge)
-        return self.travel_time(edge) + self.penalties.get(edge.road.corridor, 0)
+        return self.travel_time(edge) + self.penalties.get(edge.road.corridor, 0) * edge.fraction
 
     def travel_time(self, edge):
         return edge.seconds * self.traffic.get(edge.road.corridor, 1)
@@ -251,7 +259,9 @@ class RoadNetwork:
                 yield edge.road.v, edge.road.id, self.price(edge)
 
     def heuristic(self, source, target):
-        direct = degrees_distance(self.data.nodes[source], self.data.nodes[target])
+        direct = degrees_distance(self.data.nodes[source], self.data.nodes[target]) * getattr(
+            self.data, "heuristic_scale", 1.0
+        )
         return direct if self.objective == "distance" else direct / MAX_SPEED
 
     def describe(self, identifiers):

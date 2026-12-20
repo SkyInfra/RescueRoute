@@ -1,5 +1,6 @@
 """Coordinate educational analysis, dispatch decisions and authoritative simulated movement."""
 
+from collections import deque
 from datetime import UTC, datetime
 from time import perf_counter
 from typing import Literal
@@ -7,10 +8,12 @@ from uuid import uuid4
 
 from pydantic import Field, model_validator
 
+from ..algorithms.common import checkpoint
 from ..geography.mission import Mission
 from ..geography.network import EdgeId, Position, dataset
 from ..geography.registry import CITIES, Region
-from ..geography.scenario import Category, Emergency
+from ..geography.road_snap import RoadSnap, with_snaps
+from ..geography.scenario import Category, Conditions, Emergency, facility_access
 from ..models import Input
 from .dispatch_policy import allocate_resources, analyze, dispatch_graph, roster, select_hospital
 from .dispatch_routing import compare_routes
@@ -21,6 +24,7 @@ class EmergencyReport(Input):
     region: Region = "park-road"
     city: str | None = Field(default=None, max_length=20)
     position: Position | None = None
+    road_hint: EdgeId | None = None
     category: Category = "medical"
     details: str = Field(default="", max_length=400)
     people: int | None = Field(default=None, ge=1, le=12)
@@ -43,6 +47,73 @@ class EmergencyReport(Input):
         return CITIES[self.city][2] if self.city else None
 
 
+def reaches(graph, starts, destinations):
+    """Check directed connectivity independently of search evidence or resource reservation."""
+    seen = {node for node in starts if graph.contains(node)}
+    pending = deque(seen)
+    while pending:
+        checkpoint()
+        node = pending.popleft()
+        if node in destinations:
+            return True
+        for neighbor, _, _ in graph.outgoing(node):
+            if neighbor not in seen:
+                seen.add(neighbor)
+                pending.append(neighbor)
+    return False
+
+
+def snap_emergency(report, positions=None, *, validate_access=True):
+    if report.position is None:
+        return None
+    base = dataset(report.region)
+    conditions = Conditions(closures=report.closed_edges)
+    graph = conditions.network("time", report.region, data=base)
+    _, _, analysis = analyze(report, next(iter(base.nodes)), "reported_incident")
+    tasks = analysis["tasks"].values()
+    restrictions = tuple(ROAD_LIMITS.get(task["vehicle_type"], ()) for task in tasks) or ((),)
+    # Prefer a common arrival point both teams can legally reach, when one is nearby.
+    # If only one capability can approach the location, allow a truthful partial response.
+    try:
+        snap = base.road_locator.project(
+            report.position, graph.closed, (set().union(*restrictions),), report.road_hint
+        )
+    except ValueError:
+        if len(restrictions) == 1:
+            raise
+        snap = base.road_locator.project(report.position, graph.closed, restrictions, report.road_hint)
+    if not validate_access:
+        return snap
+    scenario = roster(report.region, report.city_center())
+    positions = positions or {}
+    data = with_snaps(base, [snap, *positions.values()])
+    for unit in scenario.units:
+        origin = positions.get(unit.id, unit.node)
+        unit.node = origin.node if isinstance(origin, RoadSnap) else origin
+    if not tasks:
+        tasks = ({"vehicle_type": None, "transport": False},)
+    for task in tasks:
+        kind = task["vehicle_type"]
+        graph = conditions.network("time", report.region, ROAD_LIMITS.get(kind, ()), data=data)
+        starts = [unit.node for unit in scenario.units if kind is None or unit.kind == kind]
+        if not reaches(graph, starts, {snap.node}):
+            continue
+        if task["transport"]:
+            access = facility_access(report.region)
+            hospitals = {
+                access[key][0]
+                for key, facility in data.facilities.items()
+                if key in access and facility.kind == "hospital" and facility.name
+            }
+            if hospitals and not reaches(graph, [snap.node], hospitals):
+                continue
+        return snap
+    raise ValueError(
+        "The selected road has no open directed connection for the required responders or hospital "
+        "transport. Choose a nearby connected road."
+    )
+
+
 class AutonomousMission(Mission):
     """Inherit geographical movement and substitute autonomous route decisions."""
 
@@ -55,7 +126,7 @@ class AutonomousMission(Mission):
         self.replans = []
         self.response_distance = None
         self.operator_paused = False
-        super().__init__(scenario, "astar", objective, allocation, incident.id)
+        super().__init__(scenario, "astar", objective, allocation, incident.id, data=dispatch.data)
         if self.status == "ready":
             self.speed = 1
             self.control("start")
@@ -68,7 +139,7 @@ class AutonomousMission(Mission):
             )
 
     def graph(self):
-        return dispatch_graph(self.scenario, self.objective, self.incident.vehicle_type)
+        return dispatch_graph(self.scenario, self.objective, self.incident.vehicle_type, data=self.data)
 
     def finish(self):
         if self.capability == "medical" or self.phase == "transport":
@@ -91,7 +162,7 @@ class AutonomousMission(Mission):
             self.operator_paused = action == "pause"
 
     def select_transport(self):
-        hospital, evidence = select_hospital(self.scenario, self.incident)
+        hospital, evidence = select_hospital(self.scenario, self.incident, data=self.data)
         self.dispatch.event(
             "Hospital selection",
             "Python knowledge base + uniform-cost traversal",
@@ -180,6 +251,7 @@ class AutonomousMission(Mission):
             raise ValueError("Only an active simulation can receive a road disruption.")
         if identifier not in self.data.edges:
             raise ValueError("Choose a road segment from this routing region.")
+        identifier = self.data.edges[identifier].parent_id or identifier
         road = self.data.edges[identifier].road
         conditions = self.scenario.conditions
         old = self.remaining()
@@ -279,9 +351,12 @@ class AutonomousMission(Mission):
 
 
 class Dispatch:
-    def __init__(self, report):
+    def __init__(self, report, location=None):
         self.id = uuid4().hex
         self.report = report
+        self.location = location
+        self.data = None
+        self.geometry = None
         self.timeline = []
         self.event_number = 0
         self.status = "analyzing"
@@ -342,16 +417,19 @@ class Dispatch:
 
     def prepare(self, reserved, positions):
         report = self.report
-        data = dataset(report.region)
+        self.location = self.location or snap_emergency(report, validate_access=False)
+        self.data = with_snaps(dataset(report.region), [self.location, *positions.values()])
+        self.geometry = self.data.geometry() if hasattr(self.data, "geometry") else None
         scenario = roster(report.region, report.city_center())
         for unit in scenario.units:
-            unit.node = positions.get(unit.id, unit.node)
+            origin = positions.get(unit.id, unit.node)
+            unit.node = origin.node if isinstance(origin, RoadSnap) else origin
             if self.batch_unit and unit.id != self.batch_unit:
                 unit.available = False
         default_node = scenario.emergencies[0 if report.demonstration else 1].node
-        node = data.snap(report.position, 250)[0] if report.position else default_node
+        node = self.location.node if self.location else default_node
         scenario.conditions.closures = list(dict.fromkeys(report.closed_edges))
-        scenario.conditions.network("time", report.region)  # Validate every reported segment.
+        scenario.conditions.network("time", report.region, data=self.data)
         incident, objective, self.analysis = analyze(
             report, node, "reported_incident", verify_logic=True
         )
@@ -375,7 +453,7 @@ class Dispatch:
         transport = next((task for task in tasks.values() if task.transport), None)
         if transport:
             self.progress("selecting_hospital")
-            self.hospital, evidence = select_hospital(scenario, transport)
+            self.hospital, evidence = select_hospital(scenario, transport, data=self.data)
             self.event(
                 "Hospital selection",
                 "Python knowledge base + uniform-cost traversal",
@@ -388,7 +466,7 @@ class Dispatch:
             if self.hospital:
                 scenario.facility = self.hospital["id"]
         self.progress("allocating_resources")
-        self.allocation = allocate_resources(scenario, tasks, reserved, self.hospital)
+        self.allocation = allocate_resources(scenario, tasks, reserved, self.hospital, data=self.data)
         permissions = self.allocation["assignments"]
         self.missing = self.allocation["missing_capabilities"][:]
         self.event(
@@ -536,6 +614,8 @@ class Dispatch:
         return {
             "id": self.id,
             "report": self.report.model_dump(mode="json"),
+            "location_snap": self.location.display() if self.location else None,
+            "routing_geometry": self.geometry,
             "status": self.status,
             "error": self.error,
             "analysis": self.analysis,
@@ -548,7 +628,9 @@ class Dispatch:
             "replans": primary.get("replans", []),
             "last_comparison": self.last_comparison,
             "incident_position": (
-                self.mission.data.nodes[self.mission.incident.node] if self.mission else None
+                self.mission.data.nodes[self.mission.incident.node]
+                if self.mission
+                else (self.location.position if self.location else None)
             ),
             "leg_distance_m": primary.get("leg_distance_m", {}),
             "motion": primary.get("motion"),

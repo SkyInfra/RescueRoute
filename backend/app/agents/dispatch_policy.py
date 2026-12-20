@@ -80,8 +80,8 @@ def analyze(report, node, identifier, verify_logic=False):
     )
 
 
-def dispatch_graph(scenario, objective, kind):
-    return scenario.conditions.network(objective, scenario.region, ROAD_LIMITS.get(kind, ()))
+def dispatch_graph(scenario, objective, kind, *, data=None):
+    return scenario.conditions.network(objective, scenario.region, ROAD_LIMITS.get(kind, ()), data=data)
 
 
 def response_roster(region, center=None):
@@ -130,10 +130,10 @@ def roster(region, center):
     return scenario
 
 
-def select_hospital(scenario, incident):
-    data = dataset(scenario.region)
+def select_hospital(scenario, incident, *, data=None):
+    data = data or dataset(scenario.region)
     access = facility_access(scenario.region)
-    graph = scenario.conditions.network("time", scenario.region)
+    graph = scenario.conditions.network("time", scenario.region, data=data)
     shortlist_size = 12
     named = {item.id for item in data.facilities.values() if item.kind == "hospital" and item.name}
     times = costs(
@@ -193,11 +193,11 @@ def select_hospital(scenario, incident):
     }
 
 
-def allocate_resources(scenario, tasks, reserved, hospital):
+def allocate_resources(scenario, tasks, reserved, hospital, *, data=None):
     domains, prices, rows = {}, {}, []
     trace = Trace("csp")
     for capability, incident in tasks.items():
-        graph = dispatch_graph(scenario, "time", incident.vehicle_type)
+        graph = dispatch_graph(scenario, "time", incident.vehicle_type, data=data)
         domains[incident.id] = []
         for unit in scenario.units:
             reasons = []

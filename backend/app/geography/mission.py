@@ -10,10 +10,10 @@ from .scenario import allocate, facility_access
 
 
 class Mission:
-    def __init__(self, scenario, algorithm, objective, allocation=None, incident_id=None):
+    def __init__(self, scenario, algorithm, objective, allocation=None, incident_id=None, *, data=None):
         self.scenario, self.algorithm, self.objective = scenario, algorithm, objective
         self.allocation = allocation or allocate(scenario)
-        self.data = dataset(scenario.region)
+        self.data = data or dataset(scenario.region)
         self.incident = next(
             (item for item in scenario.emergencies if item.id == incident_id), scenario.emergencies[0]
         )

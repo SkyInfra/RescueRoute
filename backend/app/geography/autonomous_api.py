@@ -12,7 +12,7 @@ from starlette.concurrency import run_in_threadpool
 from .. import storage
 from ..agents.dispatch_optimization import optimize_dispatch
 from ..agents.dispatch_policy import response_roster
-from ..agents.emergency_orchestrator import Dispatch, EmergencyReport
+from ..agents.emergency_orchestrator import Dispatch, EmergencyReport, snap_emergency
 from ..algorithms.common import ACTIVE_JOB, Job, JobCancelled
 from ..models import Input
 from .network import EdgeId
@@ -78,8 +78,8 @@ def overview(view):
 
 
 class DispatchEntry:
-    def __init__(self, report):
-        self.dispatch = Dispatch(report)
+    def __init__(self, report, location=None):
+        self.dispatch = Dispatch(report, location)
         self.region = report.region
         self.view = self.dispatch.snapshot()
         self.lock = asyncio.Lock()
@@ -153,7 +153,9 @@ class DispatchService:
             if member.offset:
                 self.parked.setdefault(entry.region, set()).add(key)
             else:
-                self.positions.setdefault(entry.region, {})[key] = member.node
+                self.positions.setdefault(entry.region, {})[key] = getattr(
+                    member.data, "anchors", {}
+                ).get(member.node, member.node)
         view = entry.update()
         if dispatch.status in TERMINAL and not dispatch.persisted:
             batch = self.batches.get(entry.region)
@@ -206,7 +208,7 @@ class DispatchService:
             units.add(regional_batch["unit"])
         return units
 
-    def launch(self, report, batch=None, continuation=False):
+    def launch(self, report, batch=None, continuation=False, location=None):
         regional_batch = self.batches.get(report.region)
         if regional_batch is not None and batch is None and "unit" not in regional_batch:
             raise HTTPException(409, "Wait for the on-site optimization to reserve its vehicle.")
@@ -223,7 +225,7 @@ class DispatchService:
         ):
             raise HTTPException(409, "Wait for the current report to finish assigning its resource.")
         reserved = self.reserved(report.region, include_batch=batch is None)
-        entry = DispatchEntry(report)
+        entry = DispatchEntry(report, location)
         if batch is not None:
             evidence = batch["evidence"]
             batch.setdefault("id", uuid4().hex)
@@ -308,6 +310,23 @@ dispatch_service = DispatchService()
 
 
 def mount_autonomous(router, legacy_missions, pack_jobs, legacy_lock):
+    async def validate_location(report):
+        try:
+            async with worker(Job(8)):
+                return await run_in_threadpool(
+                    snap_emergency,
+                    report,
+                    dispatch_service.positions.get(report.region, {}).copy(),
+                )
+        except (OSError, ValueError, TimeoutError) as exc:
+            raise HTTPException(504 if isinstance(exc, TimeoutError) else 422, str(exc)) from exc
+
+    @router.post("/autonomous-location")
+    async def preview_location(report: EmergencyReport):
+        if report.position is None:
+            raise HTTPException(422, "Select an emergency location on the map first.")
+        return (await validate_location(report)).display()
+
     @router.post("/autonomous", status_code=202)
     async def report_emergency(report: EmergencyReport):
         async with legacy_lock:
@@ -316,7 +335,8 @@ def mount_autonomous(router, legacy_missions, pack_jobs, legacy_lock):
                 raise HTTPException(409, "Wait for regional dataset maintenance to finish.")
             if legacy and legacy.status in {"moving", "paused", "held", "ready"}:
                 raise HTTPException(409, "Stop the manual simulation in this region first.")
-            return dispatch_service.launch(report)
+            location = await validate_location(report) if report.position is not None else None
+            return dispatch_service.launch(report, location=location)
 
     @router.post("/autonomous/on-site-sequence", status_code=202)
     async def submit_sequence(request: OnSiteBatch):
@@ -412,6 +432,7 @@ def mount_autonomous(router, legacy_missions, pack_jobs, legacy_lock):
                 {
                     **overview(view),
                     "position": view["incident_position"] or view["report"]["position"],
+                    "routing_geometry": view["routing_geometry"],
                     "responders": responders,
                 }
             )
