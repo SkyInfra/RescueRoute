@@ -47,6 +47,10 @@ class OnSiteBatch(Input):
     reports: list[EmergencyReport] = Field(min_length=2, max_length=5)
 
 
+class ResetSimulation(Input):
+    confirm: Literal[True]
+
+
 def without_traces(value):
     """Keep polling snapshots small. Full reports still carry their original evidence."""
     if isinstance(value, dict):
@@ -63,6 +67,14 @@ def comparisons(report):
     for responder in [report, *report.get("responders", [])]:
         yield from responder.get("stages", {}).values()
         yield from (replan.get("comparison") for replan in responder.get("replans", []))
+
+
+def overview(view):
+    batch = view["batch"]
+    return {
+        **{key: view[key] for key in ("id", "status", "report", "incident_position")},
+        "batch": {"id": batch["id"], "stop": batch["stop"]} if batch else None,
+    }
 
 
 class DispatchEntry:
@@ -113,6 +125,7 @@ class DispatchService:
         self.entries = {}
         self.tasks = set()
         self.positions = {}
+        self.map_positions = {}
         self.batches = {}
         self.parked = {}
 
@@ -136,6 +149,7 @@ class DispatchService:
             if key in entry.released or member.status not in TERMINAL:
                 continue
             entry.released.add(key)
+            self.map_positions.setdefault(entry.region, {})[key] = member.snapshot()["position"]
             if member.offset:
                 self.parked.setdefault(entry.region, set()).add(key)
             else:
@@ -267,8 +281,27 @@ class DispatchService:
         await asyncio.gather(*self.tasks, return_exceptions=True)
         self.entries.clear()
         self.positions.clear()
+        self.map_positions.clear()
         self.batches.clear()
         self.parked.clear()
+
+    async def reset_region(self, region):
+        batch = self.batches.get(region)
+        if batch is not None and "unit" not in batch:
+            raise HTTPException(409, "Wait for the regional optimization to finish before resetting.")
+        self.batches.pop(region, None)
+        entries = [(key, entry) for key, entry in self.entries.items() if entry.region == region]
+        for _, entry in entries:
+            entry.job.cancelled.set()
+        for key, entry in entries:
+            async with entry.lock:
+                if entry.dispatch.status not in TERMINAL:
+                    entry.dispatch.fail("The supervisor reset the classroom simulation.", "cancelled")
+                    await self.publish(entry)
+                self.entries.pop(key, None)
+        self.positions.pop(region, None)
+        self.map_positions.pop(region, None)
+        self.parked.pop(region, None)
 
 
 dispatch_service = DispatchService()
@@ -342,15 +375,57 @@ def mount_autonomous(router, legacy_missions, pack_jobs, legacy_lock):
     @router.get("/autonomous")
     def list_emergencies(region: Region):
         return [
-            {
-                **{key: entry.view[key] for key in ("id", "status", "report")},
-                "batch": {key: entry.view["batch"][key] for key in ("id", "stop")}
-                if entry.view["batch"]
-                else None,
-            }
+            overview(entry.view)
             for entry in reversed(tuple(dispatch_service.entries.values()))
             if entry.region == region
         ]
+
+    @router.get("/autonomous-map")
+    async def autonomous_map(region: Region):
+        missions = []
+        outcomes = []
+        for entry in reversed(tuple(dispatch_service.entries.values())):
+            view = entry.view
+            if entry.region != region:
+                continue
+            if view["status"] not in ACTIVE:
+                if len(outcomes) < 12:
+                    outcomes.append(overview(view))
+                continue
+            responders = []
+            for member in view["responders"]:
+                motion = member["motion"]
+                route = motion.get("route")
+                responders.append(
+                    {
+                        "id": member["id"],
+                        "type": member["type"],
+                        "motion": {
+                            **{
+                                key: motion[key] for key in ("position", "bearing", "status", "closures")
+                            },
+                            "route": {"edge_ids": route["edge_ids"]} if route else None,
+                        },
+                    }
+                )
+            missions.append(
+                {
+                    **overview(view),
+                    "position": view["incident_position"] or view["report"]["position"],
+                    "responders": responders,
+                }
+            )
+        return {
+            "missions": missions,
+            "outcomes": outcomes,
+            "positions": dispatch_service.map_positions.get(region, {}),
+        }
+
+    @router.post("/autonomous-reset")
+    async def reset_autonomous(request: ResetSimulation, region: Region):
+        async with legacy_lock:
+            await dispatch_service.reset_region(region)
+        return {"status": "reset"}
 
     def mission_report(identifier: UUID):
         entry = dispatch_service.entries.get(identifier.hex)

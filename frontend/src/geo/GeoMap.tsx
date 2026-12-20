@@ -3,7 +3,7 @@ import * as maplibregl from 'maplibre-gl';
 import type { GeoJSONSource, StyleSpecification } from 'maplibre-gl';
 import { routeColors, routeDashes, type RouteGroup } from './AutonomousRoutes';
 import type { ExplorationLayer } from './AutonomousExploration';
-import type { Responder } from './Autonomous';
+import type { MapResponder } from './Autonomous';
 import along from '@turf/along';
 import length from '@turf/length';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -46,7 +46,12 @@ type Props = {
   dispatchGroups?: RouteGroup[];
   dispatchPrefix?: string;
   dispatchSelection?: Route | null;
-  dispatchFleet?: Responder[];
+  dispatchFleet?: MapResponder[];
+  otherDispatchFleet?: MapResponder[];
+  dispatchIncidents?: { id: string; position?: Position | null }[];
+  completedIncidents?: { id: string; position?: Position | null }[];
+  parkedPositions?: Record<string, Position>;
+  dispatchHistory?: boolean;
   dispatchSearch?: ExplorationLayer[];
   playbackRoutes?: boolean;
   highlight?: string[];
@@ -433,7 +438,7 @@ function addLayers(map: maplibregl.Map, data: MapData) {
         id,
         type: 'line',
         source: 'operation-lines',
-        filter: ['==', ['get', 'kind'], 'dispatch-selected'],
+        filter: ['in', ['get', 'kind'], ['literal', ['dispatch-selected', 'other-dispatch-selected']]],
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': color, 'line-width': width },
       },
@@ -441,6 +446,7 @@ function addLayers(map: maplibregl.Map, data: MapData) {
     );
   }
   icon(map, 'incident', '!', '#fff', '#be3e41', true);
+  icon(map, 'completed-incident', '✓', '#fff', '#566675', true);
   icon(map, 'station', '+', '#fff', '#176377', true);
   icon(map, 'hospital', '+', '#176377', '#f6fff8', true);
   icon(map, 'origin', 'A', '#fff', '#163e68', true);
@@ -578,8 +584,11 @@ function updateLayers(map: maplibregl.Map, props: Props) {
   if (props.visibleLayers.explored) emit(props.explored ?? [], 'exploration');
   if (props.visibleLayers.frontier) emit(props.frame?.frontier_edges ?? [], 'frontier');
   if (typeof props.frame?.edge_id === 'string') emit([props.frame.edge_id], 'candidate');
-  emit(props.mission?.previous_edges ?? [], 'old');
-  props.dispatchFleet?.forEach((entry) => emit(entry.motion.previous_edges, 'old'));
+  if (!props.autonomous || props.dispatchHistory) emit(props.mission?.previous_edges ?? [], 'old');
+  if (props.dispatchHistory && props.dispatchFleet && props.dispatchFleet.length > 1)
+    props.dispatchFleet.forEach(({ motion }) => emit(motion.previous_edges ?? [], 'old'));
+  const vehicles = [...(props.dispatchFleet ?? []), ...(props.otherDispatchFleet ?? [])];
+  const onMap = new Map(vehicles.map((entry) => [entry.id, entry]));
   props.mission?.fleet?.forEach((unit) => emit(unit.remaining.edge_ids, 'overlay', '#278b8a'));
   if (props.frame?.event === 'reject' && props.frame.edge_id) emit([props.frame.edge_id], 'closed');
   props.overlay?.forEach((layer) => emit(layer.edges, 'overlay', layer.color));
@@ -616,22 +625,41 @@ function updateLayers(map: maplibregl.Map, props: Props) {
     }
     if (props.dispatchFleet && props.dispatchFleet.length > 1) {
       for (const responder of props.dispatchFleet) {
-        if (responder.motion.status !== 'unreachable')
+        if (['moving', 'paused'].includes(responder.motion.status))
           emit(responder.motion.route?.edge_ids ?? [], 'dispatch-selected');
       }
     } else {
       emit(props.dispatchSelection?.edge_ids ?? [], 'dispatch-selected');
     }
+    for (const responder of props.otherDispatchFleet ?? []) {
+      if (['moving', 'paused'].includes(responder.motion.status))
+        emit(responder.motion.route?.edge_ids ?? [], 'other-dispatch-selected');
+    }
     map.getContainer().dataset.dispatchVehicles = JSON.stringify(
-      (props.dispatchFleet ?? []).map((entry) => ({
+      [...onMap.values()].map((entry) => ({
         id: entry.id,
         type: entry.type,
         position: entry.motion.position,
-        edges: entry.motion.status === 'unreachable' ? [] : (entry.motion.route?.edge_ids ?? []),
+        edges: ['moving', 'paused'].includes(entry.motion.status)
+          ? (entry.motion.route?.edge_ids ?? [])
+          : [],
       })),
+    );
+    map.getContainer().dataset.dispatchIncidents = JSON.stringify(
+      props.dispatchIncidents?.filter(({ position }) => position).map(({ id }) => id) ?? [],
+    );
+    map.getContainer().dataset.completedIncidents = JSON.stringify(
+      props.completedIncidents?.filter(({ position }) => position).map(({ id }) => id) ?? [],
+    );
+    map.getContainer().dataset.dispatchEndpoints = JSON.stringify(
+      [props.start, props.goal].filter(Boolean),
     );
     const selected = lines.filter((feature) => feature.properties?.kind === 'dispatch-selected');
     map.getContainer().dataset.selectedRouteEdges = selected
+      .map((feature) => feature.properties?.edge)
+      .join(',');
+    map.getContainer().dataset.otherRouteEdges = lines
+      .filter((feature) => feature.properties?.kind === 'other-dispatch-selected')
       .map((feature) => feature.properties?.edge)
       .join(',');
     map.getContainer().dataset.candidateRouteGroups = String(
@@ -647,6 +675,19 @@ function updateLayers(map: maplibregl.Map, props: Props) {
     );
     map.getContainer().dataset.simulatedPosition = props.mission?.position.join(',') ?? '';
   } else {
+    for (const key of [
+      'dispatchIncidents',
+      'completedIncidents',
+      'dispatchEndpoints',
+      'dispatchVehicles',
+      'selectedRouteEdges',
+      'otherRouteEdges',
+      'candidateRouteGroups',
+      'searchRoads',
+      'searchNodes',
+      'simulatedPosition',
+    ])
+      delete map.getContainer().dataset[key];
     if (props.reveal) emit(props.route?.edge_ids ?? [], 'route');
     if (props.mission && props.mission.status !== 'ready')
       emit(props.mission.remaining.edge_ids, 'route');
@@ -659,15 +700,19 @@ function updateLayers(map: maplibregl.Map, props: Props) {
     'hazard',
   );
   emit(props.mission?.closures ?? props.scenario.conditions.closures, 'closed');
-  props.dispatchFleet?.forEach((entry) => emit(entry.motion.closures, 'closed'));
+  vehicles.forEach((entry) => emit(entry.motion.closures, 'closed'));
   props.scenario.emergencies.forEach((incident) =>
     point(data.nodes[incident.node], 'incident', props.highlight?.includes(incident.id)),
   );
+  props.completedIncidents?.forEach(({ position }) =>
+    point(position ?? undefined, 'completed-incident'),
+  );
+  props.dispatchIncidents?.forEach(({ position }) => point(position ?? undefined, 'incident'));
   props.scenario.units
     .filter(
       (unit) =>
         unit.id !== props.mission?.vehicle &&
-        !props.dispatchFleet?.some((entry) => entry.id === unit.id) &&
+        !onMap.has(unit.id) &&
         !props.mission?.fleet?.some((active) => active.vehicle === unit.id),
     )
     .forEach((unit) => {
@@ -678,8 +723,10 @@ function updateLayers(map: maplibregl.Map, props: Props) {
           : active && props.frame?.event === 'assign'
             ? 'assigned'
             : 'unit';
-      point(data.nodes[unit.node], marker, active);
+      point(props.parkedPositions?.[unit.id] ?? data.nodes[unit.node], marker, active);
     });
+  for (const [id, position] of Object.entries(props.parkedPositions ?? {}))
+    if (!onMap.has(id) && !props.scenario.units.some((unit) => unit.id === id)) point(position, 'unit');
   if (props.visibleLayers.facilities)
     data.facilities
       .filter((item) => item.kind === 'hospital')
@@ -694,8 +741,8 @@ function updateLayers(map: maplibregl.Map, props: Props) {
   props.mission?.fleet
     ?.filter((unit) => unit.vehicle !== props.mission?.vehicle)
     .forEach((unit) => point(unit.position, 'vehicle', true, unit.bearing - 90));
-  if (props.dispatchFleet?.length) {
-    for (const entry of props.dispatchFleet) {
+  if (onMap.size) {
+    for (const entry of onMap.values()) {
       const label = 'dispatch-label-' + entry.id;
       icon(map, label, entry.id.replaceAll('_', ' '), '#17314a', '#f9fff6');
       point(entry.motion.position, entry.type, true, 0, undefined, label, entry.id);

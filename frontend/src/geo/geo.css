@@ -1478,6 +1478,14 @@ thead {
   display: grid;
   gap: 12px;
 }
+.dispatch-map-controls {
+  align-items: center;
+}
+.dispatch-map-controls label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
 .dispatch-card {
   display: grid;
   gap: 8px;

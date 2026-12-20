@@ -62,15 +62,16 @@ export function useAutonomousExploration(mission: string | undefined, comparison
     .join(',');
   const [loaded, setLoaded] = useState<{ key: string; traces: Traces; error?: string }>();
   const [retry, setRetry] = useState(0);
-  const [clock, setClock] = useState({ id, step: 0, playing: true });
+  const playbackKey = [mission, id].join('/');
+  const [clock, setClock] = useState({ key: playbackKey, step: 0, playing: true });
   const key = [mission, id, finished].join('/');
   const archive = loaded?.key === key ? loaded : undefined;
   const traces = archive?.traces;
   const selected = mode === 'combined' ? methods : mode === 'side' ? [method, second] : [method];
   const last = Math.max(0, ...Object.values(traces ?? {}).map((trace) => trace.length));
-  const playback = clock.id === id ? clock : { id, step: 0, playing: true };
+  const playback = clock.key === playbackKey ? clock : { key: playbackKey, step: 0, playing: true };
   const shown = Math.min(playback.step, last);
-  const replaying = playback.playing && shown < last;
+  const replaying = visible && playback.playing && shown < last;
   useEffect(() => {
     if (!mission || !id || !finished) return;
     let stale = false;
@@ -88,11 +89,11 @@ export function useAutonomousExploration(mission: string | undefined, comparison
   useEffect(() => {
     if (!replaying) return;
     const timer = window.setTimeout(
-      () => setClock({ id, step: shown + 1, playing: true }),
+      () => setClock({ key: playbackKey, step: shown + 1, playing: true }),
       1000 / speed,
     );
     return () => window.clearTimeout(timer);
-  }, [id, replaying, shown, speed]);
+  }, [playbackKey, replaying, shown, speed]);
 
   const layers =
     visible && id
@@ -104,7 +105,7 @@ export function useAutonomousExploration(mission: string | undefined, comparison
         })
       : [];
   const move = (step: number, playing = false) =>
-    setClock({ id, step: Math.max(0, Math.min(last, step)), playing });
+    setClock({ key: playbackKey, step: Math.max(0, Math.min(last, step)), playing });
   return {
     mode,
     setMode,
@@ -125,6 +126,14 @@ export function useAutonomousExploration(mission: string | undefined, comparison
     comparison,
     error: archive?.error,
     retry: () => setRetry((count) => count + 1),
+    reset: () => {
+      setMode('combined');
+      setMethod('bfs');
+      setSecond('astar');
+      setVisible(true);
+      setSpeed(8);
+      setClock({ key: '', step: 0, playing: true });
+    },
   };
 }
 

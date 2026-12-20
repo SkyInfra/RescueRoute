@@ -77,10 +77,15 @@ def autonomous_report(identifier):
 def autonomous_report_index(region):
     with session() as connection:
         return [
-            {"id": identifier, "status": status, "report": json.loads(body)}
-            for identifier, status, body in connection.execute(
+            {
+                "id": identifier,
+                "status": status,
+                "report": json.loads(body),
+                "incident_position": json.loads(position) if position else None,
+            }
+            for identifier, status, body, position in connection.execute(
                 """SELECT json_extract(body, '$.id'), json_extract(body, '$.status'),
-                          json_extract(body, '$.report')
+                          json_extract(body, '$.report'), json_extract(body, '$.incident_position')
                    FROM reports WHERE kind = ? AND json_extract(body, '$.report.region') = ?
                    ORDER BY id DESC LIMIT 12""",
                 ("autonomous_mission", region),

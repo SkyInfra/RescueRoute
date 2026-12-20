@@ -99,6 +99,7 @@ import {
   AutonomousReportArchive,
   activeComparison,
   activeStage,
+  autonomousActive,
   useAutonomous,
   watchedResponder,
 } from './Autonomous';
@@ -321,7 +322,7 @@ function App() {
     );
   }
   const [workspace, setWorkspace] = useState<Workspace>(initialWorkspace);
-  const autonomous = useAutonomous(region, ['autonomous', 'reports'].includes(workspace));
+  const autonomous = useAutonomous(region, workspace);
   const [rosterStatus, setRosterStatus] = useState<{
     region: string;
     active_incidents: number;
@@ -349,10 +350,35 @@ function App() {
     };
   }, [region, workspace]);
   const [autonomousVehicle, setAutonomousVehicle] = useState<string>();
+  const [intakeRevision, setIntakeRevision] = useState(0);
+  const [showCompleted, setShowCompleted] = useState(false);
+  const activeDispatch = workspace === 'autonomous' && autonomousActive(autonomous.run?.status);
   const selectedResponder = watchedResponder(autonomous.run, autonomousVehicle);
-  const autonomousMotion =
-    workspace === 'autonomous' ? (selectedResponder?.motion ?? autonomous.run?.motion) : undefined;
-  const autonomousFleet = workspace === 'autonomous' ? autonomous.run?.responders : undefined;
+  const autonomousMotion = activeDispatch
+    ? (selectedResponder?.motion ?? autonomous.run?.motion)
+    : undefined;
+  const autonomousFleet = activeDispatch ? autonomous.run?.responders : undefined;
+  const otherMissions = autonomous.scene?.missions.filter(({ id }) => id !== autonomous.run?.id) ?? [];
+  const secondaryFleet = otherMissions.flatMap(({ responders }) => responders);
+  const dispatchIncidents = [
+    ...(activeDispatch && autonomous.run
+      ? [
+          {
+            id: autonomous.run.id,
+            position: autonomous.run.incident_position ?? autonomous.run.report.position,
+          },
+        ]
+      : []),
+    ...otherMissions,
+  ];
+  const completedIncidents = showCompleted
+    ? autonomous.runs
+        .filter(({ status }) => status === 'complete' || status === 'partial')
+        .map(({ id, incident_position, report }) => ({
+          id,
+          position: incident_position ?? report.position,
+        }))
+    : [];
   useEffect(() => setAutonomousVehicle(undefined), [autonomous.run?.id]);
   const [autonomousLocation, setAutonomousLocation] = useState<Position>();
   const [showCandidates, setShowCandidates] = useState(true);
@@ -393,6 +419,7 @@ function App() {
   useEffect(() => {
     setAutonomousLocation(undefined);
     setShowCandidates(true);
+    setShowCompleted(false);
   }, [region]);
   const [data, setData] = useState<MapData>();
   const [setup, setSetup] = useState<Scenario>();
@@ -872,7 +899,11 @@ function App() {
     }
     if (tool === 'inspect') {
       if (workspace === 'autonomous' && pick.responder) {
-        setAutonomousVehicle(pick.responder);
+        const other = otherMissions.find(({ responders }) =>
+          responders.some(({ id }) => id === pick.responder),
+        );
+        if (other) void autonomous.send(`autonomous/${other.id}`);
+        else setAutonomousVehicle(pick.responder);
         setPanel(true);
         panelScroll.current?.scrollTo({ top: 0 });
       }
@@ -1313,14 +1344,12 @@ function App() {
     autonomousMotion?.route?.edge_ids.forEach((edge) => edges.add(edge));
     autonomousMotion?.previous_edges.forEach((edge) => edges.add(edge));
     autonomousMotion?.closures.forEach((edge) => edges.add(edge));
-    for (const member of autonomousFleet ?? []) {
-      for (const edge of [
-        ...(member.motion.route?.edge_ids ?? []),
-        ...member.motion.closures,
-        ...member.motion.previous_edges,
-      ])
+    for (const member of [...(autonomousFleet ?? []), ...secondaryFleet]) {
+      for (const edge of [...(member.motion.route?.edge_ids ?? []), ...member.motion.closures])
         edges.add(edge);
     }
+    for (const member of autonomousFleet ?? [])
+      member.motion.previous_edges.forEach((edge) => edges.add(edge));
     for (const group of fleetGroups) group.edge_ids.forEach((edge) => edges.add(edge));
     for (const frames of Object.values(dispatchExploration.traces ?? {})) {
       for (const frame of frames) {
@@ -1361,6 +1390,7 @@ function App() {
     optimization,
     autonomousMotion,
     autonomousFleet,
+    autonomous.scene,
     fleetGroups,
     dispatchExploration.traces,
     displayedPlan,
@@ -1394,6 +1424,28 @@ function App() {
   }, [selectedDispatchRoute, autonomousFleet, data]);
   const [dispatchCamera, setDispatchCamera] = useState<Camera>();
   const fittedRoute = useRef('');
+  const focusedMission = activeDispatch ? autonomous.run?.id : undefined;
+  const reportedPosition = focusedMission
+    ? (autonomous.run?.incident_position ?? autonomous.run?.report.position)
+    : undefined;
+  const reportedLongitude = reportedPosition?.[0];
+  const reportedLatitude = reportedPosition?.[1];
+  useEffect(() => {
+    if (!focusedMission) return;
+    panelScroll.current?.scrollTo({ top: 0 });
+    setAutonomousLocation(undefined);
+    setSelectedPlace(undefined);
+    setDispatchCamera(undefined);
+    fittedRoute.current = '';
+  }, [focusedMission]);
+  useEffect(() => {
+    if (!focusedMission || reportedLongitude == null || reportedLatitude == null) return;
+    setDispatchCamera({
+      points: [[reportedLongitude, reportedLatitude]],
+      token: Date.now(),
+      avoidPanel: true,
+    });
+  }, [focusedMission, reportedLongitude, reportedLatitude]);
   useEffect(() => {
     if (!fitRoute?.points.length || fittedRoute.current === fitRoute.key) return;
     fittedRoute.current = fitRoute.key;
@@ -1491,24 +1543,43 @@ function App() {
     ['close', TriangleAlert],
     ['hazard', Shield],
   ];
+  function resetIntake() {
+    setIntakeRevision((value) => value + 1);
+    setAutonomousVehicle(undefined);
+    setAutonomousLocation(undefined);
+    setRecordedPlan('');
+    setShowCandidates(true);
+    setHiddenCandidates([]);
+    setShowCompleted(false);
+    setDispatchCamera(undefined);
+    setComparisonView(undefined);
+    setSourceKey('');
+    setQuery('');
+    setSelectedPlace(undefined);
+    setCamera(undefined);
+    setFollow(false);
+    setTool('inspect');
+    dispatchExploration.reset();
+    panelScroll.current?.scrollTo({ top: 0 });
+  }
   const commonMap = {
     data,
     scenario:
-      workspace === 'autonomous' && autonomousMotion?.incident_node
+      workspace === 'autonomous'
         ? {
             ...setup,
-            facility: autonomous.run?.hospital?.id ?? setup.facility,
-            emergencies: [{ ...setup.emergencies[0], node: autonomousMotion.incident_node }],
+            facility: activeDispatch ? (autonomous.run?.hospital?.id ?? setup.facility) : setup.facility,
+            emergencies: [],
           }
         : setup,
     onPick: mapPick,
     follow,
-    highlight: highlighted,
+    highlight: workspace === 'autonomous' ? undefined : highlighted,
     fitToken: mapReset,
     panel: panel && !sourceKey,
     preferRoute: tool === 'close',
     visibleLayers,
-    camera: workspace === 'autonomous' && autonomousMotion ? (dispatchCamera ?? camera) : camera,
+    camera: activeDispatch ? (dispatchCamera ?? camera) : camera,
     mode,
     location: workspace === 'autonomous' ? autonomousLocation : geoPosition,
     onRoads: (roads: Record<string, Road>) =>
@@ -1520,11 +1591,12 @@ function App() {
     const playback = exploration.find((item) => item.algorithm === route?.algorithm);
     const dispatchMap = workspace === 'autonomous';
     const replayingHistory = displayedPlan?.id !== dispatchComparison?.id;
+    const showSearch = activeDispatch && dispatchExploration.visible;
     return (
       <GeoMap
         {...commonMap}
         camera={
-          dispatchMap && (dispatchMethod || replayingHistory || !autonomousMotion)
+          dispatchMap && showSearch && (dispatchMethod || replayingHistory)
             ? searchCamera
             : commonMap.camera
         }
@@ -1533,48 +1605,59 @@ function App() {
         onView={large ? undefined : setComparisonView}
         route={route ?? (large ? currentMission?.route : undefined)}
         frame={
-          (busy ? liveFrame : undefined) ??
-          playback?.frame ??
-          (large && (workspace !== 'operations' || !!mission?.replan || !mission) ? event : undefined)
+          dispatchMap
+            ? undefined
+            : ((busy ? liveFrame : undefined) ??
+              playback?.frame ??
+              (large && (workspace !== 'operations' || !!mission?.replan || !mission)
+                ? event
+                : undefined))
         }
         explored={
-          playback?.edges ??
-          (workspace === 'operations' && mission?.replan
-            ? missionTrace
-                .slice(0, index + 1)
-                .filter((frame) => frame.event === 'expand_node' && frame.edge_id)
-                .map((frame) => frame.edge_id!)
-            : undefined)
+          dispatchMap
+            ? undefined
+            : (playback?.edges ??
+              (workspace === 'operations' && mission?.replan
+                ? missionTrace
+                    .slice(0, index + 1)
+                    .filter((frame) => frame.event === 'expand_node' && frame.edge_id)
+                    .map((frame) => frame.edge_id!)
+                : undefined))
         }
         reveal={reveal}
         autonomous={workspace === 'autonomous'}
         dispatchSearch={
-          dispatchMap
+          showSearch
             ? dispatchExploration.layers.filter(
                 (layer) => !dispatchMethod || layer.algorithm === dispatchMethod,
               )
             : undefined
         }
-        playbackRoutes={Boolean((dispatchMethod || replayingHistory) && showCandidates)}
+        playbackRoutes={Boolean(showSearch && (dispatchMethod || replayingHistory) && showCandidates)}
         dispatchGroups={
-          dispatchMap && showCandidates && !dispatchMethod && !replayingHistory
+          activeDispatch && showCandidates && !dispatchMethod && !replayingHistory
             ? fleetGroups.filter((group) => !hiddenCandidates.includes(group.algorithms[0]))
             : undefined
         }
         dispatchPrefix={(autonomousFleet?.length ?? 0) < 2 ? dispatchComparison?.prefix_edge : undefined}
-        dispatchFleet={replayingHistory ? undefined : autonomousFleet}
-        dispatchSelection={replayingHistory ? displayedPlan?.selected : selectedDispatchRoute}
+        dispatchFleet={autonomousFleet}
+        dispatchSelection={activeDispatch ? selectedDispatchRoute : undefined}
+        otherDispatchFleet={dispatchMap ? secondaryFleet : undefined}
+        dispatchIncidents={dispatchMap ? dispatchIncidents : undefined}
+        completedIncidents={dispatchMap ? completedIncidents : undefined}
+        parkedPositions={dispatchMap ? autonomous.scene?.positions : undefined}
+        dispatchHistory={showCandidates || showSearch}
         mission={large ? currentMission : null}
         trackedPosition={workspace === 'autonomous' ? undefined : focusedUnit?.position}
         start={
-          dispatchMap && dispatchExploration.visible
+          showSearch
             ? displayedPlan?.start
             : workspace === 'compare' || workspace === 'search'
               ? start
               : undefined
         }
         goal={
-          dispatchMap && dispatchExploration.visible
+          showSearch
             ? displayedPlan?.goal
             : workspace === 'compare' || workspace === 'search'
               ? goal
@@ -1820,7 +1903,10 @@ function App() {
   }
 
   const splitDispatch =
-    workspace === 'autonomous' && dispatchExploration.mode === 'side' && Boolean(displayedPlan?.id);
+    activeDispatch &&
+    dispatchExploration.visible &&
+    dispatchExploration.mode === 'side' &&
+    Boolean(displayedPlan?.id);
   return (
     <div className={`geo-app ${present ? 'presentation' : ''}`}>
       <header className="geo-header">
@@ -2207,6 +2293,7 @@ function App() {
               </h1>
               {workspace === 'autonomous' ? (
                 <AutonomousPanel
+                  key={`${region}/${intakeRevision}`}
                   {...autonomous}
                   region={region}
                   cityId={city?.id}
@@ -2232,6 +2319,31 @@ function App() {
                   recordedPlan={recordedPlan}
                   recordedOptions={recordedOptions}
                   selectRecordedPlan={setRecordedPlan}
+                  newEmergency={() => {
+                    autonomous.beginEmergency();
+                    resetIntake();
+                  }}
+                  clearOverlays={() => {
+                    setShowCandidates(false);
+                    setShowCompleted(false);
+                    setRecordedPlan('');
+                    dispatchExploration.setVisible(false);
+                  }}
+                  completedVisible={showCompleted}
+                  toggleCompleted={() => setShowCompleted((shown) => !shown)}
+                  resetClassroom={() => {
+                    if (
+                      window.confirm(
+                        'Reset autonomous simulation for this region? Active missions will be cancelled and responders returned to their starting locations. Saved reports will be kept.',
+                      )
+                    )
+                      void autonomous.resetSimulation().then((reset) => {
+                        if (reset) {
+                          resetIntake();
+                          setMapReset((value) => value + 1);
+                        }
+                      });
+                  }}
                 />
               ) : (
                 <p className="subtitle">{descriptions[workspace]}</p>
@@ -3224,7 +3336,7 @@ function App() {
               )}
               {workspace === 'reports' && (
                 <>
-                  <AutonomousReportArchive {...autonomous} />
+                  <AutonomousReportArchive key={region} {...autonomous} />
                   <ExecutionHistory
                     key={region}
                     rows={history}

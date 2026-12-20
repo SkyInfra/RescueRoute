@@ -1,6 +1,6 @@
 import { RouteComparison, type Comparison } from './AutonomousRoutes';
 import { AutonomousExploration, type Exploration } from './AutonomousExploration';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   algorithmName,
   categories,
@@ -63,7 +63,13 @@ export type AutonomousRun = {
   id: string;
   status: string;
   error: string | null;
-  report: { region: string; category: Category; details: string; people: number | null };
+  report: {
+    region: string;
+    category: Category;
+    details: string;
+    people: number | null;
+    position?: Position | null;
+  };
   analysis: {
     requirements: { severity: string; equipment: string; vehicle_type: string } | null;
     tasks?: Record<string, { vehicle_type: string; equipment: string }>;
@@ -100,11 +106,32 @@ export type AutonomousRun = {
     }[];
   };
 };
-type Overview = Pick<AutonomousRun, 'id' | 'status' | 'report'> & {
+type Overview = Pick<AutonomousRun, 'id' | 'status' | 'report' | 'incident_position'> & {
   batch?: { id?: string; stop?: number } | null;
 };
-const active = (status?: string) =>
+export const autonomousActive = (status?: string) =>
   ['analyzing', 'moving', 'paused', 'unreachable'].includes(status ?? '');
+const active = autonomousActive;
+const archivedStatuses = [
+  'complete',
+  'partial',
+  'failed',
+  'stopped',
+  'cancelled',
+  'execution_limit',
+  'unassigned',
+];
+export type MapResponder = Pick<Responder, 'id' | 'type'> & {
+  motion: Pick<ResponseMotion, 'position' | 'bearing' | 'status' | 'closures'> & {
+    route: Pick<Route, 'edge_ids'> | null;
+    previous_edges?: string[];
+  };
+};
+type DispatchScene = {
+  missions: (Overview & { position: Position | null; responders: MapResponder[] })[];
+  outcomes: Overview[];
+  positions: Record<string, Position>;
+};
 const interruptionMessage =
   'The interrupted simulation is no longer available. Report a new emergency to restart.';
 const names: Record<string, string> = {
@@ -114,17 +141,26 @@ const names: Record<string, string> = {
   unreachable: 'Vehicle safely held',
   complete: 'Mission complete',
   cancelled: 'Dispatch cancelled',
+  stopped: 'Mission stopped',
+  failed: 'Mission failed',
+  execution_limit: 'Analysis exceeded its time limit',
+  unassigned: 'No compatible responder assigned',
   partial: 'Partial response complete',
   needs_information: 'Clarification needed',
 };
 
-export function useAutonomous(region: string, enabled: boolean) {
+export function useAutonomous(region: string, workspace: string) {
+  const enabled = workspace === 'autonomous' || workspace === 'reports';
   const [runs, setRuns] = useState<Overview[]>([]);
   const [run, setRun] = useState<AutonomousRun>();
   const [fail, setFail] = useState('');
   const [pollFailure, setPollFailure] = useState<{ region: string; message: string }>();
   const [busy, setBusy] = useState(false);
   const [followSequence, setFollowSequence] = useState(true);
+  const [scene, setScene] = useState<{ region: string; view: DispatchScene }>();
+  const revision = useRef(0);
+  const context = useRef({ region, workspace });
+  context.current = { region, workspace };
   const current = run?.report.region === region ? run : undefined;
   const identifier = current?.id;
   const batchId = current?.batch?.id;
@@ -133,6 +169,26 @@ export function useAutonomous(region: string, enabled: boolean) {
     current?.batch != null && batchStop != null && batchStop < current.batch.sequence.length;
   const shouldFollowBatch = current?.status === 'complete' && followSequence && hasNextStop;
   const activeMissionKey = `rescueroute:active-mission:${region}`;
+  function beginEmergency() {
+    revision.current++;
+    sessionStorage.setItem(activeMissionKey, 'new');
+    setRun(undefined);
+    if (current && !active(current.status))
+      setScene(
+        (previous) =>
+          previous && {
+            ...previous,
+            view: {
+              ...previous.view,
+              missions: previous.view.missions.filter(({ id }) => id !== current.id),
+            },
+          },
+      );
+    setFail('');
+    setPollFailure(undefined);
+    setBusy(false);
+    setFollowSequence(false);
+  }
   const loseMission = useCallback(
     (id: string) => {
       setRun((selected) => (selected?.id === id ? undefined : selected));
@@ -146,6 +202,7 @@ export function useAutonomous(region: string, enabled: boolean) {
   useEffect(() => {
     if (!enabled) return;
     let stale = false;
+    const requestRevision = revision.current;
     const remembered = sessionStorage.getItem(activeMissionKey);
     if (remembered === 'interrupted') setPollFailure({ region, message: interruptionMessage });
     Promise.all([
@@ -158,16 +215,19 @@ export function useAutonomous(region: string, enabled: boolean) {
           ...saved.filter((entry) => !live.some((item) => item.id === entry.id)),
         ];
         if (stale) return;
-        setRuns(entries);
-        if (remembered === 'interrupted') return;
-        const selected = remembered ?? entries[0]?.id;
+        if (revision.current === requestRevision) setRuns(entries);
+        if (workspace !== 'autonomous' || remembered === 'interrupted' || remembered === 'new') return;
+        const selected = remembered ?? live.find((entry) => active(entry.status))?.id;
         if (selected) {
           try {
             const newest = await geoApi<AutonomousRun>(`autonomous/${selected}?traces=false`);
-            if (!stale) setRun(newest);
+            if (!stale && revision.current === requestRevision) {
+              setRun(newest);
+              setFollowSequence(active(newest.status) && Boolean(newest.batch));
+            }
           } catch (error) {
             if (remembered && error instanceof GeoRequestError && error.status === 404) {
-              if (!stale) loseMission(remembered);
+              if (!stale && revision.current === requestRevision) loseMission(remembered);
             } else {
               throw error;
             }
@@ -180,7 +240,28 @@ export function useAutonomous(region: string, enabled: boolean) {
     return () => {
       stale = true;
     };
-  }, [region, enabled, activeMissionKey, loseMission]);
+  }, [region, workspace, enabled, activeMissionKey, loseMission]);
+
+  useEffect(() => {
+    if (workspace !== 'autonomous') return;
+    let stale = false;
+    let timer: ReturnType<typeof setTimeout>;
+    async function refresh() {
+      const requestRevision = revision.current;
+      try {
+        const view = await geoApi<DispatchScene>(`autonomous-map?region=${region}`);
+        if (!stale && requestRevision === revision.current) setScene({ region, view });
+      } catch {
+        // Keep the last live positions through a brief connection interruption.
+      }
+      if (!stale) timer = setTimeout(refresh, 500);
+    }
+    void refresh();
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  }, [region, workspace]);
 
   useEffect(() => {
     if (!enabled || !identifier) return;
@@ -194,18 +275,19 @@ export function useAutonomous(region: string, enabled: boolean) {
   useEffect(() => {
     if (!enabled || busy || !identifier || !active(current?.status)) return;
     const missionId = identifier;
+    const requestRevision = revision.current;
     let stale = false;
     let timer: ReturnType<typeof setTimeout>;
     async function poll() {
       try {
         const value = await geoApi<AutonomousRun>(`autonomous/${missionId}?traces=false`);
-        if (stale) return;
+        if (stale || revision.current !== requestRevision) return;
         setPollFailure(undefined);
         setRun(value);
         setRuns((entries) => entries.map((entry) => (entry.id === value.id ? value : entry)));
         if (!active(value.status)) return;
       } catch (error) {
-        if (stale) return;
+        if (stale || revision.current !== requestRevision) return;
         if (error instanceof GeoRequestError && error.status === 404) {
           loseMission(missionId);
           return;
@@ -226,12 +308,13 @@ export function useAutonomous(region: string, enabled: boolean) {
   useEffect(() => {
     if (!enabled || busy || !shouldFollowBatch || !batchId || batchStop == null) return;
     const nextStop = batchStop + 1;
+    const requestRevision = revision.current;
     let stale = false;
     let timer: ReturnType<typeof setTimeout>;
     async function refreshSequence() {
       try {
         const entries = await geoApi<Overview[]>(`autonomous?region=${region}`);
-        if (stale) return;
+        if (stale || revision.current !== requestRevision) return;
         setRuns((previous) => [
           ...entries,
           ...previous.filter((item) => !entries.some((entry) => entry.id === item.id)),
@@ -241,7 +324,8 @@ export function useAutonomous(region: string, enabled: boolean) {
         );
         if (next) {
           const value = await geoApi<AutonomousRun>(`autonomous/${next.id}?traces=false`);
-          if (!stale) setRun((current) => (current?.id === identifier ? value : current));
+          if (!stale && revision.current === requestRevision)
+            setRun((current) => (current?.id === identifier ? value : current));
           return;
         }
       } catch {
@@ -257,6 +341,11 @@ export function useAutonomous(region: string, enabled: boolean) {
   }, [region, enabled, busy, batchId, batchStop, shouldFollowBatch, identifier]);
 
   async function send(path: string, body?: unknown) {
+    const requestRevision = ++revision.current;
+    const sameRequest = () =>
+      requestRevision === revision.current &&
+      context.current.region === region &&
+      context.current.workspace === workspace;
     setBusy(true);
     setFail('');
     setPollFailure(undefined);
@@ -267,19 +356,36 @@ export function useAutonomous(region: string, enabled: boolean) {
         body === undefined ? `${path}?traces=false` : path,
         body,
       );
-      if (sessionStorage.getItem(activeMissionKey) === 'interrupted') {
-        sessionStorage.removeItem(activeMissionKey);
-      }
-      setRun(value);
       setRuns((entries) =>
         entries.some((entry) => entry.id === value.id)
           ? entries.map((entry) => (entry.id === value.id ? value : entry))
           : [value, ...entries],
       );
+      if (!sameRequest()) return;
+      if (active(value.status)) sessionStorage.setItem(activeMissionKey, value.id);
+      else sessionStorage.removeItem(activeMissionKey);
+      setRun(value);
     } catch (error) {
-      setFail((error as Error).message);
+      if (sameRequest()) setFail((error as Error).message);
     } finally {
-      setBusy(false);
+      if (requestRevision === revision.current) setBusy(false);
+    }
+  }
+  async function resetSimulation() {
+    const requestRevision = ++revision.current;
+    setBusy(true);
+    setFail('');
+    try {
+      await geoApi(`autonomous-reset?region=${region}`, { confirm: true });
+      if (requestRevision !== revision.current || context.current.region !== region) return false;
+      setScene(undefined);
+      beginEmergency();
+      return true;
+    } catch (error) {
+      if (requestRevision === revision.current) setFail((error as Error).message);
+      return false;
+    } finally {
+      if (requestRevision === revision.current) setBusy(false);
     }
   }
   async function exportReport(id: string) {
@@ -289,13 +395,28 @@ export function useAutonomous(region: string, enabled: boolean) {
       setFail((error as Error).message);
     }
   }
+  const liveScene = workspace === 'autonomous' && scene?.region === region ? scene.view : undefined;
+  const sceneEntries = [...(liveScene?.missions ?? []), ...(liveScene?.outcomes ?? [])].filter(
+    ({ id }) => id !== current?.id,
+  );
   return {
     run: current,
-    runs: runs.filter((entry) => entry.report.region === region),
+    runs: [
+      ...sceneEntries,
+      ...runs.filter(
+        (entry) =>
+          entry.report.region === region &&
+          (entry.id === current?.id ||
+            (!active(entry.status) && !sceneEntries.some(({ id }) => id === entry.id))),
+      ),
+    ],
     fail: fail || (pollFailure?.region === region ? pollFailure.message : ''),
     busy,
     send,
     exportReport,
+    beginEmergency,
+    resetSimulation,
+    scene: liveScene,
   };
 }
 
@@ -318,18 +439,36 @@ type Props = ReturnType<typeof useAutonomous> & {
   recordedPlan: string;
   recordedOptions: { plan: Comparison; name: string }[];
   selectRecordedPlan: (id: string) => void;
+  newEmergency: () => void;
+  clearOverlays: () => void;
+  completedVisible: boolean;
+  toggleCompleted: () => void;
+  resetClassroom: () => void;
 };
 
 export function AutonomousReportArchive({
-  run,
   runs,
-  send,
   exportReport,
-}: ReturnType<typeof useAutonomous>) {
-  const archived = runs.filter(({ status }) =>
-    ['complete', 'partial', 'failed', 'stopped', 'cancelled'].includes(status),
-  );
-  const selected = archived.find(({ id }) => id === run?.id);
+}: Pick<ReturnType<typeof useAutonomous>, 'runs' | 'exportReport'>) {
+  const [selected, setSelected] = useState('');
+  const [result, setResult] = useState<AutonomousRun>();
+  const [error, setError] = useState('');
+  const run = result?.id === selected ? result : undefined;
+  const archived = runs.filter(({ status }) => archivedStatuses.includes(status));
+  useEffect(() => {
+    if (!selected) return;
+    let stale = false;
+    geoApi<AutonomousRun>(`autonomous/${selected}?traces=false`)
+      .then((value) => {
+        if (!stale) setResult(value);
+      })
+      .catch((reason: Error) => {
+        if (!stale) setError(reason.message);
+      });
+    return () => {
+      stale = true;
+    };
+  }, [selected]);
   return (
     <section className="dispatch-card" aria-label="Autonomous mission reports">
       <h2>Autonomous mission reports</h2>
@@ -339,9 +478,10 @@ export function AutonomousReportArchive({
         <label>
           Completed incident
           <select
-            value={selected?.id ?? ''}
+            value={selected}
             onChange={(event) => {
-              if (event.target.value) void send(`autonomous/${event.target.value}`);
+              setError('');
+              setSelected(event.target.value);
             }}
           >
             <option value="">Choose a report</option>
@@ -353,7 +493,8 @@ export function AutonomousReportArchive({
           </select>
         </label>
       )}
-      {selected && run && (
+      {error && <p role="alert">{error}</p>}
+      {run && (
         <>
           <dl className="dispatch-readout">
             <dt>Incident</dt>
@@ -498,6 +639,11 @@ export function AutonomousPanel({
   recordedOptions,
   selectRecordedPlan,
   exportReport,
+  newEmergency,
+  clearOverlays,
+  completedVisible,
+  toggleCompleted,
+  resetClassroom,
 }: Props) {
   const [category, setCategory] = useState<Category>('medical');
   const [condition, setCondition] = useState('clear');
@@ -508,7 +654,6 @@ export function AutonomousPanel({
   const [trapped, setTrapped] = useState(false);
   const [flooded, setFlooded] = useState(false);
   const [edge, setEdge] = useState('');
-  const [showForm, setShowForm] = useState(false);
   const responder = watchedResponder(run, vehicle);
   const motion = responder?.motion ?? run?.motion;
   const stages = responder?.stages ?? run?.stages;
@@ -573,12 +718,10 @@ export function AutonomousPanel({
           trapped: trapped || null,
           flooded: flooded || null,
         };
-    setShowForm(false);
     focusDecisions();
     void send('autonomous', inputs);
   };
   function optimizedDemo() {
-    setShowForm(false);
     focusDecisions();
     void send('autonomous/on-site-sequence', {
       reports: sequencePoints.map((point) => ({
@@ -597,7 +740,6 @@ export function AutonomousPanel({
     injured: boolean,
     active_fire = false,
   ) {
-    setShowForm(false);
     focusDecisions();
     void send('autonomous', {
       region,
@@ -612,8 +754,28 @@ export function AutonomousPanel({
   function supervise(action: string, speed?: number) {
     if (run) void send(`autonomous/${run.id}/control`, { action, speed });
   }
+  const mapControls = (
+    <div className="actions dispatch-map-controls" role="group" aria-label="Emergency map controls">
+      <button onClick={clearOverlays}>Clear Map Overlays</button>
+      <label>
+        <input type="checkbox" checked={completedVisible} onChange={toggleCompleted} />
+        Show Completed Missions
+      </label>
+      <button onClick={resetClassroom} disabled={busy}>
+        Reset Simulation
+      </button>
+    </div>
+  );
   return (
     <div className="dispatch-panel">
+      {status && archivedStatuses.includes(status) && (
+        <div className="actions">
+          <button className="primary" onClick={newEmergency} disabled={busy}>
+            New Emergency
+          </button>
+        </div>
+      )}
+      {!run && mapControls}
       {fail && (
         <p role="alert" className="dispatch-alert">
           {fail}
@@ -773,6 +935,7 @@ export function AutonomousPanel({
           }
         />
       )}
+      {run && mapControls}
       {run && (
         <section className="dispatch-card" aria-label="Autonomous mission status">
           <h2>{names[run.status] ?? label(run.status)}</h2>
@@ -1046,7 +1209,7 @@ export function AutonomousPanel({
           )}
         </section>
       )}
-      {(!run || showForm || status === 'needs_information') && (
+      {(!run || status === 'needs_information') && (
         <form className="dispatch-card dispatch-form" onSubmit={report}>
           <h2>Report a simulated emergency</h2>
           <p className="dispatch-muted">
@@ -1186,13 +1349,13 @@ export function AutonomousPanel({
         </form>
       )}
       {run && (
-        <button onClick={() => setShowForm(!showForm)}>
-          {showForm ? 'Hide reporting form' : 'Report another emergency'}
+        <button onClick={newEmergency} disabled={busy}>
+          Report another emergency
         </button>
       )}
-      {runs.length > 1 && (
+      {runs.some((entry) => active(entry.status) && entry.id !== run?.id) && (
         <label>
-          Recent missions{' '}
+          Active missions{' '}
           <select
             value={run?.id ?? ''}
             onChange={(event) => {
@@ -1200,11 +1363,16 @@ export function AutonomousPanel({
               void send(`autonomous/${event.target.value}`);
             }}
           >
-            {runs.map((entry) => (
-              <option key={entry.id} value={entry.id}>
-                {label(entry.report.category)} · {label(entry.status)} · {entry.id.slice(0, 6)}
-              </option>
-            ))}
+            <option value="" disabled>
+              Choose an active mission
+            </option>
+            {runs
+              .filter((entry) => active(entry.status))
+              .map((entry) => (
+                <option key={entry.id} value={entry.id}>
+                  {label(entry.report.category)} · {label(entry.status)} · {entry.id.slice(0, 6)}
+                </option>
+              ))}
           </select>
         </label>
       )}
