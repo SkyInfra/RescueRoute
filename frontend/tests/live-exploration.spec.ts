@@ -173,6 +173,14 @@ async function complete(page: Page, id: string, info: TestInfo, title: string) {
   await writeFile(info.outputPath(`${title}-mission.json`), body);
 }
 
+// A stopped vehicle can be parked mid-edge. Independent tests need the original roster.
+test.beforeEach(async ({ request }) => {
+  const reset = await request.post('/api/geo/autonomous-reset?region=park-road', {
+    data: { confirm: true },
+  });
+  expect(reset.ok()).toBe(true);
+});
+
 test('ambulance replays genuine Python search with control, source and synchronized comparison', async ({
   page,
 }, info) => {

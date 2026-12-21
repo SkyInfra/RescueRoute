@@ -15,6 +15,14 @@ test.afterEach(async ({ request }) => {
   }
 });
 
+// A stopped vehicle can be parked mid-edge. Independent tests need the original roster.
+test.beforeEach(async ({ request }) => {
+  const reset = await request.post('/api/geo/autonomous-reset?region=park-road', {
+    data: { confirm: true },
+  });
+  expect(reset.ok()).toBe(true);
+});
+
 test('offline autonomous Islamabad incident dispatches, replans and exports its report', async ({
   page,
 }, info) => {

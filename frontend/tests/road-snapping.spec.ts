@@ -16,6 +16,7 @@ test('Swabi rejects an off-network pin and routes a medical dispatch to a road i
 }) => {
   test.setTimeout(90_000);
   await page.goto('/');
+  await expect(page.locator('[data-map-loaded=true]')).toBeVisible({ timeout: 25000 });
   await page.locator('.region-selector>button').click();
   await page.getByLabel('Search cities').fill('Swabi');
   await page.getByRole('button', { name: 'Swabi Offline routing' }).click();
@@ -23,6 +24,7 @@ test('Swabi rejects an off-network pin and routes a medical dispatch to a road i
     timeout: 25_000,
   });
   await expect(page.locator('[data-map-loaded=true]')).toBeVisible({ timeout: 25_000 });
+  await expect(page).toHaveTitle(/Swabi/);
   await expect(page.getByRole('checkbox', { name: 'Show Completed Missions' })).not.toBeChecked();
   const endpoint = '/api/geo/autonomous?region=swabi';
   const before = await (await request.get(endpoint)).json();
@@ -68,6 +70,23 @@ test('Swabi rejects an off-network pin and routes a medical dispatch to a road i
       'data-selected-route-edges',
       route.join(','),
     );
+    // Closing the parent of the split road removes all access to the interior goal.
+    await page.getByRole('button', { name: 'Pause simulation' }).click();
+    await expect(page.getByText('Resume simulation')).toBeVisible();
+    await page.getByText('Introduce a simulated road disruption').click();
+    const last = route.at(-1)!;
+    await page.getByLabel('Road segment').selectOption(last);
+    const disruption = page.waitForResponse('**/autonomous/*/disrupt');
+    await page.getByRole('button', { name: 'Close road', exact: true }).click();
+    const held = await (await disruption).json();
+    expect(held.status).toBe('unreachable');
+    expect(held.replans.at(-1).comparison.selected).toBeNull();
+    await expect(page.getByLabel('Road replanning result')).toContainText('Blocked');
+    const reopen = page.waitForResponse('**/autonomous/*/disrupt');
+    await page.getByRole('button', { name: 'Reopen road', exact: true }).click();
+    const restored = await (await reopen).json();
+    expect(restored.status).toBe('paused');
+    expect(restored.motion.position).toEqual(held.motion.position);
   } finally {
     await request.post(`/api/geo/autonomous/${id}/control`, { data: { action: 'stop' } });
   }

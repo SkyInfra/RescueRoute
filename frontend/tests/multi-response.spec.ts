@@ -135,6 +135,14 @@ async function closureAhead(page: Page, run: MissionResult) {
   throw new Error('The selected real route has no isolated, recoverable closure ahead.');
 }
 
+// A stopped vehicle can be parked mid-edge. Independent tests need the original roster.
+test.beforeEach(async ({ request }) => {
+  const reset = await request.post('/api/geo/autonomous-reset?region=park-road', {
+    data: { confirm: true },
+  });
+  expect(reset.ok()).toBe(true);
+});
+
 test('seven offline emergency scenarios exercise multi-vehicle routes, protected reservations and completion', async ({
   page,
 }, info) => {

@@ -104,7 +104,10 @@ test('Islamabad offline flagship with geographical AI and all eight workspaces',
   await workspace(page, 'Compare');
   await page.getByRole('button', { name: 'Run comparison' }).click();
   await expect(page.locator('.map-comparison-item')).toHaveCount(3);
-  await expect(page.locator('.map-comparison-item [data-map-loaded=true]')).toHaveCount(3);
+  // Each WebGL map signals idle independently while the comparison is playing.
+  await expect(page.locator('.map-comparison-item [data-map-loaded=true]')).toHaveCount(3, {
+    timeout: 18_000,
+  });
   await page.getByRole('button', { name: 'Pause replay' }).click();
   await page.getByRole('slider', { name: 'Replay position' }).fill('100');
   await capture(page, info, '03-comparison');
