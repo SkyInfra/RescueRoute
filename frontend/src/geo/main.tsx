@@ -374,14 +374,6 @@ function App() {
       : []),
     ...otherMissions,
   ];
-  const completedIncidents = showCompleted
-    ? autonomous.runs
-        .filter(({ status }) => status === 'complete' || status === 'partial')
-        .map(({ id, incident_position, report }) => ({
-          id,
-          position: incident_position ?? report.position,
-        }))
-    : [];
   useEffect(() => setAutonomousVehicle(undefined), [autonomous.run?.id]);
   const [autonomousLocation, setAutonomousLocation] = useState<Position>();
   const [autonomousRoadHint, setAutonomousRoadHint] = useState<string>();
@@ -433,7 +425,14 @@ function App() {
       }),
     ),
     ...(selectedResponder?.replans ?? autonomous.run?.replans ?? []).flatMap((replan, index) =>
-      replan.comparison ? [{ plan: replan.comparison, name: `Replacement route ${index + 1}` }] : [],
+      replan.comparison
+        ? [
+            {
+              plan: replan.comparison,
+              name: `${replan.phase === 'transport' ? 'Hospital transport' : 'Emergency response'} · replacement ${index + 1}`,
+            },
+          ]
+        : [],
     ),
   ];
   const displayedPlan =
@@ -442,7 +441,23 @@ function App() {
     workspace === 'autonomous' ? autonomous.run?.id : undefined,
     displayedPlan,
   );
-  const dispatchGroups = useMemo(() => routeGroups(dispatchComparison), [dispatchComparison]);
+  const reviewingDispatch = workspace === 'autonomous' && !!autonomous.run && !activeDispatch;
+  const showSearch = workspace === 'autonomous' && !!displayedPlan && dispatchExploration.visible;
+  const selectedOutcome = autonomous.run;
+  const completedIncidents = [
+    ...(reviewingDispatch &&
+    selectedOutcome &&
+    ['complete', 'partial'].includes(selectedOutcome.status) &&
+    (showCandidates || showSearch || showCompleted)
+      ? [selectedOutcome]
+      : []),
+    ...(showCompleted
+      ? autonomous.runs.filter(
+          ({ id, status }) => id !== selectedOutcome?.id && ['complete', 'partial'].includes(status),
+        )
+      : []),
+  ].map(({ id, incident_position, report }) => ({ id, position: incident_position ?? report.position }));
+  const dispatchGroups = useMemo(() => routeGroups(displayedPlan), [displayedPlan]);
   const fleetGroups = useMemo(() => {
     if (!autonomousFleet || autonomousFleet.length < 2) return dispatchGroups;
     return autonomousFleet.flatMap((responder) => {
@@ -453,7 +468,7 @@ function App() {
       }));
     });
   }, [autonomousFleet, autonomous.run, dispatchGroups]);
-  useEffect(() => setHiddenCandidates([]), [dispatchComparison?.id, autonomous.run?.id]);
+  useEffect(() => setHiddenCandidates([]), [displayedPlan?.id, autonomous.run?.id]);
   useEffect(() => {
     setAutonomousLocation(undefined);
     setShowCandidates(true);
@@ -1437,8 +1452,9 @@ function App() {
     displayedPlan,
     routingGeometry,
   ]);
-  const selectedDispatchRoute =
-    autonomousMotion?.status === 'unreachable'
+  const selectedDispatchRoute = reviewingDispatch
+    ? displayedPlan?.selected
+    : autonomousMotion?.status === 'unreachable'
       ? null
       : (autonomousMotion?.route ?? dispatchComparison?.selected);
   const mapNodes = data?.nodes;
@@ -1476,7 +1492,7 @@ function App() {
   }, [selectedDispatchRoute, autonomousFleet, data, routingGeometry.roads]);
   const [dispatchCamera, setDispatchCamera] = useState<Camera>();
   const fittedRoute = useRef('');
-  const focusedMission = activeDispatch ? autonomous.run?.id : undefined;
+  const focusedMission = workspace === 'autonomous' ? autonomous.run?.id : undefined;
   const reportedPosition = focusedMission
     ? (autonomous.run?.incident_position ?? autonomous.run?.report.position)
     : undefined;
@@ -1631,7 +1647,7 @@ function App() {
     panel: panel && !sourceKey,
     preferRoute: tool === 'close',
     visibleLayers,
-    camera: activeDispatch ? (dispatchCamera ?? camera) : camera,
+    camera: focusedMission ? (dispatchCamera ?? camera) : camera,
     mode,
     location:
       workspace === 'autonomous'
@@ -1653,7 +1669,7 @@ function App() {
     const playback = exploration.find((item) => item.algorithm === route?.algorithm);
     const dispatchMap = workspace === 'autonomous';
     const replayingHistory = displayedPlan?.id !== dispatchComparison?.id;
-    const showSearch = activeDispatch && dispatchExploration.visible;
+    const reviewCalculation = reviewingDispatch || replayingHistory;
     return (
       <GeoMap
         {...commonMap}
@@ -1696,15 +1712,23 @@ function App() {
               )
             : undefined
         }
-        playbackRoutes={Boolean(showSearch && (dispatchMethod || replayingHistory) && showCandidates)}
+        playbackRoutes={Boolean(showSearch && dispatchMethod && showCandidates)}
         dispatchGroups={
-          activeDispatch && showCandidates && !dispatchMethod && !replayingHistory
-            ? fleetGroups.filter((group) => !hiddenCandidates.includes(group.algorithms[0]))
+          dispatchMap && showCandidates && !dispatchMethod
+            ? (reviewCalculation ? dispatchGroups : fleetGroups).filter(
+                (group) => !hiddenCandidates.includes(group.algorithms[0]),
+              )
             : undefined
         }
-        dispatchPrefix={(autonomousFleet?.length ?? 0) < 2 ? dispatchComparison?.prefix_edge : undefined}
+        dispatchPrefix={
+          reviewCalculation || (autonomousFleet?.length ?? 0) < 2
+            ? displayedPlan?.prefix_edge
+            : undefined
+        }
         dispatchFleet={autonomousFleet}
-        dispatchSelection={activeDispatch ? selectedDispatchRoute : undefined}
+        dispatchSelection={
+          activeDispatch || (reviewingDispatch && showCandidates) ? selectedDispatchRoute : undefined
+        }
         otherDispatchFleet={dispatchMap ? secondaryFleet : undefined}
         dispatchIncidents={dispatchMap ? dispatchIncidents : undefined}
         completedIncidents={dispatchMap ? completedIncidents : undefined}
@@ -1965,11 +1989,7 @@ function App() {
     );
   }
 
-  const splitDispatch =
-    activeDispatch &&
-    dispatchExploration.visible &&
-    dispatchExploration.mode === 'side' &&
-    Boolean(displayedPlan?.id);
+  const splitDispatch = showSearch && dispatchExploration.mode === 'side' && Boolean(displayedPlan?.id);
   return (
     <div className={`geo-app ${present ? 'presentation' : ''}`}>
       <header className="geo-header">
@@ -2392,7 +2412,6 @@ function App() {
                   clearOverlays={() => {
                     setShowCandidates(false);
                     setShowCompleted(false);
-                    setRecordedPlan('');
                     dispatchExploration.setVisible(false);
                   }}
                   completedVisible={showCompleted}

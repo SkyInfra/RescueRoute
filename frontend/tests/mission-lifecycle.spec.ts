@@ -61,7 +61,44 @@ test('new emergencies clear their presentation while reports and concurrent navi
   expect(finished.motion.phase).toBe('transport');
   await expect(newEmergency).toBeVisible();
   await expect(map).toHaveAttribute('data-dispatch-incidents', '[]');
-  await expect(map).toHaveAttribute('data-completed-incidents', '[]');
+  await expect(map).toHaveAttribute('data-completed-incidents', JSON.stringify([first]));
+  await expect(map).toHaveAttribute(
+    'data-selected-route-edges',
+    finished.responders[0].stages.transport.selected.edge_ids.join(','),
+  );
+  await expect(map).toHaveAttribute('data-candidate-route-groups', /^[1-9]/);
+  await expect(map).toHaveAttribute('data-search-nodes', /^[1-9]/);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Mission complete' })).toBeVisible();
+  await expect(history).not.toBeChecked();
+  const calculation = page.getByLabel('Recorded calculation');
+  const search = page.getByRole('region', { name: 'Geographical search exploration' });
+  const replay = search.getByRole('button', { name: 'Replay trace' });
+  type Stage = { id: string; start: string; goal: string; selected: { edge_ids: string[] } };
+  async function review(plan: Stage) {
+    await calculation.selectOption(plan.id);
+    await expect(map).toHaveAttribute(
+      'data-dispatch-endpoints',
+      JSON.stringify([plan.start, plan.goal]),
+    );
+    await expect(map).toHaveAttribute('data-selected-route-edges', plan.selected.edge_ids.join(','));
+    await expect(map).toHaveAttribute('data-candidate-route-groups', /^[1-9]/);
+    await replay.click();
+    await expect(search.locator('[data-search][data-operation]')).toHaveCount(5);
+    await expect(map).toHaveAttribute('data-search-nodes', /^[1-9]/);
+    await search.getByRole('button', { name: 'Pause trace' }).click();
+    await search.getByRole('button', { name: 'Next step' }).click();
+  }
+  await review(finished.responders[0].stages.response);
+  await clear.click();
+  await expect(map).toHaveAttribute('data-selected-route-edges', '');
+  await expect(map).toHaveAttribute('data-search-nodes', '0');
+  await expect(calculation).toHaveValue(finished.responders[0].stages.response.id);
+  await expect(replay).toBeEnabled();
+  await replay.click();
+  await expect(map).toHaveAttribute('data-search-nodes', /^[1-9]/);
+  await page.getByRole('button', { name: /candidate routes on map/i }).click();
+  await review(finished.responders[0].stages.transport);
 
   await workspaces.getByRole('button', { name: 'Reports' }).click();
   const archive = page.getByRole('region', { name: 'Autonomous mission reports' });
@@ -152,6 +189,18 @@ test('new emergencies clear their presentation while reports and concurrent navi
     .toEqual(['complete', 'complete']);
   await expect(map).toHaveAttribute('data-dispatch-incidents', '[]');
   await expect(map).toHaveAttribute('data-other-route-edges', '');
+  await expect(page.getByRole('heading', { name: 'Mission complete' })).toBeVisible();
+  const team = await snapshot(page, combined);
+  const tabs = page.getByRole('group', { name: 'Vehicle comparisons' });
+  // Restore the layers explicitly hidden earlier, then review each responder independently.
+  const layers = search.getByRole('button', { name: 'Exploration layers' });
+  if ((await layers.getAttribute('aria-pressed')) === 'false') await layers.click();
+  for (const responder of team.responders) {
+    await tabs
+      .getByRole('button', { name: responder.type === 'ambulance' ? /Ambulance/ : /Fire brigade/ })
+      .click();
+    for (const stage of Object.values(responder.stages)) await review(stage as Stage);
+  }
   await history.check();
   for (const id of [first, combined, third])
     await expect(map).toHaveAttribute('data-completed-incidents', new RegExp(id));

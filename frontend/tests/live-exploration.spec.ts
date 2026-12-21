@@ -337,5 +337,16 @@ test('combined emergency keeps independent vehicle traces and records genuine re
   await expect(page.locator('.search-endpoints')).toContainText(ambulance.stages.response.start);
   await page.getByLabel('Recorded calculation').selectOption('');
   await complete(page, started.id, info, 'combined');
+  await page.getByLabel('Recorded calculation').selectOption(replacement.comparison.id);
+  const review = page.getByRole('region', { name: 'Updated route comparison' });
+  await expect(review.getByLabel('AI selected route')).toContainText(
+    fmt.format(replacement.comparison.selected.path_cost!),
+  );
+  await review.getByRole('button', { name: 'Replay trace' }).click();
+  await expect(page.locator('.map-host')).toHaveAttribute(
+    'data-dispatch-endpoints',
+    JSON.stringify([replacement.comparison.start, replacement.comparison.goal]),
+  );
+  await expect(review.locator('[data-search][data-operation]')).toHaveCount(5);
   verifiedOffline();
 });

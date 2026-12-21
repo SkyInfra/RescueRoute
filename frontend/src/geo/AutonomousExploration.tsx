@@ -257,7 +257,13 @@ export function AutonomousExploration({
         <button disabled={!last || shown >= last} onClick={() => move(shown + 1)}>
           Next step
         </button>
-        <button disabled={!last} onClick={() => move(0, true)}>
+        <button
+          disabled={!last}
+          onClick={() => {
+            state.setVisible(true);
+            move(0, true);
+          }}
+        >
           Replay trace
         </button>
         <button aria-pressed={state.visible} onClick={() => state.setVisible(!state.visible)}>

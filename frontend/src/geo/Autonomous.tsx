@@ -275,12 +275,8 @@ export function useAutonomous(region: string, workspace: string) {
 
   useEffect(() => {
     if (!enabled || !identifier) return;
-    if (active(current?.status)) {
-      sessionStorage.setItem(activeMissionKey, identifier);
-    } else if (sessionStorage.getItem(activeMissionKey) === identifier) {
-      sessionStorage.removeItem(activeMissionKey);
-    }
-  }, [enabled, identifier, current?.status, activeMissionKey]);
+    sessionStorage.setItem(activeMissionKey, identifier);
+  }, [enabled, identifier, activeMissionKey]);
 
   useEffect(() => {
     if (!enabled || busy || !identifier || !active(current?.status)) return;
@@ -372,8 +368,7 @@ export function useAutonomous(region: string, workspace: string) {
           : [value, ...entries],
       );
       if (!sameRequest()) return;
-      if (active(value.status)) sessionStorage.setItem(activeMissionKey, value.id);
-      else sessionStorage.removeItem(activeMissionKey);
+      sessionStorage.setItem(activeMissionKey, value.id);
       setRun(value);
     } catch (error) {
       if (sameRequest()) setFail((error as Error).message);
@@ -587,7 +582,16 @@ export function activeComparison(run?: AutonomousRun, responder?: Responder) {
   }
   const motion = responder?.motion ?? run.motion;
   const stages = responder?.stages ?? run.stages;
-  const previous = (responder?.replans ?? run.replans)?.at(-1);
+  const replans = responder?.replans ?? run.replans ?? [];
+  if (motion && !active(run.status)) {
+    // On-site work can change motion.phase after the final road search.
+    const phase = stages[motion.phase] ? motion.phase : 'response';
+    const replacement = [...replans]
+      .reverse()
+      .find((entry) => entry.phase === phase && entry.comparison);
+    return replacement?.comparison ?? stages[phase] ?? undefined;
+  }
+  const previous = replans.at(-1);
   if (previous && previous.phase === motion?.phase) {
     return (
       previous?.comparison ?? {
@@ -674,18 +678,21 @@ export function AutonomousPanel({
   const replans = responder?.replans ?? run?.replans;
   const fleet = run?.responders ?? [];
   const status = run?.status;
-  const comparison = activeComparison(run, responder);
+  const comparison = exploration.comparison;
+  const reviewingCalculation = !active(status) || Boolean(recordedPlan);
   const livePhase =
-    run?.progress?.stage === 'revalidating_hospital'
+    !reviewingCalculation && run?.progress?.stage === 'revalidating_hospital'
       ? 'transport'
       : (comparison?.phase ?? motion?.phase ?? 'response');
-  const rawRoute =
-    run?.progress?.comparison?.id === comparison?.id && run?.progress?.comparison
+  const rawRoute = reviewingCalculation
+    ? comparison?.selected
+    : run?.progress?.comparison?.id === comparison?.id && run?.progress?.comparison
       ? comparison?.selected
       : motion?.status === 'unreachable'
         ? undefined
         : (motion?.route ?? comparison?.selected);
-  const replacement = comparison?.kind === 'replan' ? motion?.replan?.replacement : undefined;
+  const replacement =
+    !reviewingCalculation && comparison?.kind === 'replan' ? motion?.replan?.replacement : undefined;
   const pickedRoute: Route | null | undefined =
     rawRoute && replacement
       ? {
@@ -696,7 +703,7 @@ export function AutonomousPanel({
         }
       : rawRoute;
   const comparisonTitle =
-    comparison?.kind === 'replan' || run?.progress?.stage === 'replanning'
+    comparison?.kind === 'replan' || (!reviewingCalculation && run?.progress?.stage === 'replanning')
       ? 'Updated route comparison'
       : livePhase === 'transport'
         ? 'Hospital transport searches'
@@ -928,7 +935,7 @@ export function AutonomousPanel({
               state={exploration}
               inspect={inspect}
               archive={
-                recordedOptions.length > 1 && (
+                recordedOptions.length > 0 && (
                   <label>
                     Recorded calculation
                     <select
