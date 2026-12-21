@@ -261,3 +261,33 @@ def test_simulated_traffic_reprices_an_active_route_without_moving_the_vehicle()
     assert replacement["comparison"]["selected"]["valid"]
     assert replacement["replacement"]["travel_seconds"] > replacement["previous"]["travel_seconds"]
     assert replacement["comparison"]["prefix_edge"] == motion.remaining()["edge_ids"][0]
+
+
+def test_demo_restore_keeps_manual_closures_and_blocked_route_recovers():
+    run = Dispatch(EmergencyReport(demonstration=True, category="accident"))
+    run.prepare(set(), {})
+    member = run.mission
+    roads = run.data.edges
+    corridors = {roads[key].road.corridor for key in member.remaining()["edge_ids"]}
+    unrelated = next(key for key, edge in roads.items() if edge.road.corridor not in corridors)
+    run.disrupt(unrelated, "close")
+    assert member.replan_count == 0
+    run.demo_disruption(member.unit.id, "roadblock")
+    assert len(run.demo_closures) == 1
+    blocked = roads[next(iter(run.demo_closures))].road.corridor
+    assert all(roads[key].road.corridor != blocked for key in member.remaining()["edge_ids"])
+    run.demo_disruption(member.unit.id, "restore")
+    assert member.scenario.conditions.closures == [unrelated]
+    assert not run.demo_closures
+    run.disrupt(unrelated, "reopen")
+    position = member.position
+    for edge in run.data.adjacency[member.node]:
+        run.disrupt(edge.road.id, "close")
+    assert member.status == "unreachable"
+    assert member.replans[-1]["comparison"]["selected"] is None
+    member.tick(2)
+    assert member.position == position
+    for key in member.scenario.conditions.closures.copy():
+        run.disrupt(key, "reopen")
+    assert member.status == "moving"
+    assert member.position == position

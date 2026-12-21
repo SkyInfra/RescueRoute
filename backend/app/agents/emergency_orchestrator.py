@@ -254,6 +254,7 @@ class AutonomousMission(Mission):
         identifier = self.data.edges[identifier].parent_id or identifier
         road = self.data.edges[identifier].road
         conditions = self.scenario.conditions
+        previous_algorithm = self.algorithm
         old = self.remaining()
         old_edges = old["edge_ids"]
         same_corridor = lambda key: self.data.edges[key].road.corridor == road.corridor
@@ -273,7 +274,9 @@ class AutonomousMission(Mission):
             conditions.traffic = {
                 key: value for key, value in conditions.traffic.items() if not same_corridor(key)
             }
-        affected = any(map(same_corridor, old_edges)) or self.status == "unreachable"
+        affected = any(map(same_corridor, old_edges))
+        if self.status == "unreachable":
+            affected = kind == "reopen" and self.replan is not None
         name = road.name or identifier
         self.road_change = {"name": name, "affected": affected, "reopened": kind == "reopen"}
         self.dispatch.event(
@@ -319,6 +322,8 @@ class AutonomousMission(Mission):
                 replacement = None
             reason = comparison["reason"]
         self.replan = {
+            "previous_algorithm": previous_algorithm,
+            "new_algorithm": self.algorithm if replacement else None,
             "previous": old,
             "replacement": replacement,
             "distance_delta_m": round(replacement["distance_m"] - old["distance_m"], 2)
@@ -367,6 +372,7 @@ class Dispatch:
         self.hospital = None
         self.allocation = None
         self.analysis = None
+        self.demo_closures = set()
         self.scenario = None
         self.batch = None
         self.batch_unit = None
@@ -545,7 +551,61 @@ class Dispatch:
                     },
                 )
 
+    def demo_disruption(self, vehicle, action):
+        if action == "restore":
+            if not self.demo_closures:
+                raise ValueError("No demonstration roadblocks to restore.")
+            for edge in sorted(self.demo_closures):
+                self.disrupt(edge, "reopen")
+            return
+        member = next((item for item in self.responders if item.unit.id == vehicle), None)
+        if not member or member.status not in {"moving", "paused"}:
+            raise ValueError("Select a moving or paused responder.")
+        graph = member.graph()
+        edges = member.data.edges
+        route = member.remaining()["edge_ids"]
+        # Keep the occupied segment open and avoid disrupting a teammate's route.
+        protected = {
+            edges[key].road.corridor
+            for other in self.responders
+            if other != member
+            for key in other.remaining()["edge_ids"]
+        }
+        if route:
+            protected.add(edges[route[0]].road.corridor)
+        if member.route:
+            protected.update(
+                edges[key].road.corridor for key in member.route["edge_ids"][: member.edge_index]
+            )
+        for key in reversed(route[1:13]):
+            edge = edges[key]
+            corridor = edge.road.corridor
+            if corridor in protected or not graph.allows(edge):
+                continue
+            # Probe the same directed graph without mutating live road conditions.
+            probe = member.data.view(
+                graph.objective,
+                graph.closed | {corridor},
+                graph.penalties,
+                graph.traffic,
+                graph.restricted,
+            )
+            start = edges[route[0]].road.v
+            if reaches(probe, [start], {member.goal}):
+                identifier = edge.parent_id or key
+                self.disrupt(identifier, "close")
+                self.demo_closures.add(identifier)
+                return
+        raise ValueError("No separate road ahead with a verified detour in the next 12 segments.")
+
     def disrupt(self, edge, action):
+        if edge not in self.data.edges:
+            raise ValueError("Choose a road segment from this routing region.")
+        corridor = self.data.edges[edge].road.corridor
+        if action == "reopen":
+            self.demo_closures = {
+                key for key in self.demo_closures if self.data.edges[key].road.corridor != corridor
+            }
         for member in self.responders:
             if member.status in {"moving", "paused", "unreachable"}:
                 member.disrupt(edge, action)
@@ -613,6 +673,7 @@ class Dispatch:
         primary = responders[0] if responders else {}
         return {
             "id": self.id,
+            "demo_closures": sorted(self.demo_closures),
             "report": self.report.model_dump(mode="json"),
             "location_snap": self.location.display() if self.location else None,
             "routing_geometry": self.geometry,

@@ -43,6 +43,11 @@ class Disruption(Input):
     action: Literal["close", "reopen", "heavy", "normal"]
 
 
+class DemoDisruption(Input):
+    action: Literal["roadblock", "restore"]
+    vehicle: str = Field(min_length=1, max_length=100)
+
+
 class OnSiteBatch(Input):
     reports: list[EmergencyReport] = Field(min_length=2, max_length=5)
 
@@ -424,6 +429,7 @@ def mount_autonomous(router, legacy_missions, pack_jobs, legacy_lock):
                             **{
                                 key: motion[key] for key in ("position", "bearing", "status", "closures")
                             },
+                            "remaining": {"travel_seconds": motion["remaining"]["travel_seconds"]},
                             "route": {"edge_ids": route["edge_ids"]} if route else None,
                         },
                     }
@@ -498,7 +504,7 @@ def mount_autonomous(router, legacy_missions, pack_jobs, legacy_lock):
             return await dispatch_service.publish(entry)
 
     @router.post("/autonomous/{identifier}/disrupt")
-    async def disrupt_emergency(identifier: UUID, request: Disruption):
+    async def disrupt_emergency(identifier: UUID, request: Disruption | DemoDisruption):
         entry = dispatch_service.find(identifier)
         async with entry.lock:
             dispatch = entry.dispatch
@@ -507,11 +513,16 @@ def mount_autonomous(router, legacy_missions, pack_jobs, legacy_lock):
             entry.observe()
             try:
                 async with worker(Job(11)):
-                    await run_in_threadpool(dispatch.disrupt, request.edge, request.action)
+                    if isinstance(request, DemoDisruption):
+                        await run_in_threadpool(
+                            dispatch.demo_disruption, request.vehicle, request.action
+                        )
+                    else:
+                        await run_in_threadpool(dispatch.disrupt, request.edge, request.action)
             except ValueError as exc:
                 entry.update()
                 raise HTTPException(422, str(exc)) from exc
-            except TimeoutError:
+            except TimeoutError as exc:
                 for member in dispatch.responders:
                     if member.status == "moving" and any(
                         not member.graph().allows(member.data.edges[edge])
@@ -524,4 +535,8 @@ def mount_autonomous(router, legacy_missions, pack_jobs, legacy_lock):
                     "Replanning reached its limit. The vehicle is held.",
                     status="held",
                 )
+                await dispatch_service.publish(entry)
+                raise HTTPException(
+                    504, "Road analysis timed out. Check the current route and closures."
+                ) from exc
             return await dispatch_service.publish(entry)
