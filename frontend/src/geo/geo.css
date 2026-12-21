@@ -1842,3 +1842,114 @@ thead {
     transition-duration: 0.01ms !important;
   }
 }
+@media (min-width: 901px) {
+  .geo-main.review-map {
+    --aside: var(--review-width);
+  }
+}
+.review-map .panel-heading input {
+  width: 64px;
+  min-width: 0;
+}
+.review-map .panel-heading button {
+  white-space: nowrap;
+  padding: 5px;
+  font-size: 12px;
+}
+.review-map .panel-heading span {
+  font-size: 10px;
+}
+.route-options {
+  margin: 8px 0;
+}
+.route-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px;
+}
+.dispatch-team progress {
+  width: 100%;
+  accent-color: #167047;
+}
+.dispatch-card .dispatch-table table {
+  width: 100%;
+  font-size: 13px;
+}
+.dispatch-table td,
+.dispatch-table th {
+  white-space: normal;
+  min-width: 70px;
+}
+.dispatch-table td:last-child {
+  min-width: 130px;
+}
+.road-popover {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.review-map :focus-visible {
+  outline: 3px solid #df5d13;
+  outline-offset: 2px;
+}
+.fleet-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.fleet-labels button {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: auto;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.fleet-labels button i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform-origin: left;
+  height: 1px;
+  background: #254767;
+  pointer-events: none;
+}
+.fleet-labels button span {
+  display: block;
+  position: relative;
+  white-space: nowrap;
+  padding: 3px 6px;
+  color: white;
+  border-radius: 5px;
+  background: #17314a;
+}
+.fleet-labels button[aria-pressed='true'] span {
+  outline: 2px solid #ff7024;
+}
+.review-map .route-comparison .result-table td:last-child {
+  min-width: 225px;
+}
+.review-map .route-comparison .result-table th small {
+  max-width: 11rem;
+}
+.review-map .route-comparison,
+.review-map .dispatch-panel {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+}
+.review-map .selected-route-result summary {
+  cursor: pointer;
+}
+.review-map .dispatch-panel > .actions {
+  flex-wrap: wrap;
+}
+
+.review-map .route-comparison .result-table th:first-child {
+  min-width: 116px;
+}
+.review-map .route-comparison .result-table td:last-child {
+  white-space: nowrap;
+}

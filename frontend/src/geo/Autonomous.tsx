@@ -38,6 +38,8 @@ type Decision = {
 };
 type ResponseMotion = Mission & {
   replan?: {
+    previous_algorithm?: Route['algorithm'];
+    new_algorithm?: Route['algorithm'];
     previous: Mission['remaining'];
     replacement: Mission['remaining'] | null;
     compute_ms: number;
@@ -63,6 +65,7 @@ export type Responder = {
 export type AutonomousRun = {
   id: string;
   status: string;
+  demo_closures?: string[];
   error: string | null;
   report: {
     region: string;
@@ -131,6 +134,7 @@ export type MapResponder = Pick<Responder, 'id' | 'type'> & {
   motion: Pick<ResponseMotion, 'position' | 'bearing' | 'status' | 'closures'> & {
     route: Pick<Route, 'edge_ids'> | null;
     previous_edges?: string[];
+    remaining?: { travel_seconds: number };
   };
 };
 type DispatchScene = {
@@ -163,6 +167,7 @@ export function useAutonomous(region: string, workspace: string) {
   const enabled = workspace === 'autonomous' || workspace === 'reports';
   const [runs, setRuns] = useState<Overview[]>([]);
   const [run, setRun] = useState<AutonomousRun>();
+  const [confirmation, setConfirmation] = useState('');
   const [fail, setFail] = useState('');
   const [pollFailure, setPollFailure] = useState<{ region: string; message: string }>();
   const [busy, setBusy] = useState(false);
@@ -194,6 +199,7 @@ export function useAutonomous(region: string, workspace: string) {
             },
           },
       );
+    setConfirmation('');
     setFail('');
     setPollFailure(undefined);
     setBusy(false);
@@ -353,6 +359,7 @@ export function useAutonomous(region: string, workspace: string) {
       context.current.region === region &&
       context.current.workspace === workspace;
     setBusy(true);
+    setConfirmation('');
     setFail('');
     setPollFailure(undefined);
     if (path.endsWith('/on-site-sequence')) setFollowSequence(true);
@@ -362,12 +369,31 @@ export function useAutonomous(region: string, workspace: string) {
         body === undefined ? `${path}?traces=false` : path,
         body,
       );
+      if (!sameRequest()) return;
+      if (path.endsWith('/disrupt')) {
+        const action = (body as { action: string }).action;
+        const affected = value.responders
+          ?.filter((item) => item.motion.road_change?.affected && active(item.motion.status))
+          .map((item) => item.id);
+        const message: Record<string, string> = {
+          close: 'Road closed',
+          roadblock: 'Demo road closed',
+          restore: 'Demo closures restored',
+          reopen: 'Road reopened',
+          heavy: 'Heavy traffic applied',
+          normal: 'Traffic restored',
+        };
+        setConfirmation(
+          message[action] +
+            ' · ' +
+            (affected?.length ? 'Affected: ' + affected.join(', ') : 'No remaining route affected'),
+        );
+      }
       setRuns((entries) =>
         entries.some((entry) => entry.id === value.id)
           ? entries.map((entry) => (entry.id === value.id ? value : entry))
           : [value, ...entries],
       );
-      if (!sameRequest()) return;
       sessionStorage.setItem(activeMissionKey, value.id);
       setRun(value);
     } catch (error) {
@@ -379,6 +405,7 @@ export function useAutonomous(region: string, workspace: string) {
   async function resetSimulation() {
     const requestRevision = ++revision.current;
     setBusy(true);
+    setConfirmation('');
     setFail('');
     try {
       await geoApi(`autonomous-reset?region=${region}`, { confirm: true });
@@ -405,6 +432,7 @@ export function useAutonomous(region: string, workspace: string) {
     ({ id }) => id !== current?.id,
   );
   return {
+    confirmation,
     run: current,
     runs: [
       ...sceneEntries,
@@ -435,6 +463,7 @@ type Props = ReturnType<typeof useAutonomous> & {
   pick: () => void;
   resetLocation: () => void;
   inspect: (source: string, frame?: Event) => void;
+  routeControls: React.ReactNode;
   visible: boolean;
   toggleRoutes: () => void;
   vehicle?: string;
@@ -634,6 +663,7 @@ export function AutonomousPanel({
   run,
   runs,
   fail,
+  confirmation,
   busy,
   send,
   region,
@@ -646,6 +676,7 @@ export function AutonomousPanel({
   resetLocation,
   inspect,
   visible,
+  routeControls,
   toggleRoutes,
   vehicle,
   selectVehicle,
@@ -872,6 +903,33 @@ export function AutonomousPanel({
           {run?.missing_capabilities.map((name) => capabilityName[name] ?? label(name)).join(', ')}.
         </p>
       )}
+      {run && active(status) && motion && (
+        <div className="actions">
+          <button
+            disabled={busy || !['moving', 'paused'].includes(motion.status)}
+            onClick={() =>
+              void send('autonomous/' + run.id + '/disrupt', {
+                action: 'roadblock',
+                vehicle: motion.vehicle,
+              })
+            }
+          >
+            Simulate Roadblock Ahead
+          </button>
+          <button
+            disabled={busy || !run.demo_closures?.length}
+            onClick={() =>
+              void send('autonomous/' + run.id + '/disrupt', {
+                action: 'restore',
+                vehicle: motion.vehicle,
+              })
+            }
+          >
+            Restore Demo Closures
+          </button>
+        </div>
+      )}
+      {confirmation && <div role="status">{confirmation}</div>}
       {fleet.length > 1 && (
         <div className="dispatch-vehicle-tabs" role="group" aria-label="Vehicle comparisons">
           {fleet.map((entry) => (
@@ -891,7 +949,12 @@ export function AutonomousPanel({
       {run?.analysis && (
         <details className="incident-brief">
           <summary>
-            <strong>{label(run.report.category)}</strong>
+            <strong>
+              Reported · {label(run.report.category)} ·{' '}
+              {Object.keys(run.analysis.tasks ?? {})
+                .map((key) => capabilityName[key] ?? label(key))
+                .join(' + ')}
+            </strong>
             <span>
               {run.analysis.requirements?.severity
                 ? `${label(run.analysis.requirements.severity)} priority`
@@ -908,6 +971,17 @@ export function AutonomousPanel({
               {Object.keys(run.analysis.tasks ?? {})
                 .map((task) => capabilityName[task] ?? label(task))
                 .join(' · ') || 'Awaiting clarification'}
+            </dd>
+            <dt>Applied rules</dt>
+            <dd>
+              {run.analysis.forward
+                ?.filter((frame) => frame.event === 'rule_fired')
+                .map((frame) => (
+                  <p key={String(frame.rule)}>
+                    {label(String(frame.rule))} · {(frame.conditions as string[]).join(' + ')} →{' '}
+                    {String(frame.conclusion)}
+                  </p>
+                ))}
             </dd>
             <dt>Assigned responders</dt>
             <dd>
@@ -931,30 +1005,33 @@ export function AutonomousPanel({
           toggle={toggleRoutes}
           navigation={motion?.status ?? 'route assessment'}
           exploration={
-            <AutonomousExploration
-              state={exploration}
-              inspect={inspect}
-              archive={
-                recordedOptions.length > 0 && (
-                  <label>
-                    Recorded calculation
-                    <select
-                      value={recordedPlan}
-                      onChange={(event) => selectRecordedPlan(event.target.value)}
-                    >
-                      <option value="">Latest calculation</option>
-                      {recordedOptions
-                        .filter(({ plan }) => plan.id)
-                        .map(({ plan, name }) => (
-                          <option key={plan.id} value={plan.id}>
-                            {name}
-                          </option>
-                        ))}
-                    </select>
-                  </label>
-                )
-              }
-            />
+            <>
+              {routeControls}
+              <AutonomousExploration
+                state={exploration}
+                inspect={inspect}
+                archive={
+                  recordedOptions.length > 0 && (
+                    <label>
+                      Recorded calculation
+                      <select
+                        value={recordedPlan}
+                        onChange={(event) => selectRecordedPlan(event.target.value)}
+                      >
+                        <option value="">Latest calculation</option>
+                        {recordedOptions
+                          .filter(({ plan }) => plan.id)
+                          .map(({ plan, name }) => (
+                            <option key={plan.id} value={plan.id}>
+                              {name}
+                            </option>
+                          ))}
+                      </select>
+                    </label>
+                  )
+                }
+              />
+            </>
           }
         />
       )}
@@ -965,7 +1042,7 @@ export function AutonomousPanel({
           {run.location_snap && run.location_snap.distance_m >= 2 && (
             <p>Routing point {metric(run.location_snap.distance_m)} m from the selected location.</p>
           )}
-          <p aria-live="polite">{activeStage(run)}</p>
+          {run.progress && <p aria-live="polite">{activeStage(run)}</p>}
           {['complete', 'partial'].includes(run.status) && (
             <section aria-label="Final mission outcome">
               <p>
@@ -982,8 +1059,10 @@ export function AutonomousPanel({
                         {capabilityName[entry.capability]} · {label(entry.id)}
                       </strong>
                       <p>
-                        {label(entry.motion.status)} · {distance(entry.motion.traveled_m)} ·{' '}
-                        {duration(entry.motion.seconds)} simulated
+                        {label(entry.motion.phase)} ·{' '}
+                        {entry.motion.status === 'unreachable' ? 'Blocked' : label(entry.motion.status)}{' '}
+                        · {distance(entry.motion.traveled_m)} · {duration(entry.motion.seconds)}{' '}
+                        simulated
                       </p>
                       {entry.stages.response?.selected && (
                         <p>
@@ -1016,16 +1095,20 @@ export function AutonomousPanel({
                         </p>
                       ),
                   )}
-              <p>{motion?.replan_count ?? 0} replanning events.</p>
+              <p>
+                {fleet.reduce((sum, item) => sum + (item.motion.replan_count ?? 0), 0)} replanning
+                events.
+              </p>
             </section>
           )}
           {run.error && <p role="alert">{run.error}</p>}
           {run.analysis?.requirements && (
             <p>
               {label(run.analysis.requirements.severity)} priority ·{' '}
-              {label(run.analysis.requirements.vehicle_type)}
-              {' · '}
-              {label(run.analysis.requirements.equipment)} equipment
+              {Object.values(run.analysis.tasks ?? {})
+                .map((task) => label(task.equipment))
+                .join(', ')}{' '}
+              equipment
             </p>
           )}
           {run.analysis?.tasks && Object.keys(run.analysis.tasks).length > 0 && (
@@ -1042,7 +1125,7 @@ export function AutonomousPanel({
               Affected count unreported. One simulated person is used for capacity planning.
             </p>
           )}
-          {fleet.length > 1 && (
+          {fleet.length > 0 && (
             <ul className="dispatch-team" aria-label="Responder status">
               {fleet.map((entry) => (
                 <li key={entry.id}>
@@ -1050,10 +1133,27 @@ export function AutonomousPanel({
                     {vehicleTypeName[entry.type]} · {label(entry.id)}
                   </strong>
                   <span>
-                    {label(entry.motion.status)} · {algorithmName[entry.motion.algorithm]} ·{' '}
-                    {distance(entry.motion.remaining.distance_m)} ·{' '}
-                    {duration(entry.motion.remaining.travel_seconds)} ETA
+                    {label(entry.motion.phase)} ·{' '}
+                    {entry.motion.status === 'unreachable' ? 'Blocked' : label(entry.motion.status)} ·{' '}
+                    {algorithmName[entry.motion.algorithm]} ·{' '}
+                    {entry.motion.status === 'unreachable'
+                      ? 'ETA unavailable'
+                      : distance(entry.motion.remaining.distance_m) +
+                        ' remaining · ' +
+                        duration(entry.motion.remaining.travel_seconds) +
+                        ' ETA'}
                   </span>
+                  <span>
+                    Stage plan {distance(entry.motion.route?.distance_m ?? 0)} · Travelled{' '}
+                    {distance(entry.motion.traveled_m)} · {entry.motion.replan_count} replans
+                  </span>
+                  {entry.motion.status !== 'unreachable' && (
+                    <progress
+                      aria-label={entry.id + ' distance progress'}
+                      value={entry.motion.traveled_m}
+                      max={Math.max(1, entry.motion.traveled_m + entry.motion.remaining.distance_m)}
+                    />
+                  )}
                 </li>
               ))}
             </ul>
@@ -1102,7 +1202,11 @@ export function AutonomousPanel({
               <div>
                 <dt>Remaining</dt>
                 <dd>
-                  {distance(motion.remaining.distance_m)} · {duration(motion.remaining.travel_seconds)}
+                  {motion.status === 'unreachable'
+                    ? 'Blocked · awaiting an open route'
+                    : distance(motion.remaining.distance_m) +
+                      ' · ' +
+                      duration(motion.remaining.travel_seconds)}
                 </dd>
               </div>
               <div>
@@ -1135,7 +1239,7 @@ export function AutonomousPanel({
               </div>
             </dl>
           )}
-          {responder && (
+          {responder && active(responder.motion.status) && (
             <p className="dispatch-muted">
               {responder.station
                 ? `Simulated base assignment at mapped ${responder.station}.`
@@ -1145,7 +1249,7 @@ export function AutonomousPanel({
             </p>
           )}
           {active(status) && (
-            <div className="actions">
+            <div className="actions mission-controls">
               {status === 'moving' && (
                 <button disabled={busy} onClick={() => supervise('pause')}>
                   Pause simulation
@@ -1219,6 +1323,11 @@ export function AutonomousPanel({
           )}
           {motion?.replan && (
             <p aria-label="Road replanning result">
+              {replans?.at(-1)?.reason} · {motion.replan_count} replans ·{' '}
+              {motion.replan.previous_algorithm && algorithmName[motion.replan.previous_algorithm]}{' '}
+              {distance(motion.replan.previous.distance_m)} →{' '}
+              {motion.replan.new_algorithm && algorithmName[motion.replan.new_algorithm]}{' '}
+              {motion.replan.replacement ? distance(motion.replan.replacement.distance_m) : 'Blocked'} ·
               Previous estimate {duration(motion.replan.previous.travel_seconds)} ·{' '}
               {motion.replan.replacement
                 ? `updated ${duration(motion.replan.replacement.travel_seconds)}`

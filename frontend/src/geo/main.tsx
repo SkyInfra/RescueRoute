@@ -288,6 +288,12 @@ function App() {
       .catch(() => {});
   }, []);
   const cityName = city?.name ?? 'Islamabad, Pakistan';
+  useEffect(() => {
+    document.title = 'RescueRoute AI — ' + cityName;
+  }, [cityName]);
+  const [panelWidth, setPanelWidth] = useState(420);
+  const [expanded, setExpanded] = useState(false);
+  const [opacity, setOpacity] = useState(0.43);
   const [country, setCountry] = useState(false);
   const [manager, setManager] = useState(false);
   const [present, setPresent] = useState(false);
@@ -412,6 +418,8 @@ function App() {
     return { nodes, roads };
   }, [autonomous.scene, autonomous.run?.routing_geometry]);
   const [showCandidates, setShowCandidates] = useState(true);
+  const [clearedMission, setClearedMission] = useState<string>();
+  const showSelected = !clearedMission || clearedMission !== autonomous.run?.id || showCandidates;
   const [hiddenCandidates, setHiddenCandidates] = useState<string[]>([]);
   const dispatchComparison =
     workspace === 'autonomous' ? activeComparison(autonomous.run, selectedResponder) : undefined;
@@ -448,7 +456,7 @@ function App() {
     ...(reviewingDispatch &&
     selectedOutcome &&
     ['complete', 'partial'].includes(selectedOutcome.status) &&
-    (showCandidates || showSearch || showCompleted)
+    (showSelected || showSearch || showCompleted)
       ? [selectedOutcome]
       : []),
     ...(showCompleted
@@ -884,7 +892,33 @@ function App() {
   const hospital = data?.facilities.find((item) => item.id === setup?.facility);
   const incident = setup?.emergencies[incidentIndex];
   const unit = setup?.units[unitIndex];
-  const road = data?.roads[selectedRoad];
+  const dispatchMap = workspace === 'autonomous';
+  const roadById = (id: string) =>
+    (dispatchMap ? routingGeometry.roads[id] : undefined) ?? data?.roads[id];
+  const road = roadById(selectedRoad);
+  const onCorridor = (id: string) =>
+    id === selectedRoad || (!!road && roadById(id)?.corridor === road.corridor);
+  const closures = dispatchMap
+    ? autonomousFleet?.find((entry) => autonomousActive(entry.motion.status))?.motion.closures
+    : mission && ['ready', 'moving', 'paused', 'held', 'unreachable'].includes(mission.status)
+      ? mission.closures
+      : setup?.conditions.closures;
+  const closed = closures?.some(onCorridor);
+  const affected = dispatchMap
+    ? autonomousFleet
+        ?.filter(
+          (entry) =>
+            autonomousActive(entry.motion.status) && entry.motion.remaining.edge_ids.some(onCorridor),
+        )
+        .map((entry) => entry.id)
+    : mission?.remaining.edge_ids.some(onCorridor)
+      ? [mission.vehicle]
+      : [];
+  useEffect(() => {
+    setSelectedRoad('');
+    setExpanded(false);
+  }, [workspace, region, autonomous.run?.id]);
+
   const names =
     data?.facilities
       .filter(
@@ -905,6 +939,14 @@ function App() {
   }
   async function closeRoad(id: string) {
     if (!setup || !data) return;
+    if (workspace === 'autonomous') {
+      if (!autonomous.run || !activeDispatch) return;
+      await autonomous.send('autonomous/' + autonomous.run.id + '/disrupt', {
+        edge: id,
+        action: closed ? 'reopen' : 'close',
+      });
+      return;
+    }
     if (mission && ['ready', 'moving', 'paused', 'held', 'unreachable'].includes(mission.status)) {
       await during('Checking whether the route is affected…', async () => {
         const corridor = data.roads[id]?.corridor;
@@ -944,7 +986,7 @@ function App() {
   }
   async function mapPick(pick: MapPick) {
     if (!setup || !data || busy) return;
-    if (pick.edge) setSelectedRoad(pick.edge);
+    if (pick.edge && !pick.responder && tool !== 'incident') setSelectedRoad(pick.edge);
     if (workspace === 'autonomous' && tool === 'incident') {
       setAutonomousLocation(pick.position);
       setAutonomousRoadHint(pick.edge);
@@ -1612,12 +1654,14 @@ function App() {
     ['hazard', Shield],
   ];
   function resetIntake() {
+    setClearedMission(undefined);
     setIntakeRevision((value) => value + 1);
     setAutonomousVehicle(undefined);
     setAutonomousLocation(undefined);
     setRecordedPlan('');
     setShowCandidates(true);
     setHiddenCandidates([]);
+    setOpacity(0.43);
     setShowCompleted(false);
     setDispatchCamera(undefined);
     setComparisonView(undefined);
@@ -1705,6 +1749,8 @@ function App() {
         reveal={reveal}
         autonomous={workspace === 'autonomous'}
         routingGeometry={dispatchMap ? routingGeometry : undefined}
+        pickingIncident={tool === 'incident'}
+        candidateOpacity={opacity}
         dispatchSearch={
           showSearch
             ? dispatchExploration.layers.filter(
@@ -1712,12 +1758,17 @@ function App() {
               )
             : undefined
         }
-        playbackRoutes={Boolean(showSearch && dispatchMethod && showCandidates)}
+        playbackRoutes={Boolean(
+          showSearch && dispatchMethod && showCandidates && !hiddenCandidates.includes(dispatchMethod),
+        )}
         dispatchGroups={
           dispatchMap && showCandidates && !dispatchMethod
-            ? (reviewCalculation ? dispatchGroups : fleetGroups).filter(
-                (group) => !hiddenCandidates.includes(group.algorithms[0]),
-              )
+            ? (reviewCalculation ? dispatchGroups : fleetGroups)
+                .filter((group) => group.algorithms.some((name) => !hiddenCandidates.includes(name)))
+                .map((group) => ({
+                  ...group,
+                  algorithms: group.algorithms.filter((name) => !hiddenCandidates.includes(name)),
+                }))
             : undefined
         }
         dispatchPrefix={
@@ -1727,7 +1778,7 @@ function App() {
         }
         dispatchFleet={autonomousFleet}
         dispatchSelection={
-          activeDispatch || (reviewingDispatch && showCandidates) ? selectedDispatchRoute : undefined
+          activeDispatch || (reviewingDispatch && showSelected) ? selectedDispatchRoute : undefined
         }
         otherDispatchFleet={dispatchMap ? secondaryFleet : undefined}
         dispatchIncidents={dispatchMap ? dispatchIncidents : undefined}
@@ -2071,7 +2122,14 @@ function App() {
         </div>
       </div>
       <main
-        className={`geo-main ${panel ? 'with-panel' : ''} ${sourceKey ? 'with-code' : ''}`}
+        style={
+          workspace === 'autonomous'
+            ? ({
+                '--review-width': expanded ? 'calc(100% - 28px)' : panelWidth + 'px',
+              } as React.CSSProperties)
+            : undefined
+        }
+        className={`geo-main ${workspace === 'autonomous' ? 'review-map' : ''} ${panel ? 'with-panel' : ''} ${sourceKey ? 'with-code' : ''}`}
         ref={canvas}
         data-workspace={workspace}
       >
@@ -2293,8 +2351,25 @@ function App() {
                 {road.posted_speed || `${road.speed_kph} km/h estimated`}
               </small>
             </div>
-            <button onClick={() => void closeRoad(selectedRoad)} disabled={!!busy}>
-              Toggle closure
+            <div>
+              <small>{closed ? 'Closed' : 'Open'} · Entire corridor, all mapped directions</small>
+              <small>
+                {affected?.length
+                  ? 'Remaining route · ' + affected.join(', ')
+                  : 'Outside remaining routes'}
+                {dispatchMap && ' · Selected mission only'}
+              </small>
+              <details>
+                <summary>Road identifiers</summary>
+                {selectedRoad} · {road.corridor}
+              </details>
+              {dispatchMap && autonomous.fail && <small role="alert">{autonomous.fail}</small>}
+            </div>
+            <button
+              onClick={() => void closeRoad(selectedRoad)}
+              disabled={!!busy || (dispatchMap && (!activeDispatch || autonomous.busy))}
+            >
+              {closed ? 'Reopen Road' : 'Close Road'}
             </button>
             <button aria-label="Dismiss road details" onClick={() => setSelectedRoad('')}>
               <X size={15} />
@@ -2329,6 +2404,24 @@ function App() {
               <span>
                 <Activity size={15} /> {workspace === 'autonomous' ? 'AUTONOMOUS MODE' : 'AI LABORATORY'}
               </span>
+              {workspace === 'autonomous' && (
+                <>
+                  {!expanded && (
+                    <input
+                      aria-label="Results panel width"
+                      type="range"
+                      min={350}
+                      max={900}
+                      step={10}
+                      value={panelWidth}
+                      onChange={(e) => setPanelWidth(Number(e.target.value))}
+                    />
+                  )}
+                  <button onClick={() => setExpanded(!expanded)}>
+                    {expanded ? 'Restore Map' : 'Expand Results'}
+                  </button>
+                </>
+              )}
               <button title="Collapse panel" aria-label="Collapse panel" onClick={() => setPanel(false)}>
                 <PanelRightClose size={17} />
               </button>
@@ -2341,8 +2434,37 @@ function App() {
                     ? ` · ${algorithmName[mission && workspace === 'operations' ? mission.algorithm : algorithm]}`
                     : ''}
                 </small>
-                <strong>{workspace === 'autonomous' ? activeStage(autonomous.run) : outcome}</strong>
+                <strong>
+                  {workspace === 'autonomous'
+                    ? autonomous.run?.status === 'complete'
+                      ? 'Review recorded searches'
+                      : activeStage(autonomous.run)
+                    : outcome}
+                </strong>
               </div>
+              {workspace === 'autonomous' && autonomous.run && (
+                <>
+                  <button
+                    onClick={() =>
+                      panelScroll.current
+                        ?.querySelector('.route-comparison')
+                        ?.scrollIntoView({ block: 'start' })
+                    }
+                    disabled={!displayedPlan}
+                  >
+                    Routes
+                  </button>
+                  <button
+                    onClick={() =>
+                      panelScroll.current
+                        ?.querySelector(activeDispatch ? '.mission-controls' : '.dispatch-map-controls')
+                        ?.scrollIntoView({ block: 'center' })
+                    }
+                  >
+                    Controls
+                  </button>
+                </>
+              )}
               {(executionResult ||
                 failure?.workspace === workspace ||
                 (workspace === 'operations' && mission)) && (
@@ -2390,8 +2512,62 @@ function App() {
                   pick={() => setTool('incident')}
                   resetLocation={() => setAutonomousLocation(undefined)}
                   inspect={(key, frame) => openCode(key, frame)}
+                  routeControls={
+                    <details className="route-options">
+                      <summary>Route visibility</summary>
+                      <button
+                        onClick={() => {
+                          setClearedMission(undefined);
+                          setShowCandidates(false);
+                          dispatchExploration.setVisible(false);
+                        }}
+                      >
+                        Show Selected Route Only
+                      </button>
+                      <button
+                        onClick={() => {
+                          setHiddenCandidates([]);
+                          setShowCandidates(true);
+                        }}
+                      >
+                        Show All Candidate Routes
+                      </button>
+                      <label>
+                        Alternative opacity{' '}
+                        <input
+                          type="range"
+                          min={0.1}
+                          max={1}
+                          step={0.05}
+                          value={opacity}
+                          onChange={(e) => setOpacity(Number(e.target.value))}
+                        />
+                      </label>
+                      {algorithms.map((name) => (
+                        <label key={name}>
+                          <input
+                            type="checkbox"
+                            checked={showCandidates && !hiddenCandidates.includes(name)}
+                            onChange={(e) => {
+                              const checked = e.target.checked;
+                              setHiddenCandidates((old) =>
+                                checked
+                                  ? (showCandidates ? old : algorithms).filter((item) => item !== name)
+                                  : [...old, name],
+                              );
+                              setShowCandidates(true);
+                            }}
+                          />
+                          {algorithmName[name]}
+                        </label>
+                      ))}
+                    </details>
+                  }
                   visible={showCandidates}
-                  toggleRoutes={() => setShowCandidates(!showCandidates)}
+                  toggleRoutes={() => {
+                    setClearedMission(undefined);
+                    setShowCandidates(!showCandidates);
+                  }}
                   vehicle={autonomousVehicle}
                   selectVehicle={setAutonomousVehicle}
                   focusDecisions={() => panelScroll.current?.scrollTo({ top: 0 })}
@@ -2410,6 +2586,7 @@ function App() {
                     resetIntake();
                   }}
                   clearOverlays={() => {
+                    setClearedMission(autonomous.run?.id);
                     setShowCandidates(false);
                     setShowCompleted(false);
                     dispatchExploration.setVisible(false);
@@ -3421,7 +3598,7 @@ function App() {
               )}
               {workspace === 'reports' && (
                 <>
-                  <AutonomousReportArchive key={region} {...autonomous} />
+                  <AutonomousReportArchive key={`archive-${region}`} {...autonomous} />
                   <ExecutionHistory
                     key={region}
                     rows={history}
@@ -3541,12 +3718,12 @@ function App() {
             dispatchGroups.map((group) => (
               <button
                 key={group.algorithms.join('+')}
-                aria-pressed={!hiddenCandidates.includes(group.algorithms[0])}
+                aria-pressed={group.algorithms.some((name) => !hiddenCandidates.includes(name))}
                 onClick={() =>
                   setHiddenCandidates((previous) =>
-                    previous.includes(group.algorithms[0])
-                      ? previous.filter((entry) => entry !== group.algorithms[0])
-                      : [...previous, group.algorithms[0]],
+                    group.algorithms.every((name) => previous.includes(name))
+                      ? previous.filter((entry) => !group.algorithms.some((name) => name === entry))
+                      : [...previous, ...group.algorithms],
                   )
                 }
               >

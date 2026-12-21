@@ -68,7 +68,7 @@ export function useAutonomousExploration(mission: string | undefined, comparison
   const archive = loaded?.key === key ? loaded : undefined;
   const traces = archive?.traces;
   const selected = mode === 'combined' ? methods : mode === 'side' ? [method, second] : [method];
-  const last = Math.max(0, ...Object.values(traces ?? {}).map((trace) => trace.length));
+  const last = Math.max(0, ...selected.map((algorithm) => traces?.[algorithm]?.length ?? 0));
   const playback = clock.key === playbackKey ? clock : { key: playbackKey, step: 0, playing: true };
   const shown = Math.min(playback.step, last);
   const replaying = visible && playback.playing && shown < last;
@@ -267,7 +267,7 @@ export function AutonomousExploration({
           Replay trace
         </button>
         <button aria-pressed={state.visible} onClick={() => state.setVisible(!state.visible)}>
-          Exploration layers
+          Exploration layers · {state.visible ? 'Hide Exploration' : 'Show Exploration'}
         </button>
       </div>
       {state.error && (
@@ -298,6 +298,14 @@ export function AutonomousExploration({
                   </span>
                 </dt>
                 <dd>
+                  Recorded playback · {trace.length} events {row?.trace_truncated && '(truncated)'} ·
+                  Total search expansions · {metric(row?.expanded)}
+                  <br />
+                  {algorithm === 'ids' && ['execution_limit', 'depth_limit'].includes(status) && (
+                    <span>
+                      IDS stopped at its depth or computation limit. A longer route may exist.{' '}
+                    </span>
+                  )}
                   {operation(frame, algorithm)} ·{' '}
                   {metric((frame?.expanded as number | undefined) ?? row?.expanded)} expanded ·{' '}
                   {metric(frame?.frontier_size as number | undefined)} frontier

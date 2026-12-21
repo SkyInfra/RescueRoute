@@ -43,6 +43,8 @@ type Props = {
   onPick?: (pick: MapPick) => void;
   overlay?: { edges: string[]; color: string }[];
   autonomous?: boolean;
+  pickingIncident?: boolean;
+  candidateOpacity?: number;
   dispatchGroups?: RouteGroup[];
   dispatchPrefix?: string;
   dispatchSelection?: Route | null;
@@ -423,8 +425,8 @@ function addLayers(map: maplibregl.Map, data: MapData) {
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
           'line-color': color,
-          'line-width': 4,
-          'line-opacity': 0.58,
+          'line-width': 2.6,
+          'line-opacity': 0.43,
           'line-dasharray': dashes,
         },
       },
@@ -499,7 +501,15 @@ function addLayers(map: maplibregl.Map, data: MapData) {
     ],
     layout: {
       'icon-image': ['get', 'image'],
-      'icon-size': ['case', ['get', 'selected'], 1.16, 0.89],
+      'icon-size': [
+        'interpolate',
+        ['linear'],
+        ['zoom'],
+        10,
+        0.68,
+        16,
+        ['case', ['get', 'selected'], 1.16, 0.89],
+      ],
       'icon-allow-overlap': true,
       'icon-rotate': ['coalesce', ['get', 'bearing'], 0],
       'icon-offset': [
@@ -525,25 +535,6 @@ function addLayers(map: maplibregl.Map, data: MapData) {
       'icon-offset': [0, -44],
       'icon-rotate': ['get', 'bearing'],
       'icon-rotation-alignment': 'map',
-    },
-  });
-  map.addLayer({
-    id: 'dispatch-vehicle-labels',
-    type: 'symbol',
-    source: 'operation-points',
-    filter: ['has', 'vehicleLabel'],
-    layout: {
-      'icon-image': ['get', 'vehicleLabel'],
-      'icon-offset': [
-        'match',
-        ['get', 'image'],
-        'firetruck',
-        ['literal', [29, -22]],
-        'rescue',
-        ['literal', [-30, 24]],
-        ['literal', [0, 22]],
-      ],
-      'icon-allow-overlap': true,
     },
   });
 }
@@ -705,6 +696,9 @@ function updateLayers(map: maplibregl.Map, props: Props) {
   );
   emit(props.mission?.closures ?? props.scenario.conditions.closures, 'closed');
   vehicles.forEach((entry) => emit(entry.motion.closures, 'closed'));
+  map.getContainer().dataset.closedEdges = JSON.stringify(
+    lines.filter((line) => line.properties?.kind === 'closed').map((line) => line.properties?.edge),
+  );
   props.scenario.emergencies.forEach((incident) =>
     point(data.nodes[incident.node], 'incident', props.highlight?.includes(incident.id)),
   );
@@ -748,9 +742,15 @@ function updateLayers(map: maplibregl.Map, props: Props) {
     .forEach((unit) => point(unit.position, 'vehicle', true, unit.bearing - 90));
   if (onMap.size) {
     for (const entry of onMap.values()) {
-      const label = 'dispatch-label-' + entry.id;
-      icon(map, label, entry.id.replaceAll('_', ' '), '#17314a', '#f9fff6');
-      point(entry.motion.position, entry.type, true, 0, undefined, label, entry.id);
+      point(
+        entry.motion.position,
+        entry.type,
+        entry.id === props.mission?.vehicle,
+        0,
+        undefined,
+        undefined,
+        entry.id,
+      );
       point(
         entry.motion.position,
         'heading',
@@ -808,7 +808,12 @@ function positionCamera(map: maplibregl.Map, camera?: Camera) {
     camera.avoidPanel && host.clientWidth > 650
       ? host.closest('.geo-main')?.querySelector('.decision-panel')?.getBoundingClientRect()
       : undefined;
-  const right = panel ? Math.max(105, host.getBoundingClientRect().right - panel.left + 28) : 105;
+  const right = panel
+    ? Math.min(
+        host.clientWidth - 160,
+        Math.max(105, host.getBoundingClientRect().right - panel.left + 28),
+      )
+    : 105;
   map.fitBounds(bounds, {
     padding: { top: 65, bottom: 100, left: 55, right },
     duration: 420,
@@ -939,7 +944,16 @@ export function GeoMap(props: Props) {
               )
               .find((item) => remaining.includes(item.properties.edge))
           : undefined;
-      const edge = route || features.find((item) => ['road-hit', 'detail-hit'].includes(item.layer.id));
+      const dispatchRoad =
+        latest.current.autonomous && !latest.current.pickingIncident
+          ? map
+              .queryRenderedFeatures(event.point, { layers: ['ops-closed', 'dispatch-selected'] })
+              .find((item) => item.properties.edge)
+          : undefined;
+      const edge =
+        dispatchRoad ||
+        route ||
+        features.find((item) => ['road-hit', 'detail-hit'].includes(item.layer.id));
       const facility = features.find((item) => item.properties?.facility);
       const responder = features.find((item) => item.properties?.responder);
       latest.current.onPick?.({
@@ -991,6 +1005,71 @@ export function GeoMap(props: Props) {
   useEffect(() => {
     if (mapRef.current?.getLayer('roads')) positionCamera(mapRef.current, props.camera);
   }, [props.camera]);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !props.autonomous) return;
+    function apply() {
+      for (const method of Object.keys(routeColors)) {
+        if (map?.getLayer('dispatch-' + method))
+          map.setPaintProperty(
+            'dispatch-' + method,
+            'line-opacity',
+            latest.current.candidateOpacity ?? 0.43,
+          );
+      }
+    }
+    if (map.getLayer('dispatch-bfs')) apply();
+    else map.once('load', apply);
+    return () => {
+      map.off('load', apply);
+    };
+  }, [props.candidateOpacity, props.autonomous, data.map]);
+  const labels = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const map = mapRef.current;
+    const container = labels.current;
+    if (!map || !container) return;
+    // Place each label in the nearest free screen slot, anchored at its true GPS point.
+    function place() {
+      if (!map || !container) return;
+      const fleet = [
+        ...(latest.current.dispatchFleet ?? []),
+        ...(latest.current.otherDispatchFleet ?? []),
+      ];
+      const anchors = fleet.map((item) => map.project(item.motion.position));
+      const boxes = anchors.map(({ x, y }) => ({ x, y, w: 23, h: 21 }));
+      Array.from(container.children).forEach((element, i) => {
+        const button = element as HTMLButtonElement;
+        const anchor = anchors[i];
+        if (!anchor) return;
+        button.style.fontSize = map.getZoom() < 13 ? '10px' : '12px';
+        const w = button.offsetWidth / 2 + 4;
+        const h = button.offsetHeight / 2 + 2;
+        for (let slot = 0; slot < 40; slot++) {
+          const x = anchor.x + (slot % 2 ? 1 : -1) * (w + 21);
+          const y = anchor.y + (Math.floor(slot / 2) % 2 ? 1 : -1) * (25 + Math.floor(slot / 4) * 2 * h);
+          if (x < w || x > container.clientWidth - w || y < h || y > container.clientHeight - h)
+            continue;
+          if (boxes.some((box) => Math.abs(box.x - x) < box.w + w && Math.abs(box.y - y) < box.h + h))
+            continue;
+          boxes.push({ x, y, w, h });
+          button.style.transform = 'translate(' + x + 'px,' + y + 'px) translate(-50%,-50%)';
+          const line = button.firstElementChild as HTMLElement;
+          const dx = anchor.x - x,
+            dy = anchor.y - y;
+          line.style.width = Math.hypot(dx, dy) + 'px';
+          line.style.transform = 'rotate(' + Math.atan2(dy, dx) + 'rad)';
+          return;
+        }
+        button.style.transform = 'translate(-500px,-500px)';
+      });
+    }
+    place();
+    map.on('move', place);
+    return () => {
+      map.off('move', place);
+    };
+  }, [props.dispatchFleet, props.otherDispatchFleet, data.map]);
   const followPosition = props.follow ? (props.trackedPosition ?? props.mission?.position) : undefined;
   useEffect(() => {
     if (followPosition && mapRef.current?.getSource('operation-points')) {
@@ -1008,6 +1087,28 @@ export function GeoMap(props: Props) {
       }
     >
       <div className="map-host" ref={host} />
+      <div ref={labels} className="fleet-labels">
+        {[...(props.dispatchFleet ?? []), ...(props.otherDispatchFleet ?? [])].map(
+          ({ id, type, motion }) => (
+            <button
+              key={id}
+              aria-pressed={props.mission?.vehicle === id}
+              title={[
+                id,
+                type,
+                motion.status,
+                motion.status === 'unreachable'
+                  ? 'Blocked'
+                  : Math.round(motion.remaining?.travel_seconds ?? 0) + ' s remaining',
+              ].join(' · ')}
+              onClick={() => props.onPick?.({ position: motion.position, responder: id })}
+            >
+              <i />
+              <span>{id.replaceAll('_', ' ')}</span>
+            </button>
+          ),
+        )}
+      </div>
       <a
         className="map-attribution"
         href="https://www.openstreetmap.org/copyright"

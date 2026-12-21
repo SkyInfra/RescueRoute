@@ -125,22 +125,25 @@ export function RouteComparison({
             {distance(selected.distance_m)} · {duration(selected.travel_seconds)} ETA ·{' '}
             {metric(selected.path_cost)} {selected.cost_unit} objective
           </p>
-          <p>
-            {metric(selected.expanded)} expanded · {metric(selected.compute_ms)} ms compute
-            {navigation && ` · ${label(navigation)}`}
-          </p>
-          {comparison?.start && comparison.goal && (
-            <p className="route-node-pair">
-              {comparison.start} → {comparison.goal}
+          <details>
+            <summary>Selection evidence and tie-breaks</summary>
+            <p>
+              {metric(selected.expanded)} expanded · {metric(selected.compute_ms)} ms compute
+              {navigation && ` · ${label(navigation)}`}
             </p>
-          )}
-          {comparison?.reason && <p>{comparison.reason}</p>}
-          {!!comparison?.ties && comparison.ties.length > 1 && (
-            <p>Equal objective cost: {names(comparison.ties)}.</p>
-          )}
-          {equivalent && equivalent.algorithms.length > 1 && (
-            <p>Same road sequence: {names(equivalent.algorithms)}.</p>
-          )}
+            {comparison?.start && comparison.goal && (
+              <p className="route-node-pair">
+                {comparison.start} → {comparison.goal}
+              </p>
+            )}
+            {comparison?.reason && <p>{comparison.reason}</p>}
+            {!!comparison?.ties && comparison.ties.length > 1 && (
+              <p>Equal objective cost: {names(comparison.ties)}.</p>
+            )}
+            {equivalent && equivalent.algorithms.length > 1 && (
+              <p>Same road sequence: {names(equivalent.algorithms)}.</p>
+            )}
+          </details>
         </div>
       )}
       {!selected && comparison?.reason && <p>{comparison.reason}</p>}
