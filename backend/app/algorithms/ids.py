@@ -3,9 +3,10 @@
 EXPANSION_LIMIT = 12000
 
 
-def depth_limited(city, goal, run, path, on_path, limit):
+def depth_limited(city, goal, run, path, on_path, limit, best_depth):
     node = path[-1]
     depth = len(path) - 1
+    best_depth[node] = depth
     run.expand(node, path, depth_limit=limit, depth=depth, parent=path[-2] if depth else None)
     if node == goal:
         return "found"
@@ -13,6 +14,9 @@ def depth_limited(city, goal, run, path, on_path, limit):
         return "budget"
     neighbors = []
     for neighbor, edge, cost in run.transitions(node):
+        # In this pass an earlier, shallower visit has at least as much depth left.
+        if best_depth.get(neighbor, limit + 2) <= depth + 1 and neighbor not in on_path:
+            continue
         if neighbor not in on_path:
             neighbors.append((neighbor, edge, cost))
         elif run.compact and run.trace.captures("reject"):
@@ -33,10 +37,13 @@ def depth_limited(city, goal, run, path, on_path, limit):
         return "cutoff"
     cutoff = False
     for neighbor, edge, _ in neighbors:
+        # Another sibling may have reached this node since the list was built.
+        if best_depth.get(neighbor, limit + 2) <= depth + 1:
+            continue
         run.remember(neighbor, edge)
         path.append(neighbor)
         on_path.add(neighbor)
-        status = depth_limited(city, goal, run, path, on_path, limit)
+        status = depth_limited(city, goal, run, path, on_path, limit, best_depth)
         if status in ("found", "budget"):
             return status
         cutoff |= status == "cutoff"
@@ -69,7 +76,7 @@ def ids(city, start, goal, run, max_depth=16):
         )
         path = [start]
         before = run.expanded
-        status = depth_limited(city, goal, run, path, {start}, limit)
+        status = depth_limited(city, goal, run, path, {start}, limit, {})
         run.iterations.append({"limit": limit, "status": status, "expansions": run.expanded - before})
         if status == "found":
             return run.finish(path)

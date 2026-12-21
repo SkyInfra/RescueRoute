@@ -176,3 +176,29 @@ def test_api_rejects_bad_coordinates_segments_prolog_and_socket_origins(scenario
             "ws://127.0.0.1:8000/api/geo/ws", headers={"origin": next(iter(ORIGINS))}
         ) as connection:
             assert connection is not None
+
+
+@pytest.mark.parametrize("objective", ["distance", "time", "hazard"])
+def test_consistent_geographic_estimate_and_independent_optimum(scenario, objective):
+    data = dataset()
+    start, goal = scenario.units[1].node, scenario.emergencies[0].node
+    corridor = data.adjacency[start][0].road.corridor
+    graph = data.view(objective, penalties={corridor: 180}, traffic={corridor: 2})
+    assert graph.heuristic(goal, goal) == 0
+    # Consistency plus a zero goal estimate implies admissibility.
+    for edge in data.edges.values():
+        u, v = edge.road.u, edge.road.v
+        assert graph.heuristic(u, goal) <= graph.price(edge) + graph.heuristic(v, goal) + 1e-7
+    # Bellman-Ford relaxation is independent of the production priority queues.
+    costs = {start: 0.0}
+    for _ in range(len(data.nodes) - 1):
+        changed = False
+        for edge in data.edges.values():
+            u, v = edge.road.u, edge.road.v
+            if u in costs and costs[u] + graph.price(edge) < costs.get(v, float("inf")):
+                costs[v] = costs[u] + graph.price(edge)
+                changed = True
+        if not changed:
+            break
+    for method in ("ucs", "astar"):
+        assert search(graph, start, goal, method)["path_cost"] == pytest.approx(costs[goal])
