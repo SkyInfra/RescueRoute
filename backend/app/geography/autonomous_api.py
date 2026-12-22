@@ -420,7 +420,7 @@ def mount_autonomous(router, legacy_missions, pack_jobs, legacy_lock):
             responders = []
             for member in view["responders"]:
                 motion = member["motion"]
-                route = motion.get("route")
+                route = None if motion.get("pending_comparison") else motion.get("route")
                 responders.append(
                     {
                         "id": member["id"],
@@ -478,6 +478,18 @@ def mount_autonomous(router, legacy_missions, pack_jobs, legacy_lock):
     @router.get("/autonomous-reports")
     def saved_emergencies(region: Region):
         return storage.autonomous_report_index(region)
+
+    @router.post("/autonomous/{identifier}/presented/{comparison_id}")
+    async def finish_presentation(identifier: UUID, comparison_id: UUID):
+        entry = dispatch_service.find(identifier)
+        async with entry.lock:
+            dispatch = entry.dispatch
+            if dispatch.status not in TERMINAL:
+                for member in dispatch.responders:
+                    if member.pending_comparison == comparison_id.hex:
+                        member.release()
+                        return without_traces(await dispatch_service.publish(entry))
+            raise HTTPException(409, "This calculation is no longer awaiting presentation.")
 
     @router.post("/autonomous/{identifier}/control")
     async def control_emergency(identifier: UUID, request: Supervise):

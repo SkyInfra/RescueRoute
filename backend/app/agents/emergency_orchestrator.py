@@ -36,6 +36,7 @@ class EmergencyReport(Input):
     condition: Literal["clear", "trapped", "danger", "hazard"] = "clear"
     on_site: bool = False
     demonstration: bool = False
+    execution_mode: Literal["operational", "demonstration"] = "operational"
 
     @model_validator(mode="after")
     def check_city(self):
@@ -126,9 +127,10 @@ class AutonomousMission(Mission):
         self.replans = []
         self.response_distance = None
         self.operator_paused = False
+        self.pending_comparison = None
+        self.speed = 1
         super().__init__(scenario, "astar", objective, allocation, incident.id, data=dispatch.data)
         if self.status == "ready":
-            self.speed = 1
             self.control("start")
             dispatch.event(
                 "Mission monitoring",
@@ -156,7 +158,29 @@ class AutonomousMission(Mission):
         self.status = "complete"
         self.add_event("complete", f"Simulated {operation} complete.")
 
+    def present(self, comparison):
+        # Pause inside plan(), before the movement loop spends any time on the next leg.
+        if self.dispatch.report.execution_mode == "demonstration" and comparison:
+            self.pending_comparison = comparison["id"]
+            if comparison["selected"]:
+                self.status = "paused"
+
+    def release(self):
+        self.pending_comparison = None
+        if self.status == "paused" and not self.operator_paused:
+            self.control("start")
+            self.dispatch.event(
+                "Mission monitoring",
+                "Python road following",
+                "Route presentation complete. Movement authorized.",
+                selected=self.unit.id,
+            )
+
     def control(self, action):
+        if action == "start" and self.pending_comparison:
+            raise ValueError("Finish the route presentation before dispatch.")
+        if action == "stop":
+            self.pending_comparison = None
         super().control(action)
         if action in {"pause", "start"}:
             self.operator_paused = action == "pause"
@@ -235,6 +259,7 @@ class AutonomousMission(Mission):
         route = comparison and comparison["selected"]
         self.edge_index = 0
         self.route = route
+        self.present(comparison)
         if not route:
             self.status = "unreachable"
             self.add_event("unreachable", "No eligible destination or valid open route is available.")
@@ -321,6 +346,8 @@ class AutonomousMission(Mission):
                 self.status = "unreachable"
                 replacement = None
             reason = comparison["reason"]
+        self.pending_comparison = None
+        self.present(comparison)
         self.replan = {
             "previous_algorithm": previous_algorithm,
             "new_algorithm": self.algorithm if replacement else None,
@@ -645,6 +672,7 @@ class Dispatch:
     @staticmethod
     def responder_view(member):
         motion = member.snapshot()
+        motion["pending_comparison"] = member.pending_comparison
         motion["closures"] = motion["closures"].copy()
         motion["hospital_name"] = member.hospital["name"] if member.hospital else None
         response = member.response_distance

@@ -291,3 +291,22 @@ def test_demo_restore_keeps_manual_closures_and_blocked_route_recovers():
         run.disrupt(key, "reopen")
     assert member.status == "moving"
     assert member.position == position
+
+
+def test_presentation_holds_each_leg_even_with_time_left_at_pickup():
+    run = Dispatch(
+        EmergencyReport(demonstration=True, category="accident", execution_mode="demonstration")
+    )
+    run.prepare(set(), {})
+    vehicle = run.mission
+    for leg in ("response", "transport"):
+        assert vehicle.pending_comparison == vehicle.stages[leg]["id"]
+        assert vehicle.status == "paused"
+        before = vehicle.position
+        vehicle.tick(1000)
+        assert vehicle.position == before
+        vehicle.release()
+        assert vehicle.status == "moving"
+        vehicle.tick(1000)
+    assert vehicle.status == "complete"
+    assert len(vehicle.stages) == 2
