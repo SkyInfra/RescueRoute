@@ -49,7 +49,12 @@ function mapLayer(
   return { algorithm, frame, visited: [...visited], roads: [...roads], frontier, route };
 }
 
-export function useAutonomousExploration(mission: string | undefined, comparison?: Comparison) {
+export function useAutonomousExploration(
+  mission: string | undefined,
+  comparison?: Comparison,
+  presentationRate?: number,
+  review = false,
+) {
   const [mode, setMode] = useState<Mode>('combined');
   const [method, setMethod] = useState<Algorithm>('bfs');
   const [second, setSecond] = useState<Algorithm>('astar');
@@ -62,16 +67,22 @@ export function useAutonomousExploration(mission: string | undefined, comparison
     .join(',');
   const [loaded, setLoaded] = useState<{ key: string; traces: Traces; error?: string }>();
   const [retry, setRetry] = useState(0);
-  const playbackKey = [mission, id].join('/');
+  const playbackKey = [mission, id, review].join('/');
   const [clock, setClock] = useState({ key: playbackKey, step: 0, playing: true });
   const key = [mission, id, finished].join('/');
   const archive = loaded?.key === key ? loaded : undefined;
   const traces = archive?.traces;
-  const selected = mode === 'combined' ? methods : mode === 'side' ? [method, second] : [method];
+  const presenting = presentationRate !== undefined;
+  const selected =
+    presenting || mode === 'combined' ? methods : mode === 'side' ? [method, second] : [method];
   const last = Math.max(0, ...selected.map((algorithm) => traces?.[algorithm]?.length ?? 0));
-  const playback = clock.key === playbackKey ? clock : { key: playbackKey, step: 0, playing: true };
+  const playback =
+    clock.key === playbackKey ? clock : { key: playbackKey, step: review ? last : 0, playing: !review };
   const shown = Math.min(playback.step, last);
-  const replaying = visible && playback.playing && shown < last;
+  const enabled = presenting ? presentationRate > 0 : visible;
+  const replaying = enabled && playback.playing && shown < last;
+  const interval =
+    presenting && presentationRate > 0 ? 8000 / (Math.max(1, last) * presentationRate) : 1000 / speed;
   useEffect(() => {
     if (!mission || !id || !finished) return;
     let stale = false;
@@ -90,13 +101,13 @@ export function useAutonomousExploration(mission: string | undefined, comparison
     if (!replaying) return;
     const timer = window.setTimeout(
       () => setClock({ key: playbackKey, step: shown + 1, playing: true }),
-      1000 / speed,
+      interval,
     );
     return () => window.clearTimeout(timer);
-  }, [playbackKey, replaying, shown, speed]);
+  }, [playbackKey, replaying, shown, interval]);
 
   const layers =
-    visible && id
+    enabled && id
       ? selected.map((algorithm) => {
           const trace = traces?.[algorithm] ?? [];
           const row = comparison?.routes.find((item) => item.algorithm === algorithm);

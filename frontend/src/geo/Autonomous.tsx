@@ -37,6 +37,7 @@ type Decision = {
   [key: string]: unknown;
 };
 type ResponseMotion = Mission & {
+  pending_comparison?: string | null;
   replan?: {
     previous_algorithm?: Route['algorithm'];
     new_algorithm?: Route['algorithm'];
@@ -68,6 +69,7 @@ export type AutonomousRun = {
   demo_closures?: string[];
   error: string | null;
   report: {
+    execution_mode?: 'operational' | 'demonstration';
     region: string;
     category: Category;
     details: string;
@@ -470,6 +472,8 @@ type Props = ReturnType<typeof useAutonomous> & {
   selectVehicle: (id: string) => void;
   focusDecisions: () => void;
   presentation: boolean;
+  demoMode: boolean;
+  setDemoMode: (enabled: boolean) => void;
   expertDemo: () => void;
   exploration: Exploration;
   recordedPlan: string;
@@ -682,6 +686,8 @@ export function AutonomousPanel({
   selectVehicle,
   focusDecisions,
   presentation,
+  demoMode,
+  setDemoMode,
   expertDemo,
   exploration,
   recordedPlan,
@@ -745,6 +751,7 @@ export function AutonomousPanel({
     motion?.remaining.edge_ids.at(-1) ||
     motion?.closures.at(-1) ||
     '';
+  const execution_mode = demoMode ? 'demonstration' : 'operational';
   const report = (event?: FormEvent, demonstration = false) => {
     event?.preventDefault();
     if (!demonstration && position && !locationValidation?.snap) return;
@@ -773,12 +780,13 @@ export function AutonomousPanel({
           flooded: flooded || null,
         };
     focusDecisions();
-    void send('autonomous', inputs);
+    void send('autonomous', { ...inputs, execution_mode });
   };
   function optimizedDemo() {
     focusDecisions();
     void send('autonomous/on-site-sequence', {
       reports: sequencePoints.map((point) => ({
+        execution_mode,
         region,
         city: cityId,
         position: point,
@@ -796,6 +804,7 @@ export function AutonomousPanel({
   ) {
     focusDecisions();
     void send('autonomous', {
+      execution_mode,
       region,
       city: cityId,
       category,
@@ -828,6 +837,19 @@ export function AutonomousPanel({
             New Emergency
           </button>
         </div>
+      )}
+      {!run && (
+        <label>
+          Execution mode{' '}
+          <select
+            value={execution_mode}
+            onChange={(event) => setDemoMode(event.target.value === 'demonstration')}
+            disabled={busy}
+          >
+            <option value="operational">Operational Mode</option>
+            <option value="demonstration">Demonstration Mode</option>
+          </select>
+        </label>
       )}
       {!run && mapControls}
       {fail && (

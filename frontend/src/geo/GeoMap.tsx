@@ -1099,7 +1099,9 @@ export function GeoMap(props: Props) {
                 motion.status,
                 motion.status === 'unreachable'
                   ? 'Blocked'
-                  : Math.round(motion.remaining?.travel_seconds ?? 0) + ' s remaining',
+                  : motion.status === 'paused' && !motion.route
+                    ? 'Awaiting presentation'
+                    : Math.round(motion.remaining?.travel_seconds ?? 0) + ' s remaining',
               ].join(' · ')}
               onClick={() => props.onPick?.({ position: motion.position, responder: id })}
             >
