@@ -624,7 +624,7 @@ export function Live({
             {inspector === 'explanation' && (
               <p className="inspector-note">
                 {keyEvent?.message ??
-                  'Run AI to use Prolog recommendations, assignment constraints and the selected route search.'}
+                  'Run AI to use Python KB recommendations, assignment constraints and the selected route search.'}
               </p>
             )}
           </Panel>

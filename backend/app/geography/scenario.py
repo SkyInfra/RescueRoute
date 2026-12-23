@@ -15,7 +15,7 @@ from ..algorithms.hill_climbing import hill_climbing
 from ..algorithms.search import search
 from ..expert_system.backward_chaining import backward_chaining
 from ..expert_system.forward_chaining import forward_chaining
-from ..knowledge_base.prolog_bridge import execute
+from ..knowledge_base.engine import execute, resource_conflicts
 from ..models import Algorithm, Equipment, Input, Severity
 from .network import EdgeId, Node, Objective, dataset, degrees_distance
 from .registry import COVERAGE, DEFAULT_REGION, Region
@@ -231,6 +231,18 @@ def run_routes(request: RouteInput):
     ]
 
 
+def unit_conflicts(unit: Resource, incident: Emergency):
+    return resource_conflicts(
+        available=unit.available,
+        equipment=unit.equipment,
+        required=incident.equipment,
+        kind=unit.kind,
+        required_kind=incident.vehicle_type,
+        capacity=unit.capacity,
+        people=incident.people,
+    )
+
+
 def allocate(scenario: Scenario):
     started = perf_counter()
     graph = scenario.conditions.network("time", scenario.region)
@@ -244,14 +256,9 @@ def allocate(scenario: Scenario):
         )
         for unit in scenario.units:
             reason = ""
-            if not unit.available:
-                reason = "Vehicle is unavailable in this simulation."
-            elif incident.equipment not in unit.equipment:
-                reason = f"Missing {incident.equipment} equipment."
-            elif incident.vehicle_type != unit.kind:
-                reason = f"This incident requires a {incident.vehicle_type}."
-            elif unit.capacity < incident.people:
-                reason = "Vehicle capacity is lower than the simulated victim count."
+            conflicts = unit_conflicts(unit, incident)
+            if conflicts:
+                reason = next(iter(conflicts.values()))
             elif delivery and not scenario.hospital_available:
                 reason = "The chosen hospital is marked unavailable in the simulation."
             elif delivery and delivery["path_cost"] is None:
@@ -388,6 +395,8 @@ def reason(request: ReasonInput):
     structured = [
         ["victim", incident.id, incident.severity],
         ["requires", incident.id, incident.equipment],
+        ["requires_vehicle", incident.id, incident.vehicle_type],
+        ["people", incident.id, str(incident.people)],
         ["position", incident.id, f"node_{incident.node}"],
     ]
     if scenario.hospital_available and scenario.hospital_capacity >= incident.people:
@@ -399,19 +408,15 @@ def reason(request: ReasonInput):
     blockers = []
     for unit in scenario.units:
         structured.extend([["vehicle", unit.id, unit.kind], ["position", unit.id, f"node_{unit.node}"]])
+        structured.append(["capacity", unit.id, str(unit.capacity)])
         structured.extend(["equipment", unit.id, gear] for gear in unit.equipment)
         if unit.available:
             structured.append(["available", unit.id])
+        # Connectivity queries do not classify vehicles for incident dispatch.
+        if request.mode in ("connections", "reachable_locations"):
+            continue
         reachable = search(graph, unit.node, incident.node, record=False)["path_cost"] is not None
-        causes = []
-        if not unit.available:
-            causes.append("unavailable")
-        if incident.equipment not in unit.equipment:
-            causes.append("required equipment missing")
-        if incident.vehicle_type != unit.kind:
-            causes.append("wrong vehicle type")
-        if unit.capacity < incident.people:
-            causes.append("insufficient simulated capacity")
+        causes = list(unit_conflicts(unit, incident))
         if not reachable:
             causes.append("no open directed route")
         if causes:

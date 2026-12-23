@@ -13,6 +13,9 @@ ARITY = {
     "available": 1,
     "equipment": 2,
     "requires": 2,
+    "requires_vehicle": 2,
+    "people": 2,
+    "capacity": 2,
     "position": 2,
     "road": 2,
     "hospital": 2,
@@ -26,6 +29,22 @@ ARITY = {
     "response_rule": 2,
     "response_premise": 2,
 }
+
+
+def resource_conflicts(*, available, equipment, required, kind, required_kind, capacity, people):
+    """Basic checks shared by reasoning and CSP. Grid lessons omit type and passenger requirements."""
+    conflicts = {}
+    if not available:
+        conflicts["unavailable"] = "Vehicle is unavailable in this simulation."
+    if required not in equipment:
+        conflicts["required equipment missing"] = f"Missing {required} equipment."
+    if required_kind is not None and kind != required_kind:
+        conflicts["wrong vehicle type"] = f"This incident requires a {required_kind}."
+    if capacity < people:
+        conflicts["insufficient simulated capacity"] = (
+            "Vehicle capacity is lower than the simulated victim count."
+        )
+    return conflicts
 
 
 class Knowledge:
@@ -76,13 +95,24 @@ class Knowledge:
         return target in self.paths[source]
 
     def suitable(self):
-        # Match shared variables in available(Vehicle), requires(Victim, Gear) and equipment/2.
+        # Join vehicle and incident facts by their IDs before testing directed reachability.
+        kinds = dict(self.relations["vehicle"])
+        required_kinds = dict(self.relations["requires_vehicle"])
+        capacities = dict(self.relations["capacity"])
+        people = dict(self.relations["people"])
         for (vehicle,) in self.relations["available"]:
             self.check()
             for victim, required in self.relations["requires"]:
-                for equipment in self.gear.get(vehicle, ()):
-                    if equipment == required:
-                        yield vehicle, victim
+                if not resource_conflicts(
+                    available=True,
+                    equipment=self.gear[vehicle],
+                    required=required,
+                    kind=kinds.get(vehicle),
+                    required_kind=required_kinds.get(victim),
+                    capacity=int(capacities.get(vehicle, 0)),
+                    people=int(people.get(victim, 0)),
+                ):
+                    yield vehicle, victim
 
     def eligible(self):
         for vehicle, victim in self.suitable():

@@ -1,7 +1,10 @@
 suitable_vehicle(Vehicle, Victim) :-
     available(Vehicle),
     requires(Victim, Equipment),
-    equipment(Vehicle, Equipment).
+    equipment(Vehicle, Equipment),
+    forall(requires_vehicle(Victim, Type), vehicle(Vehicle, Type)),
+    forall(people(Victim, Count),
+           (capacity(Vehicle, Seats), atom_number(Seats, C), atom_number(Count, N), C >= N)).
 
 :- table reachable/2.
 reachable(A, B) :- road(A, B).

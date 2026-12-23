@@ -1615,7 +1615,7 @@ export function AutonomousPanel({
           ))}
           <div className="actions">
             <button onClick={() => inspect('dispatch_analysis')}>Inspect analysis Python</button>
-            <button onClick={() => inspect('prolog_rules')}>Inspect Python knowledge base rules</button>
+            <button onClick={() => inspect('prolog_rules')}>Inspect Prolog reference rules</button>
           </div>
         </section>
       )}

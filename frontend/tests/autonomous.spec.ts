@@ -143,7 +143,7 @@ test('offline autonomous Islamabad incident dispatches, replans and exports its 
     ),
   ).toBe(true);
   await page.screenshot({ path: info.outputPath('05-autonomous-completed.png') });
-  await page.getByRole('button', { name: 'Inspect Python knowledge base rules' }).click();
+  await page.getByRole('button', { name: 'Inspect Prolog reference rules' }).click();
   await expect(page.locator('.source-lines')).toContainText('eligible_transport');
   await page.screenshot({ path: info.outputPath('06-autonomous-prolog.png') });
   expect(outside).toEqual([]);

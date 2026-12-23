@@ -53,7 +53,7 @@ export const missions = [
     id: 'equipment',
     title: 'Intelligent Resource Allocation',
     problem: 'Match a trapped victim to a unit with extrication gear.',
-    methods: 'CSP · Prolog',
+    methods: 'CSP · Python KB',
     difficulty: 'Intermediate',
     motif: 'allocation',
   },
@@ -61,7 +61,7 @@ export const missions = [
     id: 'complete',
     title: 'Complete Disaster Mission',
     problem: 'Deliver four rescues across the original Central District.',
-    methods: 'Prolog · CSP · A*',
+    methods: 'Python KB · CSP · A*',
     difficulty: 'Advanced',
     motif: 'district',
   },
@@ -147,7 +147,7 @@ export const demonstrations: {
   },
   {
     page: 'knowledge',
-    title: 'Prolog knowledge base',
+    title: 'Python knowledge base',
     setup: 'prolog',
     problem: 'Which vehicles can reach the patient with the required equipment?',
     reason: 'Python knowledge base binds units and victims through rules over the same environment.',
@@ -157,7 +157,8 @@ export const demonstrations: {
     title: 'Expert system',
     setup: 'prolog',
     problem: 'Explain why a critical victim receives high priority.',
-    reason: 'Python chains facts into conclusions. Prolog evaluates the rescue rules.',
+    reason:
+      'Python chains facts into conclusions. The Python knowledge base evaluates the rescue rules.',
     code: 'forward_chaining',
   },
   {

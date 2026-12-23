@@ -167,10 +167,10 @@ const guides: { title: string; text: string; workspace: Workspace }[] = [
 const kinds: UnitKind[] = ['ambulance', 'rescue', 'firetruck'];
 const gear: Equipment[] = ['medical', 'extrication', 'fire', 'water'];
 const reasonModes = {
-  eligibility: 'Prolog · eligibility',
-  connections: 'Prolog · hospital connections',
-  reachable_locations: 'Prolog · recursive reachability',
-  recommendations: 'Prolog · recommendations',
+  eligibility: 'Python KB · eligibility',
+  connections: 'Python KB · hospital connections',
+  reachable_locations: 'Python KB · recursive reachability',
+  recommendations: 'Python KB · recommendations',
   forward: 'Python · forward chaining',
   backward: 'Python · backward chaining',
 };

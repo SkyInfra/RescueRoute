@@ -772,7 +772,7 @@ export function KnowledgeLab({ presets }: { presets: Preset[] }) {
           {data ? (
             <DataTable rows={data.rows} />
           ) : (
-            <Empty>Execute a template to see Prolog backtracking results.</Empty>
+            <Empty>Execute a template to see Python knowledge base bindings.</Empty>
           )}
         </Panel>
         <Panel title="Inferred relationships" icon={<GitBranch size={17} />}>
@@ -927,7 +927,7 @@ export function ExpertLab({ presets }: { presets: Preset[] }) {
             >
               <option value="forward">Python forward chaining</option>
               <option value="backward">Python backward chaining</option>
-              <option value="prolog">Prolog expert reasoning</option>
+              <option value="prolog">Python KB expert reasoning</option>
             </select>
           </label>
           {mode === 'backward' && (
@@ -955,7 +955,7 @@ export function ExpertLab({ presets }: { presets: Preset[] }) {
             <strong>
               {applicable ??
                 (mode === 'prolog'
-                  ? 'Prolog rules'
+                  ? 'Python knowledge base'
                   : mode === 'backward'
                     ? 'Goal proof'
                     : 'Forward chaining')}
