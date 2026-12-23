@@ -146,9 +146,14 @@ def test_closing_only_exit_holds_as_unreachable(scenario, segment):
     original = mission.position
     mission.close(mission.route["edge_ids"][segment])
     assert mission.status == "unreachable"
-    assert mission.position == (original if segment else dataset().nodes[mission.node])
+    assert mission.position == original
     assert mission.replan["distance_delta_m"] is None
     assert not mission.remaining()["edge_ids"]
+    mission.reopen(mission.scenario.conditions.closures[-1])
+    assert mission.status == "held" and mission.position == original
+    mission.control("start")
+    mission.tick(1)
+    assert mission.position != original
 
 
 def test_api_rejects_bad_coordinates_segments_prolog_and_socket_origins(scenario):

@@ -430,7 +430,7 @@ def mount_autonomous(router, legacy_missions, pack_jobs, legacy_lock):
                                 key: motion[key] for key in ("position", "bearing", "status", "closures")
                             },
                             "remaining": {"travel_seconds": motion["remaining"]["travel_seconds"]},
-                            "route": {"edge_ids": route["edge_ids"]} if route else None,
+                            "route": {"edge_ids": motion["remaining"]["edge_ids"]} if route else None,
                         },
                     }
                 )
@@ -536,11 +536,12 @@ def mount_autonomous(router, legacy_missions, pack_jobs, legacy_lock):
                 raise HTTPException(422, str(exc)) from exc
             except TimeoutError as exc:
                 for member in dispatch.responders:
-                    if member.status == "moving" and any(
+                    if member.status in {"moving", "paused"} and any(
                         not member.graph().allows(member.data.edges[edge])
                         for edge in member.remaining()["edge_ids"]
                     ):
                         member.status = "unreachable"
+                        member.pending_comparison = None
                 dispatch.event(
                     "Mission monitoring",
                     "Execution budget",

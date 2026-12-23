@@ -271,7 +271,7 @@ class AutonomousMission(Mission):
             "route", f"{self.algorithm.upper()} selected {route['path_length']} road segments."
         )
 
-    def disrupt(self, identifier, kind):
+    def disrupt(self, identifier, kind, *, registered=False):
         if self.status not in {"moving", "paused", "unreachable"}:
             raise ValueError("Only an active simulation can receive a road disruption.")
         if identifier not in self.data.edges:
@@ -284,11 +284,12 @@ class AutonomousMission(Mission):
         old_edges = old["edge_ids"]
         same_corridor = lambda key: self.data.edges[key].road.corridor == road.corridor
         if kind == "close":
-            if any(map(same_corridor, conditions.closures)):
-                return
-            if len(conditions.closures) >= 100:
-                raise ValueError("The simulation already has 100 closures.")
-            conditions.closures.append(identifier)
+            if not registered:
+                if any(map(same_corridor, conditions.closures)):
+                    return
+                if len(conditions.closures) >= 100:
+                    raise ValueError("The simulation already has 100 closures.")
+                conditions.closures.append(identifier)
         elif kind == "reopen":
             conditions.closures = [key for key in conditions.closures if not same_corridor(key)]
         elif kind == "heavy":
@@ -301,9 +302,14 @@ class AutonomousMission(Mission):
             }
         affected = any(map(same_corridor, old_edges))
         if self.status == "unreachable":
-            affected = kind == "reopen" and self.replan is not None
+            affected = kind == "reopen" and (self.replan is not None or self.route is not None)
         name = road.name or identifier
-        self.road_change = {"name": name, "affected": affected, "reopened": kind == "reopen"}
+        self.road_change = {
+            "name": name,
+            "corridor": road.corridor,
+            "affected": affected,
+            "reopened": kind == "reopen",
+        }
         self.dispatch.event(
             "Mission monitoring",
             "Road corridor intersection",
@@ -633,9 +639,18 @@ class Dispatch:
             self.demo_closures = {
                 key for key in self.demo_closures if self.data.edges[key].road.corridor != corridor
             }
-        for member in self.responders:
-            if member.status in {"moving", "paused", "unreachable"}:
-                member.disrupt(edge, action)
+        active = [
+            member for member in self.responders if member.status in {"moving", "paused", "unreachable"}
+        ]
+        if action == "close":
+            # Register on every responder before the first potentially time-limited search.
+            active = [member for member in active if corridor not in member.graph().closed]
+            if any(len(member.scenario.conditions.closures) >= 100 for member in active):
+                raise ValueError("The simulation already has 100 closures.")
+            for member in active:
+                member.scenario.conditions.closures.append(self.data.edges[edge].parent_id or edge)
+        for member in active:
+            member.disrupt(edge, action, registered=action == "close")
 
     def control(self, action, speed=None):
         handled = False
@@ -672,6 +687,10 @@ class Dispatch:
     @staticmethod
     def responder_view(member):
         motion = member.snapshot()
+        if member.status == "unreachable":
+            # Keep the occupied edge internally for recovery, never advertise it as navigable.
+            motion["route"] = None
+            motion["remaining"] = member.graph().describe([])
         motion["pending_comparison"] = member.pending_comparison
         motion["closures"] = motion["closures"].copy()
         motion["hospital_name"] = member.hospital["name"] if member.hospital else None

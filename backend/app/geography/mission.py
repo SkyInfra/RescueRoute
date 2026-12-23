@@ -29,6 +29,7 @@ class Mission:
         self.edge_index = 0
         self.route = None
         self.previous = None
+        self.occupied = None
         self.replan = None
         self.road_change = None
         self.replan_count = 0
@@ -108,22 +109,11 @@ class Mission:
             self.add_event("route_unchanged", "The closed segment is outside the remaining route.")
             return
         self.replan_count += 1
-        # Keep the actual position while finishing an open current segment.
-        # If the current edge itself closed, resume planning at its last confirmed vertex.
-        current = roads[old[0]] if old else None
-        preserve = current if current and self.offset and current.road.corridor != corridor else None
         self.previous = old
-        if preserve:
-            self.plan(preserve.road.v)
-            if self.route["path"]:
-                self.route["edge_ids"].insert(0, preserve.road.id)
-                self.route["path"].insert(0, preserve.road.u)
-                self.route.update(self.graph().describe(self.route["edge_ids"]))
-                self.route["path_length"] = len(self.route["edge_ids"])
-        else:
-            self.plan()
+        self.occupied = roads[old[0]] if old and self.offset else None
+        self.replan_from_position()
         replacement = self.remaining()
-        found = bool(self.route["path"])
+        found = bool(self.route and self.route["path"])
         self.replan = {
             "previous": old_measures,
             "replacement": replacement,
@@ -134,12 +124,31 @@ class Mission:
             if found
             else None,
         }
-        if self.route["path"]:
+        if found:
             self.status = "held"
             self.add_event(
                 "replan",
                 "The closure intersected the current route. The vehicle is held for review of the alternative.",
             )
+
+    def replan_from_position(self):
+        # Hold on a closed occupied road. Once open, finish only its untraveled portion.
+        current = self.occupied
+        if not current:
+            self.plan()
+            return
+        if not self.graph().allows(current):
+            self.status = "unreachable"
+            self.route = None
+            self.add_event("blocked", "Holding on the occupied road until it reopens.")
+            return
+        self.plan(current.road.v)
+        if self.route["path"]:
+            edges = [current.road.id, *self.route["edge_ids"]]
+            self.route["path"].insert(0, current.road.u)
+            self.route.update(self.graph().describe(edges))
+            self.route["path_length"] = len(edges)
+            self.occupied = None
 
     def reopen(self, identifier):
         if identifier not in self.data.edges:
@@ -162,14 +171,14 @@ class Mission:
         if recovering:
             before = self.remaining()
             self.replan_count += 1
-            self.plan()
+            self.replan_from_position()
             self.replan = {
                 "previous": before,
                 "replacement": self.remaining(),
                 "distance_delta_m": None,
                 "time_delta_s": None,
             }
-            if self.route["path"]:
+            if self.route and self.route["path"]:
                 self.status = "held"
                 self.add_event("replan", "An open route is now available. Resume when ready.")
 
@@ -221,9 +230,15 @@ class Mission:
                     self.finish()
                 continue
             segment = self.data.edges[self.route["edge_ids"][self.edge_index]]
+            # A single tick may cross several edges. Never rely solely on a cached plan.
+            graph = self.graph()
+            if not graph.allows(segment):
+                self.status = "unreachable"
+                self.add_event("blocked", "Road unavailable. Holding at the current position.")
+                return
             if not self.offset and may_enter and not may_enter(segment.road.corridor):
                 return
-            velocity = segment.meters / self.graph().travel_time(segment)
+            velocity = segment.meters / graph.travel_time(segment)
             needed = (segment.meters - self.offset) / velocity
             used = min(needed, remaining)
             self.offset += used * velocity

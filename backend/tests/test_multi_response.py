@@ -94,3 +94,77 @@ def test_unknown_report_with_no_evidence_requests_clarification():
     assert incident.status == "needs_information"
     assert incident.snapshot()["motion"] is None
     assert not incident.responders
+
+
+@pytest.mark.parametrize("region,position", [("park-road", SCENE), ("swabi", (72.467, 34.13))])
+@pytest.mark.parametrize("category", ["medical", "flood"])
+def test_every_movement_step_obeys_mission_closures(region, position, category, monkeypatch):
+    report = EmergencyReport(
+        region=region,
+        position=position,
+        category=category,
+        active_fire=category == "medical",
+        injured=category == "medical",
+        trapped=category == "medical",
+        flooded=category == "flood",
+    )
+    dispatch = Dispatch(report)
+    dispatch.prepare(set(), {})
+    assert len(dispatch.responders) == (3 if category == "medical" else 1)
+    history = []
+    for member in dispatch.responders:
+
+        def track(segment, vehicle=member, locate=member.locate):
+            assert vehicle.graph().allows(segment)
+            history.append((vehicle.unit.id, vehicle.phase, segment.road.corridor))
+            locate(segment)
+
+        monkeypatch.setattr(member, "locate", track)
+    dispatch.tick()
+    first = dispatch.mission
+    edge = first.remaining()["edge_ids"][2]
+    road = first.data.edges[edge].road
+    reverse = next(
+        (s.road.id for s in first.data.adjacency[road.v] if s.road.corridor == road.corridor), edge
+    )
+    dispatch.disrupt(reverse, "close")
+    cursor = len(history)
+    for member in dispatch.responders:
+        assert not member.graph().allows(member.data.edges[edge])
+        if member.status == "moving":
+            assert all(
+                member.graph().allows(member.data.edges[k]) for k in member.remaining()["edge_ids"]
+            )
+    for _ in range(1200):
+        dispatch.tick()
+        if dispatch.simulation_status() != "moving":
+            break
+    assert history[cursor:]
+    assert all(c != road.corridor for _, _, c in history[cursor:])
+    assert {unit for unit, _, _ in history[cursor:]} == {m.unit.id for m in dispatch.responders}
+    if category == "medical":
+        assert any(stage == "transport" for _, stage, _ in history)
+
+
+def test_stale_route_cannot_enter_closed_second_edge_in_one_tick():
+    mission = prepare("medical").mission
+    first, second = mission.remaining()["edge_ids"][:2]
+    mission.scenario.conditions.closures.append(second)
+    mission.tick(1000)
+    assert mission.status == "unreachable"
+    assert mission.node == mission.data.edges[first].road.v
+    assert mission.traversed == pytest.approx(mission.data.edges[first].meters)
+    assert not mission.offset
+
+
+def test_interrupted_replan_already_registered_for_every_responder(monkeypatch):
+    dispatch = prepare("medical", injured=True, active_fire=True, trapped=True)
+    edge = dispatch.mission.remaining()["edge_ids"][2]
+
+    def interrupt(*args):
+        raise TimeoutError
+
+    monkeypatch.setattr(dispatch.mission, "evaluate", interrupt)
+    with pytest.raises(TimeoutError):
+        dispatch.disrupt(edge, "close")
+    assert all(edge in member.scenario.conditions.closures for member in dispatch.responders)
