@@ -167,7 +167,7 @@ export type Mission = {
   incident_node?: string;
   estimated_travel_s?: number | null;
   replan_count?: number;
-  road_change?: { name: string; affected: boolean; reopened: boolean };
+  road_change?: { corridor?: string; name: string; affected: boolean; reopened: boolean };
   fleet?: Mission[];
   status: string;
   phase: string;

@@ -175,3 +175,34 @@ test('medical report with fire and entrapment exposes all three inferred respond
   await expect(page.getByRole('heading', { name: 'Mission complete' })).toBeVisible({ timeout: 55000 });
   await expect(page.locator('.dispatch-final-task')).toHaveCount(3);
 });
+
+test('a closure behind the vehicle disappears from green navigation without losing the recorded route', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.locator('[data-map-loaded=true]')).toBeVisible({ timeout: 20000 });
+  const post = page.waitForResponse('**/api/geo/autonomous');
+  await page.getByRole('button', { name: 'Report Emergency', exact: true }).click();
+  const { id } = await (await post).json();
+  const read = async () =>
+    (await (await page.request.get('/api/geo/autonomous/' + id + '?traces=false')).json()).motion;
+  await page.getByRole('button', { name: 'Pause simulation' }).click();
+  await expect(page.getByText('Resume simulation')).toBeVisible();
+  const before = await read();
+  const edge = before.remaining.edge_ids[0];
+  await page.getByText('Introduce a simulated road disruption').click();
+  await page.getByLabel('Road segment').selectOption(edge);
+  await page.getByText('Resume simulation').click();
+  await expect
+    .poll(async () => (await read()).remaining.edge_ids.includes(edge), { timeout: 15000 })
+    .toBe(false);
+  const after = await disrupt(page, page.getByRole('button', { name: 'Close road', exact: true }));
+  expect(after.motion.road_change.affected).toBe(false);
+  expect(after.motion.replan_count).toBe(0);
+  expect(after.stages.response.selected.edge_ids).toContain(edge);
+  const map = page.locator('.map-host');
+  await expect(map).toHaveAttribute('data-closed-edges', JSON.stringify([edge]));
+  await expect(map).toHaveAttribute('data-selected-route-edges', /\S/);
+  expect((await map.getAttribute('data-selected-route-edges'))?.split(',')).not.toContain(edge);
+  await expect.poll(async () => (await read()).traveled_m).toBeGreaterThan(after.motion.traveled_m);
+});

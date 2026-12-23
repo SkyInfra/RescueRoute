@@ -444,7 +444,13 @@ function addLayers(map: maplibregl.Map, data: MapData) {
         source: 'operation-lines',
         filter: ['in', ['get', 'kind'], ['literal', ['dispatch-selected', 'other-dispatch-selected']]],
         layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': color, 'line-width': width },
+        paint: {
+          'line-color':
+            id === 'dispatch-selected'
+              ? ['case', ['==', ['get', 'kind'], 'other-dispatch-selected'], '#536e87', color]
+              : color,
+          'line-width': width,
+        },
       },
       'ops-closed',
     );
@@ -543,8 +549,30 @@ function updateLayers(map: maplibregl.Map, props: Props) {
   const positionOf = (node: string) => props.routingGeometry?.nodes[node] ?? data.nodes[node];
   const lines: Feature<LineString>[] = [];
   const used = new Set<string>();
+  // Closures belong to the selected mission, including all its active responders.
+  const closures = props.autonomous
+    ? (props.dispatchFleet?.find(({ motion }) =>
+        ['moving', 'paused', 'unreachable'].includes(motion.status),
+      )?.motion.closures ?? [])
+    : (props.mission?.closures ?? props.scenario.conditions.closures);
+  const corridor = (id: string) => (props.routingGeometry?.roads[id] ?? data.roads[id])?.corridor;
+  const blocked = new Set(closures.map(corridor).filter(Boolean));
+  const unavailable = (id: string) => blocked.has(corridor(id)) || closures.includes(id);
   const emit = (keys: string[], kind: string, color?: string) => {
+    if (
+      props.autonomous &&
+      kind.startsWith('dispatch-') &&
+      kind !== 'dispatch-selected' &&
+      keys.some(unavailable)
+    )
+      return;
     for (const key of keys) {
+      if (
+        props.autonomous &&
+        (kind === 'old' || kind.startsWith('search-') || kind === 'dispatch-selected') &&
+        unavailable(key)
+      )
+        continue;
       const road = props.routingGeometry?.roads[key] ?? data.roads[key];
       const token =
         kind +
@@ -618,11 +646,16 @@ function updateLayers(map: maplibregl.Map, props: Props) {
       const prefix = props.dispatchPrefix ? [props.dispatchPrefix] : [];
       emit([...prefix, ...group.edge_ids], 'dispatch-' + group.algorithms[0]);
     }
-    if (props.dispatchFleet && props.dispatchFleet.length > 1) {
-      for (const responder of props.dispatchFleet) {
-        if (['moving', 'paused'].includes(responder.motion.status))
-          emit(responder.motion.route?.edge_ids ?? [], 'dispatch-selected');
-      }
+    const displayed = (entry: MapResponder) => {
+      if (!['moving', 'paused'].includes(entry.motion.status)) return [];
+      const edges = entry.motion.route?.edge_ids ?? [];
+      // Keep the complete plan for review. Once a traveled edge closes, draw only navigation ahead.
+      if (props.dispatchFleet?.includes(entry) && edges.some(unavailable))
+        return entry.motion.remaining?.edge_ids?.filter((id) => !unavailable(id)) ?? [];
+      return edges;
+    };
+    if (props.dispatchFleet?.length) {
+      for (const responder of props.dispatchFleet) emit(displayed(responder), 'dispatch-selected');
     } else {
       emit(props.dispatchSelection?.edge_ids ?? [], 'dispatch-selected');
     }
@@ -635,9 +668,7 @@ function updateLayers(map: maplibregl.Map, props: Props) {
         id: entry.id,
         type: entry.type,
         position: entry.motion.position,
-        edges: ['moving', 'paused'].includes(entry.motion.status)
-          ? (entry.motion.route?.edge_ids ?? [])
-          : [],
+        edges: displayed(entry),
       })),
     );
     map.getContainer().dataset.dispatchIncidents = JSON.stringify(
@@ -694,8 +725,7 @@ function updateLayers(map: maplibregl.Map, props: Props) {
     ],
     'hazard',
   );
-  emit(props.mission?.closures ?? props.scenario.conditions.closures, 'closed');
-  vehicles.forEach((entry) => emit(entry.motion.closures, 'closed'));
+  emit(closures, 'closed');
   map.getContainer().dataset.closedEdges = JSON.stringify(
     lines.filter((line) => line.properties?.kind === 'closed').map((line) => line.properties?.edge),
   );

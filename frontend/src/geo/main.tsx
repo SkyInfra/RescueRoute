@@ -509,6 +509,7 @@ function App() {
   const fleetGroups = useMemo(() => {
     if (!autonomousFleet || autonomousFleet.length < 2) return dispatchGroups;
     return autonomousFleet.flatMap((responder) => {
+      if (!['moving', 'paused'].includes(responder.motion.status)) return [];
       const comparison = activeComparison(autonomous.run, responder);
       return routeGroups(comparison).map((group) => ({
         ...group,
@@ -943,6 +944,16 @@ function App() {
       ? mission.closures
       : setup?.conditions.closures;
   const closed = closures?.some(onCorridor);
+  // A successful reroute has already removed the closed road from the remaining edges.
+  const impacted =
+    closed && dispatchMap
+      ? autonomousFleet
+          ?.filter(
+            ({ motion }) =>
+              motion.road_change?.affected && motion.road_change.corridor === road?.corridor,
+          )
+          .map((entry) => entry.id)
+      : undefined;
   const affected = dispatchMap
     ? autonomousFleet
         ?.filter(
@@ -2412,9 +2423,11 @@ function App() {
             <div>
               <small>{closed ? 'Closed' : 'Open'} · Entire corridor, all mapped directions</small>
               <small>
-                {affected?.length
-                  ? 'Remaining route · ' + affected.join(', ')
-                  : 'Outside remaining routes'}
+                {impacted?.length
+                  ? 'Closure affected · ' + impacted.join(', ')
+                  : affected?.length
+                    ? 'Remaining route · ' + affected.join(', ')
+                    : 'Outside remaining routes'}
                 {dispatchMap && ' · Selected mission only'}
               </small>
               <details>

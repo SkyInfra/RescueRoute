@@ -136,7 +136,7 @@ export type MapResponder = Pick<Responder, 'id' | 'type'> & {
   motion: Pick<ResponseMotion, 'position' | 'bearing' | 'status' | 'closures'> & {
     route: Pick<Route, 'edge_ids'> | null;
     previous_edges?: string[];
-    remaining?: { travel_seconds: number };
+    remaining?: { travel_seconds: number; edge_ids?: string[] };
   };
 };
 type DispatchScene = {
