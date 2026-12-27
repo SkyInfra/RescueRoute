@@ -1,5 +1,7 @@
 # RescueRoute V8 completion audit
 
+> **Current verification scope, 27 December 2026.** The [portfolio walkthrough](SCREENSHOTS.md) uses application revision `a7b1f8a`. A clean Apple Silicon checkout installed with CPython 3.14.7, Node 26.13.0 and npm 11.20.0, verified 11 data files and ran in Chrome. Runtime reasoning uses the [Python knowledge base](../backend/app/knowledge_base/engine.py). Native Windows execution remains unverified. The [benchmark](BENCHMARKS.md) covers one origin and destination. The evidence below describes historical releases and their dependencies.
+
 V8 starts from V7 commit `4fee8ac`, preserved at `rescueroute-v7-checkpoint`. It reuses the original Python search algorithms, CSP allocation, SWI-Prolog hospital selection, Python road interpolation and the MapLibre map. [V7 audit](V7_COMPLETION_AUDIT.md)
 
 ## Implementation and observed behavior

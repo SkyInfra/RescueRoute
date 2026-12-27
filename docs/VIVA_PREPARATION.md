@@ -68,7 +68,7 @@ With domain Accident={Rescue}, Medical={Ambulance, Rescue}, battery/time budget 
 
 ## Multi-resource response
 
-- **Why can one report dispatch two vehicles?** Observations add required capabilities. The forward engine derives each capability, backward chaining explains it, and the predefined SWI-Prolog predicate independently returns its rule bindings.
+- **Why can one report dispatch two vehicles?** Observations add required capabilities. The forward engine derives each capability, backward chaining explains it, and the predefined Python knowledge base query independently returns its rule bindings.
 - **How does a fire engine route differ?** The simulator excludes selected OSM road classes for the fire brigade. The five searches compare paths on that filtered graph, and route validation checks each selected edge against the same rule.
 - **How does the simulator handle a missing engine?** The CSP reserves the largest feasible set of distinct vehicles. It reports the uncovered firefighting capability. A feasible ambulance can complete its own task while the incident remains a partial response.
 - **What is protected during concurrent dispatch?** Active vehicles and the optimized sequence's assigned unit remain reserved. Independent reports can use other available vehicles. Global preemption and a priority retry queue remain outside the implementation.

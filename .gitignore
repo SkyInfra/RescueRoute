@@ -12,3 +12,12 @@ dist/
 .DS_Store
 playwright-report/
 test-results/
+*.log
+*.py[cod]
+.coverage
+htmlcov/
+coverage/
+blob-report/
+playwright/.cache/
+frontend/videos/
+frontend/traces/

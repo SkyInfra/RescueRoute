@@ -14,9 +14,9 @@ The code paths below are relative to `backend/app`. The test identifiers refer t
 | 08 | Hill Climbing · `algorithms/hill_climbing.py`, `geography/scenario.py` | Swap visits on a directed pairwise cost matrix and show original and improved routes | `test_hill_and_ga_report_measured_directed_route_costs`; **Optimization** |
 | 10 | Genetic Algorithm · `algorithms/genetic_algorithm.py` | Incident permutation, fitness, tournament, crossover, mutation, populations, and elitism | Same optimization test checks fitness and operators; **Optimization**, seed 42 |
 | 11 | CSP · `algorithms/csp.py`, `geography/scenario.py` | MRV, forward checking, rejection, domains, per-unit capacity and geographical constraints | `test_csp_prolog_and_python_expert_system_use_actual_scenario`; archived `test_csp_uses_forward_checking_and_backtracking` exercises rollback |
-| 12 | Introduction to Prolog · `knowledge_base/facts.pl`, `runner.pl` | SWI-Prolog binds an available, equipped rescue vehicle to a simulated incident | Same CSP and Prolog test; **Reasoning** shows facts and actual bindings |
-| 13 | Complex knowledge base · `knowledge_base/rules.pl`, `runner.pl` | Tabled directed reachability, recursive inference, and multiple solutions | Same CSP and Prolog test checks multiple reachable entity pairs; **Reasoning → recursive reachability** |
-| 14 | Expert systems · `expert_system/`, `knowledge_base/expert.pl` | Working memory, applicable rules, inference trace, resource recommendation, and backward proof | Same CSP and Prolog test checks a derived dispatch candidate and a proved goal; **Reasoning → forward/backward** |
+| 12 | Introduction to Prolog · `knowledge_base/facts.pl`, `runner.pl` | The Python knowledge base binds an available, equipped rescue vehicle to a simulated incident | Same CSP and reasoning test; **Reasoning** shows facts and actual bindings |
+| 13 | Complex knowledge base · `knowledge_base/rules.pl`, `runner.pl` | Directed traversal, recursive reference rules, and multiple solutions | Same CSP and reasoning test checks multiple reachable entity pairs; **Reasoning → recursive reachability** |
+| 14 | Expert systems · `expert_system/`, `knowledge_base/expert.pl` | Working memory, applicable rules, inference trace, resource recommendation, and backward proof | Same CSP and reasoning test checks a derived dispatch candidate and a proved goal; **Reasoning → forward/backward** |
 
 The simulation exhibits an intelligent agent's perceive–plan–act cycle through closure input, Python road planning, and authoritative simulated motion. Prolog relations and unification illustrate a fragment of first-order logic. Rules remain educational. The flagship allocation exercises constraint rejection and succeeds without rollback. Use the archived deterministic CSP Backtracking scenario for a verified multi-backtrack example.
 
@@ -34,8 +34,8 @@ The simulation exhibits an intelligent agent's perceive–plan–act cycle throu
 | 08 | Show candidate swaps and recorded cost changes. | Initial and best visit order, actual improvement and local termination. |
 | 10 | Replay parent choice, crossover, mutation, fitness and survivor events. | Actual bounded generations and per-generation best, average and worst fitness. |
 | 11 | Inspect candidate domains, equipment rejection, attempts, and rollback. | Satisfiability, assigned and unassigned incidents, and measured counters. |
-| 12 | Use the allowlisted eligibility query and open the source. | SWI-Prolog returns actual bindings or zero solutions. |
-| 13 | Run recursive reachability and inspect the scoped road facts. | Returned geographical entity relationships derived by SWI-Prolog. |
+| 12 | Use the allowlisted eligibility query and open the source. | The Python knowledge base returns actual bindings or zero solutions. |
+| 13 | Run recursive reachability and inspect the scoped road facts. | Returned geographical entity relationships derived by the Python knowledge base. |
 | 14 | Inspect initial facts and fired rules, then switch to backward chaining. | Derived conclusions or a proof tree with supporting facts and unresolved branches. |
 
 The V5 browser execution tests use the real local API and the [benchmarks](../artifacts/v5/measurements.json) record exact routes, measured search work, and dataset loading. Both the simulation and the guided explanation preserve the perceive–plan–act loop and make simulation status explicit.
@@ -50,7 +50,7 @@ V6 records the final output for all five search algorithms, both optimizers, all
 | Search and optimization | `bfs`, `dfs`, `ids`, `depth_limited`, `ucs`, `astar`, `hill_climbing`, `genetic_algorithm`, `order_crossover` and `swap_mutation` | Replay the fixed Park Road lesson and the seed-42 optimizer. The browser results and Python checks cover the outputs and recorded operators. |
 | CSP | `solve_csp` and `assign_domains` | View geographical resource rejection and assignment. Use the archived classroom case to demonstrate rollback. |
 | First-order logic and inference | `eligible/2`, `suitable_vehicle/2`, `reachable/2` and `recommendation/4` | Show variables binding to actual returned constants and derive a multi-edge connection recursively. The application exposes a fixed set of predicates. |
-| Expert systems | `forward_chaining`, `backward_chaining` and `recommendation/4` | Compare the fired-rule sequence and the proof tree for fixed policy facts, then run the SWI-Prolog recommendation query. |
+| Expert systems | `forward_chaining`, `backward_chaining` and `recommendation/4` | Compare the fired-rule sequence and the proof tree for fixed policy facts, then run the Python KB recommendations query. |
 | Intelligent agent | `Mission.close`, `Mission.plan` and `Mission.tick` | Close the demonstrated road, inspect the changed plan, then watch the responder move in the simulated environment. The offline city audit covers actual local roads in all ten installed cities. |
 
 ## V7 dispatch and lab participation
@@ -68,9 +68,11 @@ Use the [autonomous demonstration](DEMONSTRATION_GUIDE.md) for the integrated wo
 | Expert systems and explainable decisions | Expand the decision timeline to compare input facts, forward conclusions and a backward proof. |
 | Intelligent agents | Compare resource, hospital and route decisions, then observe simulated monitoring and rerouting. |
 
-The individual response uses five searches for comparison, CSP for assignment, and SWI-Prolog for transport eligibility. Route-order optimization runs for compatible on-site sequences.
+The individual response uses five searches for comparison, CSP for assignment, and the Python knowledge base for transport eligibility. Route-order optimization runs for compatible on-site sequences.
 
 ## Final acceptance runs
+
+These historical runs used SWI-Prolog. Current execution uses [the Python engine](../backend/app/knowledge_base/engine.py) and retains the Prolog files as reference material.
 
 The rows below were matched against the final Chrome runs and the Python regression suite. The local Park Road graph provides the search, optimization and reasoning inputs. Python source buttons expose the implementation, and exported HTTP results preserve the actual inputs, intermediate traces and final outputs. [Exact request and response evidence](../artifacts/acceptance/laboratory/laboratory-results.json.gz) · [Readable final measurements](../artifacts/acceptance/laboratory/measurements.json)
 
