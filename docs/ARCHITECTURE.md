@@ -1,55 +1,65 @@
-# Architecture
+# Inside a dispatch
+
+[Overview and system diagram](../README.md#architecture) · [Algorithms](ALGORITHMS.md) · [Data provenance](GEOGRAPHICAL_DATA.md)
+
+The [React application](../frontend/src/geo/main.tsx) submits structured observations to [FastAPI](../backend/app/main.py). Python owns vehicle positions, reservations and route selection. The [MapLibre view](../frontend/src/geo/GeoMap.tsx) draws streets and overlays using the returned edge IDs. Moving a replay slider changes which events are visible, independently of vehicle motion.
+
+## From incident to arrival
 
 ```mermaid
-flowchart LR
-    Prepare["OSMnx preparation"] --> Extract["Bundled Islamabad extract"]
-    Extract --> Graph["Validated directed road graph"]
-    UI["React and TypeScript"] --> API["FastAPI REST and WebSockets"]
-    UI --> Map["Local MapLibre vector layers"]
-    API --> Graph
-    API --> Limits["Bounded Python workers"]
-    Limits --> Search["Manual Python search and AI"]
-    Limits --> Logic["Allowlisted SWI-Prolog queries"]
-    API --> Mission["Python simulated GPS and replanning"]
-    API --> SQLite["SQLite scenarios and reports"]
-    Graph --> Search
-    Graph --> Mission
+flowchart TD
+    A["Report incident"] --> B{"Road access?"}
+    B -->|No| C["Correct pin"]
+    B -->|Yes| D["Infer tasks and check hospital"]
+    D --> E["Assign units and compare routes"]
+    E -->|No route for any unit| G["Failed"]
+    E -->|Valid route| H["Dispatch and monitor"]
+    H -->|Road closes ahead| J["Replan affected routes"]
+    J -->|Open path| H
+    J -->|No safe path| K["Hold position"]
+    K -->|Reopened| J
+    H -->|Pickup| M["Recheck hospital and route"]
+    M -->|Available| H
+    M -->|Unavailable| K
+    H -->|Last arrival| N["Complete or partial"]
+    classDef core fill:#102238,color:#fff,stroke:#6088aa
+    classDef highlight fill:#ff7918,color:#101723,stroke:#bb5010
+    class A,B,C,D,E,G,J,K,M,N core
+    class H highlight
 ```
 
-The cached graph preserves OSM vertex IDs, directed and parallel edges, road geometry, and nonnegative weights. The Python search implementations reuse one adapter for transitions and geometry measures. BFS and DFS hold explicit queues or stacks. IDS repeats depth-limited DFS. UCS and A* use `heapq` with a stable insertion order and skip stale costs.
+1. **Locate.** The [road locator](../backend/app/geography/road_snap.py) checks nearby open segments within 250 m. It projects onto polylines, reuses close junctions or splits matching edges in a temporary view. Directed splits retain corridor identity and proportional costs. [Access checks](../backend/app/agents/emergency_orchestrator.py) reject unsupported locations before dispatch.
+2. **Classify.** [Rules](../backend/app/agents/response_rules.py) turn caller observations into capabilities and priority. [Dispatch policy](../backend/app/agents/dispatch_policy.py) derives proofs, evaluates mapped hospital access with simulated resources and builds one task per capability.
+3. **Allocate.** The service excludes reserved units. It tries larger task subsets first and compares the summed approach times of feasible assignments it finds at that size. A missing capability is recorded even if another crew can depart. The solver does not exhaustively minimize all possible assignments.
+4. **Move.** Each responder has a separate calculation. Python follows the selected polyline and checks road access before entry. In demonstration mode the current calculation waits for presentation. Only a medical transport leg requires a new hospital decision at pickup.
+5. **React.** A closure applies to the corridor, including matching reverse edges. Unaffected crews keep their routes. A vehicle on an open segment can finish it before taking a replacement. A vehicle already on the closed segment holds in place. The supervised Operations workflow has separate [review controls](../backend/app/geography/mission.py).
+6. **Record.** A mission with completed work and missing capabilities can finish partial. An operator can stop a run. Live motion is process-local. Terminal reports and [laboratory history](../backend/app/geography/history.py) persist in SQLite.
 
-REST requests compute and return a bounded trace and complete outcome. The browser replays recorded expansion and frontier edges on MapLibre layers. Source retrieval uses an allowlist. Search cancellation uses a per-request UUID and the existing cooperative worker checks. The backend limits concurrent CPU work to two workers per process.
+## Candidate selection
 
-The simulation holds one active mission per local API process. The asyncio lock serializes mutation. Python moves along the actual edge polyline and emits position, bearing, route measurements, phase, and event changes through origin-validated WebSockets. A closure affects both directions of its exact cached corridor. A vehicle preserves a still-open partially traversed road where possible. If its current road closes, replanning starts from the last confirmed intersection. A replacement route waits for operator review before dispatch resumes. Pickup triggers a separate route to the chosen hospital access vertex.
+```mermaid
+flowchart TD
+    A["Shared endpoints and graph"] --> B["BFS, DFS, IDS, UCS, A*"]
+    B --> C{"Valid path?"}
+    C -->|No| D["Keep status only"]
+    C -->|Yes| E["Measure edges"]
+    D --> G{"Any valid?"}
+    E --> G
+    G -->|Yes| F["Minimize objective, then time, metres, edges and ID"]
+    F --> H["Follow the minimum"]
+    G -->|No| I["Fail or hold"]
+    classDef core fill:#102238,color:#fff,stroke:#6088aa
+    classDef highlight fill:#ff7918,color:#101723,stroke:#bb5010
+    class A,B,C,D,E,G,H,I core
+    class F highlight
+```
 
-CSP filters incident domains by equipment, type, capacity, simulated hospital resources, route reachability, and time. The solver chooses the smallest remaining domain, forward-checks future choices, and rolls back failed assignments. Route-order optimization computes each directed pair once before evaluating candidate permutations. SWI-Prolog receives fixed server-generated facts and recursively derives reachability. Python chaining provides working memory and proof results for the selected incident.
+[Route validation and ranking](../backend/app/agents/dispatch_routing.py) checks endpoints, path length, edge direction, open access and finite geometry. The primary score is `path_cost` for time, distance or hazard-adjusted routing, and `path_length` for the edge-count comparator. Autonomous policy chooses time or hazard-adjusted time. Equal scores use the ascending tuple of estimated travel seconds, metres, edge count and internal algorithm name. CPU time never breaks a tie. Identical edge sequences share one visual route.
 
-Scenarios and measured results persist to SQLite. Geographical changes and the current vehicle position are in-memory simulation state. See [geographical data](GEOGRAPHICAL_DATA.md) and the [verification audit](COMPLETION_AUDIT.md).
+## Graph and process boundaries
 
-## V5 regional data and execution records
-
-A fixed region type binds every geographic request to a routing pack. Islamabad and Rawalpindi share the `metro` identifier. Map browsing and detailed route overlays use separate local data products. The loader validates metadata, coordinates, bounds, lengths, IDs, geometry, and expansion size before constructing adjacency lists and a spatial bucket index. The process caches two recently loaded datasets. An active mission also holds the graph it is using. Per-region mission slots isolate runtime state, and regional scenario imports retain their dataset identifier.
-
-The national overview draws real major roads with local Natural Earth context. The city map sends a smaller initial street layer and loads detailed streets near the viewport when zoomed in. Route and trace overlays resolve exact directed IDs through the local geometry API. Browser navigation and playback do not run the pathfinder.
-
-Execution history stores inputs, measured computation, bounded trace and output in SQLite. The browser shows recorded replay independently of Python execution. An origin-validated live socket streams sampled backend events where computation lasts long enough to observe them. City-specific reports and execution history use bound SQL parameters.
-
-The manager runs a single allowlisted maintenance process. It stages new compressed packs, validates them before activation, and supports cancellation and recovery. Host, origin, body, deadline, concurrency, and source allowlists remain in place.
-
-## V7 autonomous dispatch
-
-React sends a typed report to the local geographical API. `DispatchService` owns live missions in memory, reserves regional resources during allocation, and keeps the mission's state transitions serialized. CPU work uses background workers with shared concurrency limits and cooperative deadlines. SQLite stores terminal reports.
-
-| Agent | Python entry point | Decision |
-| --- | --- | --- |
-| Emergency analysis | `dispatch_policy.analyze` | Evaluate reported facts with forward chaining, then build a backward proof for the selected capability. |
-| Resource allocation | `dispatch_policy.allocate_unit` | Reject unavailable, reserved, incompatible and unreachable responders. Run the existing CSP solver on the remaining domain. |
-| Hospital selection | `dispatch_policy.select_hospital` | Settle reachable hospital access nodes. Apply the allowlisted SWI-Prolog `eligible_transport/2` rule before ranking by estimated road time. |
-| Route planning | `dispatch_routing.compare_routes` | Run all five searches against one directed graph and bounded conditions. Verify every edge, endpoint and shape before comparison. |
-| Decision-making | `dispatch_routing.choose_route` | Minimize the selected objective. Break ties by estimated time, distance, road count and algorithm name. |
-| Motion and monitoring | `emergency_orchestrator.AutonomousMission` | Reuse Python road interpolation, revalidate transport at pickup, and respond to changes on the remaining route. |
-| Multi-incident optimization | `dispatch_optimization.optimize_dispatch` | Compare actual Hill Climbing and GA order costs for compatible on-site work of equal moderate priority. Queue the chosen sequence for one simulated unit. |
-
-The autonomous UI reads completed response and transport comparisons separately. It can draw candidate geometry from the cached edges on demand. Search computation time, modeled travel time and simulated elapsed time are recorded independently. A closure on the already occupied road holds the vehicle at its exact simulated point. If an open current segment precedes a new route, movement finishes that segment before entering the replacement.
-
-Resources, incident reports, traffic, closures, capacity and hospital capabilities are educational simulation inputs. Mapped roads and facilities come from the installed extracts. Live simulations are process-scoped. Terminal reports persist across restart.
+- [Network loading](../backend/app/geography/network.py) validates local extracts and builds outgoing adjacency lists. Multiple directed edges may share endpoints. Search records the exact incoming edge, preserving its shape and price. The national overview is a separate browsing layer.
+- [Geographical API](../backend/app/geography/api.py) routes include `POST /api/geo/search`, `/allocation`, `/optimize` and `/reason` under the same prefix. The client loads road shapes through `/api/geo/geometry`. Job IDs support cancellation.
+- [Dispatch service](../backend/app/geography/autonomous_api.py) validates `/api/geo/autonomous-location`, accepts reports at `POST /api/geo/autonomous` with HTTP 202, coordinates active entries and handles `/{id}/control` and `/{id}/disrupt`. The [autonomous panel](../frontend/src/geo/Autonomous.tsx) polls mission snapshots by ID and requests comparison traces separately. The geographical WebSocket at `/api/geo/ws` carries supervised mission changes. The `/ws` stream supplies live algorithm events matched by job ID. SQLite stores recorded outcomes separately from the active roster.
+- [Sequence planning](../backend/app/agents/dispatch_optimization.py) compares visit orders for distinct, moderate-priority, compatible on-site reports. Transport missions are excluded. The Optimization lab can independently illustrate a route-order experiment on the editable scenario.
+- The local launcher binds to loopback. Input models, origin checks, bounded computation and allowlisted source and knowledge queries constrain the interface. The app does not accept arbitrary Python or Prolog programs.

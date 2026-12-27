@@ -1,0 +1,412 @@
+{
+  "system": [
+    "Darwin",
+    "27.2.1",
+    "arm64",
+    "3.12.16"
+  ],
+  "region": "park-road",
+  "vertices": 1254,
+  "edges": 2697,
+  "sha256": "9a9a335468417117dafafaf379bdb61827a46947e3eb0176cf19bfe306c8654d",
+  "start": "5136463866",
+  "goal": "6644698087",
+  "objective": "time",
+  "results": {
+    "bfs": {
+      "metrics": {
+        "status": "found",
+        "path_length": 15,
+        "distance_m": 2075.85,
+        "travel_seconds": 194.4,
+        "path_cost": 194.402654,
+        "expanded": 201,
+        "unique": 201,
+        "max_frontier": 33
+      },
+      "samples_ms": [
+        0.3922909963876009,
+        0.4005839582532644,
+        0.3899999428540468,
+        0.38529199082404375,
+        0.40300004184246063,
+        0.38824998773634434,
+        0.37820800207555294,
+        0.38116704672574997,
+        0.37350005004554987,
+        0.42920804116874933
+      ],
+      "median_ms": 0.3891249652951956
+    },
+    "dfs": {
+      "metrics": {
+        "status": "found",
+        "path_length": 59,
+        "distance_m": 8364.24,
+        "travel_seconds": 951.28,
+        "path_cost": 951.280402,
+        "expanded": 396,
+        "unique": 396,
+        "max_frontier": 69
+      },
+      "samples_ms": [
+        1.1933339992538095,
+        1.3447499368339777,
+        1.0643749265000224,
+        1.2159158941358328,
+        1.090249978005886,
+        1.0787500068545341,
+        1.095999963581562,
+        1.0706250322982669,
+        0.9827500907704234,
+        1.0477079777047038
+      ],
+      "median_ms": 1.0844999924302101
+    },
+    "ids": {
+      "metrics": {
+        "status": "found",
+        "path_length": 15,
+        "distance_m": 2075.85,
+        "travel_seconds": 194.4,
+        "path_cost": 194.402654,
+        "expanded": 1210,
+        "unique": 201,
+        "max_frontier": 16
+      },
+      "samples_ms": [
+        4.794500069692731,
+        4.821125068701804,
+        5.133582977578044,
+        5.48137491568923,
+        5.619917064905167,
+        5.502791027538478,
+        6.513959029689431,
+        4.613957949914038,
+        5.083750002086163,
+        4.680292098782957
+      ],
+      "median_ms": 5.108666489832103
+    },
+    "ucs": {
+      "metrics": {
+        "status": "found",
+        "path_length": 15,
+        "distance_m": 2075.85,
+        "travel_seconds": 194.4,
+        "path_cost": 194.402654,
+        "expanded": 125,
+        "unique": 125,
+        "max_frontier": 40
+      },
+      "samples_ms": [
+        0.31962490174919367,
+        0.2899169921875,
+        0.3022500313818455,
+        0.27966592460870743,
+        0.3084169002249837,
+        0.31170889269560575,
+        0.29733404517173767,
+        0.2821669913828373,
+        0.2748750848695636,
+        0.28962502256035805
+      ],
+      "median_ms": 0.29362551867961884
+    },
+    "astar": {
+      "metrics": {
+        "status": "found",
+        "path_length": 15,
+        "distance_m": 2075.85,
+        "travel_seconds": 194.4,
+        "path_cost": 194.402654,
+        "expanded": 60,
+        "unique": 60,
+        "max_frontier": 24
+      },
+      "samples_ms": [
+        0.6554169813171029,
+        0.21870899945497513,
+        0.21445797756314278,
+        0.20529108587652445,
+        0.23958401288837194,
+        0.22587506100535393,
+        0.21837500389665365,
+        0.20541693083941936,
+        0.2025000285357237,
+        0.36445807199925184
+      ],
+      "median_ms": 0.2185420016758144
+    }
+  },
+  "optimization": {
+    "parameters": {
+      "generations": 18,
+      "seed": 42,
+      "population": 14,
+      "mutation": 0.2,
+      "crossover": 0.8
+    },
+    "initial": [
+      "accident_01",
+      "medical_02",
+      "fire_03"
+    ],
+    "initial_cost": 450.738026,
+    "best": [
+      "medical_02",
+      "accident_01",
+      "fire_03"
+    ],
+    "best_cost": 378.364857,
+    "generations": [
+      {
+        "step": 0,
+        "best": 397.332297,
+        "average": 421.2539072857143,
+        "sequence": [
+          "medical_02",
+          "fire_03",
+          "accident_01"
+        ],
+        "best_fitness": 0.0025104667824612775,
+        "average_fitness": 0.0023764603064875376,
+        "worst_fitness": 0.0021244707619350227
+      },
+      {
+        "step": 1,
+        "best": 397.332297,
+        "average": 401.82370649999996,
+        "sequence": [
+          "medical_02",
+          "fire_03",
+          "accident_01"
+        ],
+        "best_fitness": 0.0025104667824612775,
+        "average_fitness": 0.0024826478640482996,
+        "worst_fitness": 0.0024671929093744234
+      },
+      {
+        "step": 2,
+        "best": 378.364857,
+        "average": 407.31459499999994,
+        "sequence": [
+          "medical_02",
+          "accident_01",
+          "fire_03"
+        ],
+        "best_fitness": 0.0026359848086824765,
+        "average_fitness": 0.002458108085246633,
+        "worst_fitness": 0.0021244707619350227
+      },
+      {
+        "step": 3,
+        "best": 378.364857,
+        "average": 402.7510980714286,
+        "sequence": [
+          "medical_02",
+          "accident_01",
+          "fire_03"
+        ],
+        "best_fitness": 0.0026359848086824765,
+        "average_fitness": 0.002485501768330989,
+        "worst_fitness": 0.0021244707619350227
+      },
+      {
+        "step": 4,
+        "best": 378.364857,
+        "average": 396.832784,
+        "sequence": [
+          "medical_02",
+          "accident_01",
+          "fire_03"
+        ],
+        "best_fitness": 0.0026359848086824765,
+        "average_fitness": 0.002521861024716858,
+        "worst_fitness": 0.0022136723995867464
+      },
+      {
+        "step": 5,
+        "best": 378.364857,
+        "average": 395.4779668571428,
+        "sequence": [
+          "medical_02",
+          "accident_01",
+          "fire_03"
+        ],
+        "best_fitness": 0.0026359848086824765,
+        "average_fitness": 0.002533420625773335,
+        "worst_fitness": 0.0021244707619350227
+      },
+      {
+        "step": 6,
+        "best": 378.364857,
+        "average": 387.24209435714283,
+        "sequence": [
+          "medical_02",
+          "accident_01",
+          "fire_03"
+        ],
+        "best_fitness": 0.0026359848086824765,
+        "average_fitness": 0.002581706508131631,
+        "worst_fitness": 0.0022136723995867464
+      },
+      {
+        "step": 7,
+        "best": 378.364857,
+        "average": 379.7196741428571,
+        "sequence": [
+          "medical_02",
+          "accident_01",
+          "fire_03"
+        ],
+        "best_fitness": 0.0026359848086824765,
+        "average_fitness": 0.0026270192353809625,
+        "worst_fitness": 0.0025104667824612775
+      },
+      {
+        "step": 8,
+        "best": 378.364857,
+        "average": 382.9283539285714,
+        "sequence": [
+          "medical_02",
+          "accident_01",
+          "fire_03"
+        ],
+        "best_fitness": 0.0026359848086824765,
+        "average_fitness": 0.0026059970978431586,
+        "worst_fitness": 0.0024671929093744234
+      },
+      {
+        "step": 9,
+        "best": 378.364857,
+        "average": 381.5735367857142,
+        "sequence": [
+          "medical_02",
+          "accident_01",
+          "fire_03"
+        ],
+        "best_fitness": 0.0026359848086824765,
+        "average_fitness": 0.002614962671144673,
+        "worst_fitness": 0.0024671929093744234
+      },
+      {
+        "step": 10,
+        "best": 378.364857,
+        "average": 379.7196741428571,
+        "sequence": [
+          "medical_02",
+          "accident_01",
+          "fire_03"
+        ],
+        "best_fitness": 0.0026359848086824765,
+        "average_fitness": 0.0026270192353809625,
+        "worst_fitness": 0.0025104667824612775
+      },
+      {
+        "step": 11,
+        "best": 378.364857,
+        "average": 384.28317107142857,
+        "sequence": [
+          "medical_02",
+          "accident_01",
+          "fire_03"
+        ],
+        "best_fitness": 0.0026359848086824765,
+        "average_fitness": 0.0025970315245416446,
+        "worst_fitness": 0.0024671929093744234
+      },
+      {
+        "step": 12,
+        "best": 378.364857,
+        "average": 382.4293084285714,
+        "sequence": [
+          "medical_02",
+          "accident_01",
+          "fire_03"
+        ],
+        "best_fitness": 0.0026359848086824765,
+        "average_fitness": 0.002609088088777934,
+        "worst_fitness": 0.0025104667824612775
+      },
+      {
+        "step": 13,
+        "best": 378.364857,
+        "average": 397.58111849999995,
+        "sequence": [
+          "medical_02",
+          "accident_01",
+          "fire_03"
+        ],
+        "best_fitness": 0.0026359848086824765,
+        "average_fitness": 0.0025213761639750983,
+        "worst_fitness": 0.0022136723995867464
+      },
+      {
+        "step": 14,
+        "best": 378.364857,
+        "average": 378.364857,
+        "sequence": [
+          "medical_02",
+          "accident_01",
+          "fire_03"
+        ],
+        "best_fitness": 0.0026359848086824765,
+        "average_fitness": 0.0026359848086824765,
+        "worst_fitness": 0.0026359848086824765
+      },
+      {
+        "step": 15,
+        "best": 378.364857,
+        "average": 405.4602648571428,
+        "sequence": [
+          "medical_02",
+          "accident_01",
+          "fire_03"
+        ],
+        "best_fitness": 0.0026359848086824765,
+        "average_fitness": 0.002473279845293803,
+        "worst_fitness": 0.0022136723995867464
+      },
+      {
+        "step": 16,
+        "best": 378.364857,
+        "average": 394.1231497142857,
+        "sequence": [
+          "medical_02",
+          "accident_01",
+          "fire_03"
+        ],
+        "best_fitness": 0.0026359848086824765,
+        "average_fitness": 0.002539792171319887,
+        "worst_fitness": 0.0022136723995867464
+      },
+      {
+        "step": 17,
+        "best": 378.364857,
+        "average": 383.53436907142856,
+        "sequence": [
+          "medical_02",
+          "accident_01",
+          "fire_03"
+        ],
+        "best_fitness": 0.0026359848086824765,
+        "average_fitness": 0.00260581963660421,
+        "worst_fitness": 0.0022136723995867464
+      },
+      {
+        "step": 18,
+        "best": 378.364857,
+        "average": 381.5735367857142,
+        "sequence": [
+          "medical_02",
+          "accident_01",
+          "fire_03"
+        ],
+        "best_fitness": 0.0026359848086824765,
+        "average_fitness": 0.002614962671144673,
+        "worst_fitness": 0.0024671929093744234
+      }
+    ]
+  }
+}
