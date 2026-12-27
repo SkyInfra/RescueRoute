@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="790" height="38" viewBox="0 0 790 38"><title>Technology stack</title>
+<rect x="0" width="104" height="38" rx="7" fill="#16273c"/><circle cx="16" cy="19" r="4" fill="#ff7918"/><text x="29" y="25" fill="white" font-size="18" font-weight="600" font-family="Arial,sans-serif">Python</text>
+<rect x="112" width="111" height="38" rx="7" fill="#16273c"/><circle cx="128" cy="19" r="4" fill="#ff7918"/><text x="141" y="25" fill="white" font-size="18" font-weight="600" font-family="Arial,sans-serif">FastAPI</text>
+<rect x="231" width="96" height="38" rx="7" fill="#16273c"/><circle cx="247" cy="19" r="4" fill="#ff7918"/><text x="260" y="25" fill="white" font-size="18" font-weight="600" font-family="Arial,sans-serif">React</text>
+<rect x="335" width="137" height="38" rx="7" fill="#16273c"/><circle cx="351" cy="19" r="4" fill="#ff7918"/><text x="364" y="25" fill="white" font-size="18" font-weight="600" font-family="Arial,sans-serif">TypeScript</text>
+<rect x="480" width="124" height="38" rx="7" fill="#16273c"/><circle cx="496" cy="19" r="4" fill="#ff7918"/><text x="509" y="25" fill="white" font-size="18" font-weight="600" font-family="Arial,sans-serif">MapLibre</text>
+<rect x="612" width="178" height="38" rx="7" fill="#16273c"/><circle cx="628" cy="19" r="4" fill="#ff7918"/><text x="641" y="25" fill="white" font-size="18" font-weight="600" font-family="Arial,sans-serif">OpenStreetMap</text>
+</svg>
